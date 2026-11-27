@@ -113,6 +113,7 @@ class LotLine {
   final int? recvIron;
   final String? reasonIron;
   final Map<String, dynamic> ts;
+  final Map<String, dynamic> photos; // stage -> storage path of attached work photo
 
   const LotLine({
     required this.id,
@@ -133,6 +134,7 @@ class LotLine {
     this.recvIron,
     this.reasonIron,
     this.ts = const {},
+    this.photos = const {},
   });
 
   // quantity carried forward through the stages
@@ -162,6 +164,7 @@ class LotLine {
         recvIron: m['recv_iron'] == null ? null : asInt(m['recv_iron']),
         reasonIron: m['reason_iron'] as String?,
         ts: (m['ts'] as Map?)?.cast<String, dynamic>() ?? const {},
+        photos: (m['photos'] as Map?)?.cast<String, dynamic>() ?? const {},
       );
 }
 

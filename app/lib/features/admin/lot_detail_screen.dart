@@ -11,6 +11,7 @@ import 'package:my_first/core/format.dart';
 import 'package:my_first/core/stages.dart';
 import 'package:my_first/core/tokens.dart';
 import 'package:my_first/data/storage_repo.dart';
+import 'package:my_first/features/common/photo_field.dart';
 import 'package:my_first/features/common/supa_image.dart';
 import 'package:my_first/features/common/widgets.dart';
 import 'package:my_first/models/enums.dart';
@@ -250,7 +251,16 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
     ];
   }
 
-  Widget _lineCard({Key? key, required String title, required int stage, String? subtitle, required List<Widget> actions}) {
+  String? _photoOf(LotLine x) {
+    for (final k in const ['5', '4', '2']) {
+      final p = x.photos[k];
+      if (p is String && p.isNotEmpty) return p;
+    }
+    return null;
+  }
+
+  Widget _lineCard({Key? key, required String title, required int stage, String? subtitle, LotLine? line, required List<Widget> actions}) {
+    final photo = line == null ? null : _photoOf(line);
     return Padding(
       key: key,
       padding: const EdgeInsets.only(bottom: Gap.sm),
@@ -267,6 +277,13 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
             if (subtitle != null && subtitle.isNotEmpty) ...[
               const VGap(Gap.xs),
               Text(subtitle, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+            ],
+            if (photo != null) ...[
+              const VGap(Gap.sm),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: SupaImage(bucket: StorageRepo.lotBucket, path: photo, width: 44, height: 44),
+              ),
             ],
             if (actions.isNotEmpty) const VGap(Gap.sm),
             ...actions,
@@ -314,9 +331,20 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
     Key? key,
     required String buttonText,
     required int max,
-    required Future<void> Function(int qty, String? reason) onSubmit,
+    required LotLine x,
+    required String label,
   }) {
-    return _ReceiveSection(key: key, buttonText: buttonText, max: max, onSubmit: (q, r) => _run(() => onSubmit(q, r)));
+    final storage = ref.read(storageRepo);
+    final repo = ref.read(lotsRepo);
+    return _ReceiveSection(
+      key: key,
+      buttonText: buttonText,
+      max: max,
+      onSubmit: (q, r, bytes) => _run(() async {
+        final path = await storage.upload(StorageRepo.lotBucket, bytes, 'lines/${x.id}-${x.stage}.jpg');
+        await repo.recordReceived(x, q, r, label, photoPath: path);
+      }),
+    );
   }
 
   List<Widget> _stitching(List<LotLine> lines, List<LotGroup> groups) {
@@ -360,7 +388,8 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
             key: ValueKey('recv-${x.id}'),
             buttonText: 'Stitching done, enter pieces',
             max: x.qty,
-            onSubmit: (q, r) => repo.recordReceived(x, q, r, label),
+            x: x,
+            label: label,
           ));
           actions.add(const VGap(Gap.sm));
           actions.add(_bigButton('Change jobber', () => _run(() => repo.changeJobber(x, label)), outlined: true));
@@ -370,6 +399,7 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
           title: '${x.size}  ·  ${x.qty} pcs',
           stage: x.stage,
           subtitle: x.jobberId != null ? 'Jobber: ${_name(x.jobberId)}' : null,
+          line: x,
           actions: actions,
         ));
       }
@@ -418,7 +448,8 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
             key: ValueKey('recv-${x.id}'),
             buttonText: 'Trimming done, enter pieces',
             max: x.q2,
-            onSubmit: (q, r) => repo.recordReceived(x, q, r, label),
+            x: x,
+            label: label,
           ));
           actions.add(const VGap(Gap.sm));
           actions.add(_bigButton('Change trimmer',
@@ -430,6 +461,7 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
           title: '${g.colour} ${g.type.label} , ${x.size}  ·  ${x.q2} pcs',
           stage: x.stage,
           subtitle: x.trimmerId != null ? 'Trimmer: ${_name(x.trimmerId)}' : null,
+          line: x,
           actions: actions,
         ));
       }
@@ -458,7 +490,8 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
             key: ValueKey('recv-${x.id}'),
             buttonText: 'Ironing done, enter pieces',
             max: x.q3,
-            onSubmit: (q, r) => repo.recordReceived(x, q, r, label),
+            x: x,
+            label: label,
           ));
           actions.add(const VGap(Gap.sm));
           actions.add(_bigButton('Change packer',
@@ -470,6 +503,7 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
           title: '${g.colour} ${g.type.label} , ${x.size}  ·  ${x.q3} pcs',
           stage: x.stage,
           subtitle: x.packerId != null ? 'Packer: ${_name(x.packerId)}' : null,
+          line: x,
           actions: actions,
         ));
       }
@@ -854,7 +888,7 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
 class _ReceiveSection extends StatefulWidget {
   final String buttonText;
   final int max;
-  final Future<void> Function(int qty, String? reason) onSubmit;
+  final Future<void> Function(int qty, String? reason, Uint8List photo) onSubmit;
   const _ReceiveSection({super.key, required this.buttonText, required this.max, required this.onSubmit});
 
   @override
@@ -866,6 +900,8 @@ class _ReceiveSectionState extends State<_ReceiveSection> {
   late final TextEditingController _qty = TextEditingController(text: '${widget.max}');
   final _reason = TextEditingController();
   String? _error;
+  String? _photoError;
+  Uint8List? _recvBytes;
   bool _busy = false;
 
   @override
@@ -886,11 +922,17 @@ class _ReceiveSectionState extends State<_ReceiveSection> {
       setState(() => _error = 'Please give a reason for the missing pieces');
       return;
     }
+    final bytes = _recvBytes;
+    if (bytes == null) {
+      setState(() => _photoError = 'Please add a photo of the work');
+      return;
+    }
     setState(() {
       _error = null;
+      _photoError = null;
       _busy = true;
     });
-    await widget.onSubmit(q, q < widget.max ? reason : null);
+    await widget.onSubmit(q, q < widget.max ? reason : null, bytes);
     if (mounted) setState(() => _busy = false);
   }
 
@@ -930,6 +972,20 @@ class _ReceiveSectionState extends State<_ReceiveSection> {
             decoration: const InputDecoration(labelText: 'Reason for fewer pieces', border: OutlineInputBorder()),
           ),
         ],
+        const VGap(Gap.sm),
+        PhotoField(
+          label: 'Photo of the work',
+          required: true,
+          onChanged: (b) => setState(() {
+            _recvBytes = b;
+            _photoError = null;
+          }),
+        ),
+        if (_photoError != null)
+          Padding(
+            padding: const EdgeInsets.only(top: Gap.xs),
+            child: Text(_photoError!, style: TextStyle(color: Theme.of(context).colorScheme.error, fontSize: 12)),
+          ),
         const VGap(Gap.sm),
         Row(
           children: [

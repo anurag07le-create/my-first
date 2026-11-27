@@ -141,7 +141,7 @@ class LotsRepo {
   }
 
   /// Record pieces received at the current stage and advance.
-  Future<void> recordReceived(LotLine x, int qty, String? reason, String label) async {
+  Future<void> recordReceived(LotLine x, int qty, String? reason, String label, {required String photoPath}) async {
     final ts = {...x.ts};
     final upd = <String, dynamic>{};
     String ev;
@@ -159,6 +159,7 @@ class LotsRepo {
       ev = 'Ironed & packed';
     }
     upd['ts'] = ts;
+    upd['photos'] = {...x.photos, '${x.stage}': photoPath};
     final res = await sb.from('lot_lines').update(upd).eq('id', x.id).eq('stage', x.stage).select('id');
     if ((res as List).isEmpty) throw Exception('This job already moved on — pull down to refresh.');
     final short = reason != null && reason.isNotEmpty ? ' ($reason)' : '';
