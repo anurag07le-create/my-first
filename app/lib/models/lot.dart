@@ -114,6 +114,10 @@ class LotLine {
   final String? reasonIron;
   final Map<String, dynamic> ts;
   final Map<String, dynamic> photos; // stage -> storage path of attached work photo
+  final int? pendingQty; // a submission awaiting admin approval at this stage
+  final String? pendingReason;
+  final String? pendingPhoto;
+  final DateTime? pendingAt;
 
   const LotLine({
     required this.id,
@@ -135,6 +139,10 @@ class LotLine {
     this.reasonIron,
     this.ts = const {},
     this.photos = const {},
+    this.pendingQty,
+    this.pendingReason,
+    this.pendingPhoto,
+    this.pendingAt,
   });
 
   // quantity carried forward through the stages
@@ -144,6 +152,7 @@ class LotLine {
   int get currentQty => stage >= 5 ? q4 : (stage == 4 ? q3 : q2);
   int get effectiveQty => stage >= 2 ? currentQty : qty;
   int get shortStitch => (recvStitch != null && recvStitch! < qty) ? qty - recvStitch! : 0;
+  bool get isPending => pendingQty != null;
 
   factory LotLine.fromMap(Map<String, dynamic> m) => LotLine(
         id: m['id'] as String,
@@ -165,6 +174,10 @@ class LotLine {
         reasonIron: m['reason_iron'] as String?,
         ts: (m['ts'] as Map?)?.cast<String, dynamic>() ?? const {},
         photos: (m['photos'] as Map?)?.cast<String, dynamic>() ?? const {},
+        pendingQty: m['pending_qty'] == null ? null : asInt(m['pending_qty']),
+        pendingReason: m['pending_reason'] as String?,
+        pendingPhoto: m['pending_photo'] as String?,
+        pendingAt: asDate(m['pending_at']),
       );
 }
 

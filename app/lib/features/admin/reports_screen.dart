@@ -1,3 +1,4 @@
+import 'package:my_first/core/i18n.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -64,7 +65,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
       }
       await Share.shareXFiles([file], fileNameOverrides: ['$key.csv']);
     } catch (e) {
-      if (mounted) showSnack(context, 'Could not build report: $e', error: true);
+      if (mounted) showSnack(context, '${tr(context, 'Could not build report')}: $e', error: true);
     } finally {
       if (mounted) setState(() => _busy = null);
     }
@@ -100,7 +101,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                   children: [
                     Text(label,
                         style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-                    Text(value == null ? 'Any' : dateOnly(value),
+                    Text(value == null ? tr(context, 'Any') : dateOnly(value),
                         style: const TextStyle(fontWeight: FontWeight.w600)),
                   ],
                 ),
@@ -122,26 +123,26 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           Row(
             children: [
               Expanded(
-                child: Text('Date range',
+                child: Text(tr(context, 'Date range'),
                     style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
               ),
               TextButton(
                 style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
                 onPressed: hasRange ? () => setState(() => _from = _to = null) : null,
-                child: const Text('Clear'),
+                child: Text(tr(context, 'Clear')),
               ),
             ],
           ),
           Row(
             children: [
-              _dateField('From', _from, true),
+              _dateField(tr(context, 'From'), _from, true),
               const HGap(Gap.md),
-              _dateField('To', _to, false),
+              _dateField(tr(context, 'To'), _to, false),
             ],
           ),
           const VGap(Gap.sm),
           Text(
-            'Applies to Payment history and Activity log. Other reports always include everything.',
+            tr(context, 'Applies to Payment history and Activity log. Other reports always include everything.'),
             style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
           ),
         ],
@@ -176,7 +177,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
                 IconButton(
-                  tooltip: 'Share CSV',
+                  tooltip: tr(context, 'Share CSV'),
                   constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                   onPressed: _busy != null ? null : () => _share(r.key),
                   icon: busy
@@ -188,7 +189,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                   style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
                   onPressed: () => _open(r),
                   icon: const Icon(Icons.table_chart_outlined),
-                  label: const Text('View'),
+                  label: Text(tr(context, 'View')),
                 ),
               ],
             ),
@@ -202,7 +203,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   Widget build(BuildContext context) {
     final byKey = {for (final r in ReportsRepo.reports) r.key: r};
     return Scaffold(
-      appBar: AppBar(title: const Text('Reports')),
+      appBar: AppBar(title: Text(tr(context, 'Reports'))),
       body: ListView(
         padding: const EdgeInsets.all(Gap.lg),
         children: [

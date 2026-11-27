@@ -1,3 +1,4 @@
+import 'package:my_first/core/i18n.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/format.dart';
@@ -106,7 +107,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('History')),
+      appBar: AppBar(title: Text(tr(context, 'History'))),
       body: Column(
         children: [
           Padding(
@@ -116,11 +117,11 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
               child: SegmentedButton<_HistFilter>(
                 showSelectedIcon: false,
                 style: const ButtonStyle(minimumSize: WidgetStatePropertyAll(Size(0, 48))),
-                segments: const [
-                  ButtonSegment(value: _HistFilter.all, label: Text('All')),
-                  ButtonSegment(value: _HistFilter.payments, label: Text('Payments')),
-                  ButtonSegment(value: _HistFilter.lots, label: Text('Lots')),
-                  ButtonSegment(value: _HistFilter.money, label: Text('Money')),
+                segments: [
+                  ButtonSegment(value: _HistFilter.all, label: Text(tr(context, 'All'))),
+                  ButtonSegment(value: _HistFilter.payments, label: Text(tr(context, 'Payments'))),
+                  ButtonSegment(value: _HistFilter.lots, label: Text(tr(context, 'Lots'))),
+                  ButtonSegment(value: _HistFilter.money, label: Text(tr(context, 'Money'))),
                 ],
                 selected: {_filter},
                 onSelectionChanged: (s) => setState(() => _filter = s.first),
@@ -133,7 +134,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
               builder: (context, snap) {
                 if (snap.connectionState != ConnectionState.done) return const LoadingView();
                 if (snap.hasError) {
-                  return ErrorView(message: 'Could not load history.\n${snap.error}', onRetry: _refresh);
+                  return ErrorView(message: '${tr(context, 'Could not load history.')}\n${snap.error}', onRetry: _refresh);
                 }
                 final data = snap.data!;
                 final list = data.entries.where(_matches).toList();
@@ -146,7 +147,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                         children: [
                           SizedBox(
                             height: c.maxHeight,
-                            child: const EmptyState(icon: Icons.history, title: 'No history yet', subtitle: 'Activity will show up here.'),
+                            child: EmptyState(icon: Icons.history, title: tr(context, 'No history yet'), subtitle: tr(context, 'Activity will show up here.')),
                           ),
                         ],
                       ),
@@ -162,7 +163,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     );
   }
 
-  String _dayKey(DateTime? t) => t == null ? 'Unknown date' : dateOnly(t);
+  String _dayKey(DateTime? t) => t == null ? tr(context, 'Unknown date') : dateOnly(t);
 
   Widget _timeline(BuildContext context, List<_HistEntry> list, _HistData data) {
     final scheme = Theme.of(context).colorScheme;
@@ -222,7 +223,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(e.event.isEmpty ? 'Activity' : e.event,
+                  Text(e.event.isEmpty ? tr(context, 'Activity') : e.event,
                       style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
                   if (meta.isNotEmpty) ...[
                     const VGap(2),

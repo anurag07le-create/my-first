@@ -1,3 +1,4 @@
+import 'package:my_first/core/i18n.dart';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -95,7 +96,7 @@ class _WorkerFormScreenState extends ConsumerState<WorkerFormScreen> {
         });
       });
     } catch (e) {
-      if (mounted) showSnack(context, 'Could not load person: $e', error: true);
+      if (mounted) showSnack(context, '${tr(context, 'Could not load person')}: $e', error: true);
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -187,7 +188,7 @@ class _WorkerFormScreenState extends ConsumerState<WorkerFormScreen> {
     } catch (e) {
       if (mounted) {
         setState(() => _busy = false);
-        showSnack(context, 'Could not save: $e', error: true);
+        showSnack(context, '${tr(context, 'Could not save')}: $e', error: true);
       }
     }
   }
@@ -197,7 +198,7 @@ class _WorkerFormScreenState extends ConsumerState<WorkerFormScreen> {
     final scheme = Theme.of(context).colorScheme;
     final aad = _digits(_aadhaar.text);
     return Scaffold(
-      appBar: AppBar(title: Text(_isEdit ? 'Edit person' : 'Add person')),
+      appBar: AppBar(title: Text(_isEdit ? tr(context, 'Edit person') : tr(context, 'Add person'))),
       body: _loading
           ? const LoadingView()
           : SafeArea(
@@ -207,7 +208,7 @@ class _WorkerFormScreenState extends ConsumerState<WorkerFormScreen> {
                   padding: const EdgeInsets.all(Gap.lg),
                   children: [
                     if (_isEdit && (_existing?.photoUrl.isNotEmpty ?? false)) ...[
-                      Text('Current photo',
+                      Text(tr(context, 'Current photo'),
                           style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13)),
                       const VGap(Gap.xs),
                       Center(
@@ -222,7 +223,7 @@ class _WorkerFormScreenState extends ConsumerState<WorkerFormScreen> {
                       const VGap(Gap.md),
                     ],
                     PhotoField(
-                      label: _isEdit ? 'Replace photo (optional)' : 'Worker photo',
+                      label: _isEdit ? tr(context, 'Replace photo (optional)') : tr(context, 'Worker photo'),
                       required: !_isEdit,
                       onChanged: (b) => setState(() {
                         _photo = b;
@@ -232,7 +233,7 @@ class _WorkerFormScreenState extends ConsumerState<WorkerFormScreen> {
                     if (_photoMissing)
                       Padding(
                         padding: const EdgeInsets.only(top: Gap.xs),
-                        child: Text('A photo is required',
+                        child: Text(tr(context, 'A photo is required'),
                             style: TextStyle(color: scheme.error, fontSize: 12)),
                       ),
                     const VGap(Gap.lg),
@@ -240,20 +241,20 @@ class _WorkerFormScreenState extends ConsumerState<WorkerFormScreen> {
                       controller: _name,
                       textCapitalization: TextCapitalization.words,
                       textInputAction: TextInputAction.next,
-                      decoration: const InputDecoration(labelText: 'Name *'),
+                      decoration: InputDecoration(labelText: tr(context, 'Name *')),
                       validator: (v) =>
-                          (v == null || v.trim().isEmpty) ? 'Enter a name' : null,
+                          (v == null || v.trim().isEmpty) ? tr(context, 'Enter a name') : null,
                     ),
                     const VGap(Gap.md),
                     TextFormField(
                       controller: _mobile,
                       keyboardType: TextInputType.phone,
                       textInputAction: TextInputAction.next,
-                      decoration: const InputDecoration(labelText: 'Mobile number *'),
+                      decoration: InputDecoration(labelText: tr(context, 'Mobile number *')),
                       validator: (v) =>
-                          _digits(v ?? '').length < 7 ? 'Enter a valid mobile number' : null,
+                          _digits(v ?? '').length < 7 ? tr(context, 'Enter a valid mobile number') : null,
                     ),
-                    const SectionTitle('Work types *'),
+                    SectionTitle(tr(context, 'Work types *')),
                     Wrap(
                       spacing: Gap.sm,
                       runSpacing: Gap.sm,
@@ -272,16 +273,16 @@ class _WorkerFormScreenState extends ConsumerState<WorkerFormScreen> {
                     if (_typesMissing)
                       Padding(
                         padding: const EdgeInsets.only(top: Gap.xs),
-                        child: Text('Select at least one work type',
+                        child: Text(tr(context, 'Select at least one work type'),
                             style: TextStyle(color: scheme.error, fontSize: 12)),
                       ),
                     if (_needsPrivate) ...[
-                      const SectionTitle('Private details'),
+                      SectionTitle(tr(context, 'Private details')),
                       TextFormField(
                         controller: _alt,
                         keyboardType: TextInputType.phone,
                         textInputAction: TextInputAction.next,
-                        decoration: const InputDecoration(labelText: 'Alternate mobile'),
+                        decoration: InputDecoration(labelText: tr(context, 'Alternate mobile')),
                       ),
                       const VGap(Gap.md),
                       TextFormField(
@@ -293,13 +294,13 @@ class _WorkerFormScreenState extends ConsumerState<WorkerFormScreen> {
                         ],
                         onChanged: (_) => setState(() {}),
                         decoration: InputDecoration(
-                          labelText: 'Aadhaar (12 digits)',
+                          labelText: tr(context, 'Aadhaar (12 digits)'),
                           helperText: aad.length == 12 ? _maskAadhaar(aad) : null,
                         ),
                         validator: (v) {
                           final d = _digits(v ?? '');
                           if (d.isEmpty) return null;
-                          return d.length == 12 ? null : 'Aadhaar must be 12 digits';
+                          return d.length == 12 ? null : tr(context, 'Aadhaar must be 12 digits');
                         },
                       ),
                     ],
@@ -316,10 +317,10 @@ class _WorkerFormScreenState extends ConsumerState<WorkerFormScreen> {
                             childrenPadding:
                                 const EdgeInsets.fromLTRB(Gap.md, 0, Gap.md, Gap.md),
                             expandedCrossAxisAlignment: CrossAxisAlignment.start,
-                            title: const Text('Custom rates (optional)',
+                            title: Text(tr(context, 'Custom rates (optional)'),
                                 style: TextStyle(fontWeight: FontWeight.w700)),
                             children: [
-                              Text('Leave blank to use the normal lot rate.',
+                              Text(tr(context, 'Leave blank to use the normal lot rate.'),
                                   style: TextStyle(
                                       color: scheme.onSurfaceVariant, fontSize: 13)),
                               const VGap(Gap.md),
@@ -365,7 +366,7 @@ class _WorkerFormScreenState extends ConsumerState<WorkerFormScreen> {
                                 width: 22,
                                 height: 22,
                                 child: CircularProgressIndicator(strokeWidth: 2.5))
-                            : Text(_isEdit ? 'Save changes' : 'Add person'),
+                            : Text(_isEdit ? tr(context, 'Save changes') : tr(context, 'Add person')),
                       ),
                     ),
                   ],

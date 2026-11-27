@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:my_first/core/i18n.dart';
 import '../../core/tokens.dart';
 import '../../data/storage_repo.dart';
 import '../../models/enums.dart';
@@ -63,23 +64,23 @@ class _NewLotScreenState extends ConsumerState<NewLotScreen> {
     final pantPieces = _total(0, 1) + _total(1, 1);
     final colour2 = _colourNames[1].text.trim();
     if (_bytes == null) {
-      err = 'Please add a lot photo.';
+      err = tr(context, 'Please add a lot photo.');
     } else if (_challan.text.trim().isEmpty) {
-      err = 'Enter the challan number.';
+      err = tr(context, 'Enter the challan number.');
     } else if (_design.text.trim().isEmpty) {
-      err = 'Enter the design number.';
+      err = tr(context, 'Enter the design number.');
     } else if (_masterId == null) {
-      err = 'Select the cutting master.';
+      err = tr(context, 'Select the cutting master.');
     } else if (_colourNames[0].text.trim().isEmpty) {
-      err = 'Enter the name of Colour 1.';
+      err = tr(context, 'Enter the name of Colour 1.');
     } else if (topPieces + pantPieces == 0) {
-      err = 'Enter at least one size quantity.';
+      err = tr(context, 'Enter at least one size quantity.');
     } else if (colour2.isEmpty && (_total(1, 0) + _total(1, 1)) > 0) {
-      err = 'Enter a name for Colour 2 or clear its quantities.';
+      err = tr(context, 'Enter a name for Colour 2 or clear its quantities.');
     } else if (topPieces > 0 && _topPattern == null) {
-      err = 'Select a Top pattern (tops have quantities).';
+      err = tr(context, 'Select a Top pattern (tops have quantities).');
     } else if (pantPieces > 0 && _pantPattern == null) {
-      err = 'Select a Pant pattern (pants have quantities).';
+      err = tr(context, 'Select a Pant pattern (pants have quantities).');
     }
     if (err != null) {
       setState(() => _error = err);
@@ -131,11 +132,11 @@ class _NewLotScreenState extends ConsumerState<NewLotScreen> {
       ref.invalidate(duesProvider);
       if (!mounted) return;
       Navigator.pop(context);
-      showSnack(context, 'Lot created');
+      showSnack(context, tr(context, 'Lot created'));
     } on PostgrestException catch (e) {
       if (!mounted) return;
       final msg = e.code == '23505'
-          ? 'Challan or design number already used.'
+          ? tr(context, 'Challan or design number already used.')
           : e.message;
       setState(() => _error = msg);
       showSnack(context, msg, error: true);
@@ -173,7 +174,7 @@ class _NewLotScreenState extends ConsumerState<NewLotScreen> {
   }
 
   Widget _colourBlock(int ci) {
-    final label = ci == 0 ? 'Colour 1 *' : 'Colour 2 (optional)';
+    final label = ci == 0 ? tr(context, 'Colour 1 *') : tr(context, 'Colour 2 (optional)');
     final muted = TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant);
     return AppCard(
       child: Column(
@@ -185,11 +186,11 @@ class _NewLotScreenState extends ConsumerState<NewLotScreen> {
             decoration: InputDecoration(labelText: label, border: const OutlineInputBorder()),
           ),
           const VGap(Gap.md),
-          Text('Tops', style: muted),
+          Text(tr(context, 'Tops'), style: muted),
           const VGap(Gap.xs),
           _sizeRow(ci, 0),
           const VGap(Gap.md),
-          Text('Pants', style: muted),
+          Text(tr(context, 'Pants'), style: muted),
           const VGap(Gap.xs),
           _sizeRow(ci, 1),
         ],
@@ -205,30 +206,30 @@ class _NewLotScreenState extends ConsumerState<NewLotScreen> {
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('New lot')),
+      appBar: AppBar(title: Text(tr(context, 'New lot'))),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(Gap.lg),
           children: [
-            PhotoField(label: 'Lot photo', onChanged: (b) => _bytes = b),
+            PhotoField(label: tr(context, 'Lot photo'), onChanged: (b) => _bytes = b),
             const VGap(Gap.lg),
             TextField(
               controller: _challan,
-              decoration: const InputDecoration(
-                  labelText: 'Challan number *', border: OutlineInputBorder()),
+              decoration: InputDecoration(
+                  labelText: tr(context, 'Challan number *'), border: const OutlineInputBorder()),
             ),
             const VGap(Gap.md),
             TextField(
               controller: _design,
-              decoration: const InputDecoration(
-                  labelText: 'Design number *', border: OutlineInputBorder()),
+              decoration: InputDecoration(
+                  labelText: tr(context, 'Design number *'), border: const OutlineInputBorder()),
             ),
             const VGap(Gap.md),
             DropdownButtonFormField<String>(
               value: _masterId,
               isExpanded: true,
-              decoration: const InputDecoration(
-                  labelText: 'Cutting master *', border: OutlineInputBorder()),
+              decoration: InputDecoration(
+                  labelText: tr(context, 'Cutting master *'), border: const OutlineInputBorder()),
               items: [
                 for (final w in masters)
                   DropdownMenuItem(value: w.id, child: Text(w.fullName)),
@@ -239,10 +240,10 @@ class _NewLotScreenState extends ConsumerState<NewLotScreen> {
             DropdownButtonFormField<String?>(
               value: _topPattern,
               isExpanded: true,
-              decoration: const InputDecoration(
-                  labelText: 'Top pattern', border: OutlineInputBorder()),
+              decoration: InputDecoration(
+                  labelText: tr(context, 'Top pattern'), border: const OutlineInputBorder()),
               items: [
-                const DropdownMenuItem<String?>(value: null, child: Text('None')),
+                DropdownMenuItem<String?>(value: null, child: Text(tr(context, 'None'))),
                 for (final p in patterns)
                   DropdownMenuItem<String?>(value: p.id, child: Text(p.name)),
               ],
@@ -252,16 +253,16 @@ class _NewLotScreenState extends ConsumerState<NewLotScreen> {
             DropdownButtonFormField<String?>(
               value: _pantPattern,
               isExpanded: true,
-              decoration: const InputDecoration(
-                  labelText: 'Pant pattern', border: OutlineInputBorder()),
+              decoration: InputDecoration(
+                  labelText: tr(context, 'Pant pattern'), border: const OutlineInputBorder()),
               items: [
-                const DropdownMenuItem<String?>(value: null, child: Text('None')),
+                DropdownMenuItem<String?>(value: null, child: Text(tr(context, 'None'))),
                 for (final p in patterns)
                   DropdownMenuItem<String?>(value: p.id, child: Text(p.name)),
               ],
               onChanged: (v) => setState(() => _pantPattern = v),
             ),
-            const SectionTitle('Colours & quantities'),
+            SectionTitle(tr(context, 'Colours & quantities')),
             _colourBlock(0),
             const VGap(Gap.md),
             _colourBlock(1),
@@ -280,7 +281,7 @@ class _NewLotScreenState extends ConsumerState<NewLotScreen> {
                         width: 22,
                         height: 22,
                         child: CircularProgressIndicator(strokeWidth: 2.5))
-                    : const Text('Create lot'),
+                    : Text(tr(context, 'Create lot')),
               ),
             ),
             const VGap(Gap.xl),

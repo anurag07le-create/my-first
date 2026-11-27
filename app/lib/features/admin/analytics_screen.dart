@@ -1,3 +1,4 @@
+import 'package:my_first/core/i18n.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -69,23 +70,23 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Analytics')),
+      appBar: AppBar(title: Text(tr(context, 'Analytics'))),
       body: FutureBuilder<_Data>(
         future: _future,
         builder: (context, snap) {
           if (snap.connectionState != ConnectionState.done) return const LoadingView();
           if (snap.hasError) {
             return ErrorView(
-              message: 'Could not load analytics.\n${snap.error}',
+              message: '${tr(context, 'Could not load analytics.')}\n${snap.error}',
               onRetry: () => setState(() => _future = _load()),
             );
           }
           final data = snap.data!;
           if (data.lots.isEmpty && data.lines.isEmpty && data.payments.isEmpty) {
-            return const EmptyState(
+            return EmptyState(
               icon: Icons.insights_outlined,
-              title: 'No data yet',
-              subtitle: 'Analytics will appear once lots and work are recorded.',
+              title: tr(context, 'No data yet'),
+              subtitle: tr(context, 'Analytics will appear once lots and work are recorded.'),
             );
           }
           return _body(context, data);
@@ -258,20 +259,20 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(Gap.lg, 0, Gap.lg, Gap.xxl),
       children: [
-        const SectionTitle('This week'),
+        SectionTitle(tr(context, 'This week')),
         Row(
           children: [
-            Expanded(child: StatTile(label: 'Pieces packed', value: '$packedWeek', color: AppColors.primary, icon: Icons.inventory_2_outlined)),
+            Expanded(child: StatTile(label: tr(context, 'Pieces packed'), value: '$packedWeek', color: AppColors.primary, icon: Icons.inventory_2_outlined)),
             const HGap(Gap.sm),
-            Expanded(child: StatTile(label: 'Paid', value: money(paidWeek), color: AppColors.mint, icon: Icons.payments_outlined)),
+            Expanded(child: StatTile(label: tr(context, 'Paid'), value: money(paidWeek), color: AppColors.mint, icon: Icons.payments_outlined)),
             const HGap(Gap.sm),
-            Expanded(child: StatTile(label: 'Lots closed', value: '$lotsClosedWeek', color: AppColors.warning, icon: Icons.task_alt)),
+            Expanded(child: StatTile(label: tr(context, 'Lots closed'), value: '$lotsClosedWeek', color: AppColors.warning, icon: Icons.task_alt)),
           ],
         ),
-        const SectionTitle('Output - last 14 days'),
+        SectionTitle(tr(context, 'Output - last 14 days')),
         AppCard(
           child: !hasOutput
-              ? empty('No pieces packed in the last 14 days')
+              ? empty(tr(context, 'No pieces packed in the last 14 days'))
               : chartBox(BarChart(BarChartData(
                   alignment: BarChartAlignment.spaceAround,
                   minY: 0,
@@ -299,10 +300,10 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                   ],
                 ))),
         ),
-        const SectionTitle('Payments - last 14 days'),
+        SectionTitle(tr(context, 'Payments - last 14 days')),
         AppCard(
           child: !hasPay
-              ? empty('No payments in the last 14 days')
+              ? empty(tr(context, 'No payments in the last 14 days'))
               : chartBox(LineChart(LineChartData(
                   minY: 0,
                   minX: 0,
@@ -335,10 +336,10 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                   ],
                 ))),
         ),
-        const SectionTitle('Top workers'),
+        SectionTitle(tr(context, 'Top workers')),
         AppCard(
           child: top.isEmpty
-              ? empty('No worker activity yet')
+              ? empty(tr(context, 'No worker activity yet'))
               : Column(
                   children: [
                     for (var i = 0; i < top.length; i++)
@@ -373,10 +374,10 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                   ],
                 ),
         ),
-        const SectionTitle('Lots'),
+        SectionTitle(tr(context, 'Lots')),
         AppCard(
           child: (open + closed) == 0
-              ? empty('No lots yet')
+              ? empty(tr(context, 'No lots yet'))
               : chartBox(Row(
                   children: [
                     Expanded(
@@ -407,19 +408,19 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _legend(AppColors.primary, 'Open ($open)', scheme),
+                        _legend(AppColors.primary, '${tr(context, 'Open')} ($open)', scheme),
                         const VGap(Gap.sm),
-                        _legend(AppColors.mint, 'Closed ($closed)', scheme),
+                        _legend(AppColors.mint, '${tr(context, 'Closed')} ($closed)', scheme),
                       ],
                     ),
                     const HGap(Gap.md),
                   ],
                 )),
         ),
-        const SectionTitle('Work waiting by stage'),
+        SectionTitle(tr(context, 'Work waiting by stage')),
         AppCard(
           child: !hasWaiting
-              ? empty('Nothing waiting in open lots')
+              ? empty(tr(context, 'Nothing waiting in open lots'))
               : chartBox(BarChart(BarChartData(
                   alignment: BarChartAlignment.spaceAround,
                   minY: 0,
@@ -429,7 +430,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                     const l = ['Stitch', 'QC', 'Trim', 'Pack'];
                     final i = v.toInt();
                     if (i < 0 || i > 3) return const SizedBox.shrink();
-                    return SideTitleWidget(axisSide: meta.axisSide, child: Text(l[i], style: labelStyle.copyWith(fontSize: 11)));
+                    return SideTitleWidget(axisSide: meta.axisSide, child: Text(tr(context, l[i]), style: labelStyle.copyWith(fontSize: 11)));
                   }),
                   barTouchData: BarTouchData(
                     touchTooltipData: BarTouchTooltipData(
@@ -452,10 +453,10 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                   ],
                 ))),
         ),
-        const SectionTitle('Analysis'),
+        SectionTitle(tr(context, 'Analysis')),
         AppCard(
           child: insights.isEmpty
-              ? empty('Not enough data for insights yet')
+              ? empty(tr(context, 'Not enough data for insights yet'))
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [

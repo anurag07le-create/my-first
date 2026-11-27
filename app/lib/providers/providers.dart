@@ -46,6 +46,9 @@ final lotGroupsProvider =
 final lotActivityProvider = StreamProvider.family<List<ActivityEvent>, String>(
     (ref, lotId) => ref.read(lotsRepo).activity(lotId));
 
+/// Lines (across all lots) submitted by a worker and awaiting admin approval.
+final pendingLinesProvider = StreamProvider<List<LotLine>>((ref) => ref.read(lotsRepo).pendingLines());
+
 // dues (admin). Invalidate after recording a payment.
 final duesProvider = FutureProvider<List<PayItem>>((ref) => ref.read(paymentsRepo).computeDues());
 

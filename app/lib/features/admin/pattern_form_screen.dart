@@ -1,3 +1,4 @@
+import 'package:my_first/core/i18n.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -76,7 +77,7 @@ class _PatternFormScreenState extends ConsumerState<PatternFormScreen> {
       final v = _val(k);
       if (v > 0) rates[k] = v;
     }
-    setState(() => _rateError = rates.isEmpty ? 'Enter at least one rate above 0' : null);
+    setState(() => _rateError = rates.isEmpty ? tr(context, 'Enter at least one rate above 0') : null);
     if (!valid || rates.isEmpty) return;
 
     setState(() => _busy = true);
@@ -97,12 +98,12 @@ class _PatternFormScreenState extends ConsumerState<PatternFormScreen> {
       await ref.read(patternsRepo).upsert(p);
       if (!mounted) return;
       final nav = Navigator.of(context);
-      showSnack(context, _editing ? 'Pattern updated' : 'Pattern created');
+      showSnack(context, _editing ? tr(context, 'Pattern updated') : tr(context, 'Pattern created'));
       nav.pop();
     } catch (e) {
       if (mounted) {
         setState(() => _busy = false);
-        showSnack(context, 'Could not save: $e', error: true);
+        showSnack(context, '${tr(context, 'Could not save')}: $e', error: true);
       }
     }
   }
@@ -111,14 +112,14 @@ class _PatternFormScreenState extends ConsumerState<PatternFormScreen> {
   Widget build(BuildContext context) {
     final async = ref.watch(patternsProvider);
     final scheme = Theme.of(context).colorScheme;
-    final title = _editing ? 'Edit pattern' : 'Create a pattern';
+    final title = _editing ? tr(context, 'Edit pattern') : tr(context, 'Create a pattern');
 
     if (_editing && !_loaded) {
       return async.when(
         loading: () => Scaffold(appBar: AppBar(title: Text(title)), body: const LoadingView()),
         error: (e, _) => Scaffold(
           appBar: AppBar(title: Text(title)),
-          body: ErrorView(message: 'Could not load pattern.\n$e'),
+          body: ErrorView(message: '${tr(context, 'Could not load pattern.')}\n$e'),
         ),
         data: (list) {
           _preload(list);
@@ -144,21 +145,21 @@ class _PatternFormScreenState extends ConsumerState<PatternFormScreen> {
                 controller: _name,
                 textCapitalization: TextCapitalization.sentences,
                 textInputAction: TextInputAction.next,
-                decoration: const InputDecoration(
-                  labelText: 'Pattern name',
-                  hintText: 'e.g. Standard kurta set',
+                decoration: InputDecoration(
+                  labelText: tr(context, 'Pattern name'),
+                  hintText: tr(context, 'e.g. Standard kurta set'),
                   border: OutlineInputBorder(),
                 ),
                 validator: (v) {
                   final n = (v ?? '').trim();
-                  if (n.isEmpty) return 'Enter a name';
+                  if (n.isEmpty) return tr(context, 'Enter a name');
                   final dup = all.any((p) =>
                       p.id != _existing?.id && p.name.trim().toLowerCase() == n.toLowerCase());
-                  if (dup) return 'A pattern with this name already exists';
+                  if (dup) return tr(context, 'A pattern with this name already exists');
                   return null;
                 },
               ),
-              const SectionTitle('Rate per piece (₹)'),
+              SectionTitle(tr(context, 'Rate per piece (₹)')),
               Row(
                 children: [
                   const Expanded(flex: 3, child: SizedBox()),
@@ -166,7 +167,7 @@ class _PatternFormScreenState extends ConsumerState<PatternFormScreen> {
                     const HGap(Gap.sm),
                     Expanded(
                       flex: 2,
-                      child: Text(g.$2,
+                      child: Text(tr(context, g.$2),
                           textAlign: TextAlign.center,
                           style: theme.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700)),
                     ),
@@ -178,7 +179,7 @@ class _PatternFormScreenState extends ConsumerState<PatternFormScreen> {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    Expanded(flex: 3, child: Text(d.$2, style: theme.textTheme.bodyMedium)),
+                    Expanded(flex: 3, child: Text(tr(context, d.$2), style: theme.textTheme.bodyMedium)),
                     for (final g in _garments) ...[
                       const HGap(Gap.sm),
                       Expanded(
@@ -208,7 +209,7 @@ class _PatternFormScreenState extends ConsumerState<PatternFormScreen> {
                   padding: const EdgeInsets.only(bottom: Gap.sm),
                   child: Text(_rateError!, style: const TextStyle(color: AppColors.danger)),
                 ),
-              Text('Leave a rate blank or 0 if that work is not paid for this garment.',
+              Text(tr(context, 'Leave a rate blank or 0 if that work is not paid for this garment.'),
                   style: TextStyle(color: scheme.onSurfaceVariant)),
               const VGap(Gap.xl),
               SizedBox(
@@ -218,7 +219,7 @@ class _PatternFormScreenState extends ConsumerState<PatternFormScreen> {
                   child: _busy
                       ? const SizedBox(
                           width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5))
-                      : const Text('Save pattern'),
+                      : Text(tr(context, 'Save pattern')),
                 ),
               ),
             ],

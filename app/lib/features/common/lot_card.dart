@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:my_first/core/i18n.dart';
 import '../../core/format.dart';
 import '../../core/tokens.dart';
 import '../../data/storage_repo.dart';
@@ -50,8 +51,8 @@ class LotCard extends StatelessWidget {
           ),
           const HGap(Gap.sm),
           lot.isClosed
-              ? StatusPill('Closed', fg: scheme.onSurfaceVariant, bg: scheme.surfaceContainerHighest)
-              : const StatusPill('Open', fg: AppColors.success, bg: AppColors.successBg),
+              ? StatusPill(tr(context, 'Closed'), fg: scheme.onSurfaceVariant, bg: scheme.surfaceContainerHighest)
+              : StatusPill(tr(context, 'Open'), fg: AppColors.success, bg: AppColors.successBg),
         ],
       ),
     );

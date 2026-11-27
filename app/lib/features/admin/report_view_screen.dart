@@ -1,3 +1,4 @@
+import 'package:my_first/core/i18n.dart';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -61,7 +62,7 @@ class _ReportViewScreenState extends ConsumerState<ReportViewScreen> {
       );
       await Share.shareXFiles([file], fileNameOverrides: [name]);
     } catch (e) {
-      if (mounted) showSnack(context, 'Could not share report: $e', error: true);
+      if (mounted) showSnack(context, '${tr(context, 'Could not share report')}: $e', error: true);
     }
   }
 
@@ -117,7 +118,7 @@ class _ReportViewScreenState extends ConsumerState<ReportViewScreen> {
         title: Text(widget.title),
         actions: [
           IconButton(
-            tooltip: 'Share CSV',
+            tooltip: tr(context, 'Share CSV'),
             constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
             icon: const Icon(Icons.ios_share),
             onPressed: _share,
@@ -130,16 +131,16 @@ class _ReportViewScreenState extends ConsumerState<ReportViewScreen> {
           if (snap.connectionState != ConnectionState.done) return const LoadingView();
           if (snap.hasError) {
             return ErrorView(
-              message: 'Could not load report: ${snap.error}',
+              message: '${tr(context, 'Could not load report')}: ${snap.error}',
               onRetry: () => setState(_load),
             );
           }
           final rows = snap.data ?? const <List<String>>[];
           if (rows.length <= 1) {
-            return const EmptyState(
+            return EmptyState(
               icon: Icons.table_chart_outlined,
-              title: 'No data',
-              subtitle: 'This report has no rows for the selected range.',
+              title: tr(context, 'No data'),
+              subtitle: tr(context, 'This report has no rows for the selected range.'),
             );
           }
           final n = rows.length - 1;

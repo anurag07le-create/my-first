@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:my_first/core/i18n.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 import 'package:my_first/core/supabase.dart';
 import 'package:my_first/core/tokens.dart';
@@ -75,14 +76,14 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
   Future<void> _resetPin() async {
     final id = _pinUser.text.trim();
     if (id.isEmpty) {
-      showSnack(context, "Enter the worker's user id", error: true);
+      showSnack(context, tr(context, "Enter the worker's user id"), error: true);
       return;
     }
     setState(() => _busy = true);
     try {
       final temp = await ref.read(authRepo).adminResetPin(id);
       if (!mounted) return;
-      showSnack(context, temp.isEmpty ? 'PIN reset' : 'Temporary PIN: $temp');
+      showSnack(context, temp.isEmpty ? tr(context, 'PIN reset') : '${tr(context, 'Temporary PIN')}: $temp');
       _pinUser.clear();
     } catch (e) {
       if (mounted) showSnack(context, '$e', error: true);
@@ -102,13 +103,13 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Account created'),
+        title: Text(tr(context, 'Account created')),
         content: SelectableText(
           'Account created for ${res.$1}.\n\nTemporary PIN: ${res.$2}\n\n'
           "Share it — they'll set their own PIN on first login.",
         ),
         actions: [
-          FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+          FilledButton(onPressed: () => Navigator.pop(ctx), child: Text(tr(context, 'Close'))),
         ],
       ),
     );
@@ -122,14 +123,14 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
       await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('PIN reset'),
+          title: Text(tr(context, 'PIN reset')),
           content: SelectableText(
             temp.isEmpty
                 ? 'PIN reset for ${_name(p)}.'
                 : "Temporary PIN for ${_name(p)}: $temp\n\nShare it — they'll set their own PIN on next login.",
           ),
           actions: [
-            FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+            FilledButton(onPressed: () => Navigator.pop(ctx), child: Text(tr(context, 'Close'))),
           ],
         ),
       );
@@ -144,18 +145,18 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Remove login?'),
+        title: Text(tr(context, 'Remove login?')),
         content: Text('${_name(p)} will no longer be able to use the app.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Remove')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr(context, 'Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr(context, 'Remove'))),
         ],
       ),
     );
     if (ok != true) return;
     await _run(
       () async => await sb.from('profiles').update({'role': null, 'status': 'removed'}).eq('id', p['id']),
-      'Removed',
+      tr(context, 'Removed'),
     );
   }
 
@@ -164,9 +165,9 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Logins & access'),
+        title: Text(tr(context, 'Logins & access')),
         actions: [
-          IconButton(onPressed: _refresh, icon: const Icon(Icons.refresh), tooltip: 'Refresh'),
+          IconButton(onPressed: _refresh, icon: const Icon(Icons.refresh), tooltip: tr(context, 'Refresh')),
         ],
       ),
       body: FutureBuilder<_TeamData>(
@@ -181,13 +182,13 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
             padding: const EdgeInsets.all(Gap.lg),
             children: [
               GradientButton(
-                label: 'Add a login',
+                label: tr(context, 'Add a login'),
                 icon: Icons.person_add_alt_1,
                 onPressed: _busy ? null : _addLogin,
               ),
-              const SectionTitle('Waiting for approval'),
+              SectionTitle(tr(context, 'Waiting for approval')),
               if (pending.isEmpty)
-                Text('No requests right now.', style: TextStyle(color: scheme.onSurfaceVariant)),
+                Text(tr(context, 'No requests right now.'), style: TextStyle(color: scheme.onSurfaceVariant)),
               for (final p in pending)
                 Padding(
                   padding: const EdgeInsets.only(bottom: Gap.sm),
@@ -213,9 +214,9 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
                                             'role': p['role_requested'],
                                             'status': 'active',
                                           }).eq('id', p['id']),
-                                          'Approved',
+                                          tr(context, 'Approved'),
                                         ),
-                                child: const Text('Approve'),
+                                child: Text(tr(context, 'Approve')),
                               ),
                             ),
                             const HGap(Gap.sm),
@@ -228,9 +229,9 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
                                           () async => await sb
                                               .from('profiles')
                                               .update({'role_requested': null}).eq('id', p['id']),
-                                          'Declined',
+                                          tr(context, 'Declined'),
                                         ),
-                                child: const Text('Decline'),
+                                child: Text(tr(context, 'Decline')),
                               ),
                             ),
                           ],
@@ -239,9 +240,9 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
                     ),
                   ),
                 ),
-              const SectionTitle('Approved logins'),
+              SectionTitle(tr(context, 'Approved logins')),
               if (approved.isEmpty)
-                Text('No approved logins.', style: TextStyle(color: scheme.onSurfaceVariant)),
+                Text(tr(context, 'No approved logins.'), style: TextStyle(color: scheme.onSurfaceVariant)),
               for (final p in approved)
                 Padding(
                   padding: const EdgeInsets.only(bottom: Gap.sm),
@@ -269,7 +270,7 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
                           TextButton(
                             style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
                             onPressed: _busy ? null : () => _resetFor(p),
-                            child: const Text('Reset PIN'),
+                            child: Text(tr(context, 'Reset PIN')),
                           ),
                         if (p['id'] != uid)
                           TextButton(
@@ -278,22 +279,22 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
                               foregroundColor: AppColors.danger,
                             ),
                             onPressed: _busy ? null : () => _confirmRemove(p),
-                            child: const Text('Remove'),
+                            child: Text(tr(context, 'Remove')),
                           ),
                       ],
                     ),
                   ),
                 ),
-              const SectionTitle("Reset a worker's PIN"),
+              SectionTitle(tr(context, "Reset a worker's PIN")),
               Text(
-                "Paste the worker's user id (shown above). A temporary PIN is created for them.",
+                tr(context, "Paste the worker's user id (shown above). A temporary PIN is created for them."),
                 style: TextStyle(color: scheme.onSurfaceVariant),
               ),
               const VGap(Gap.sm),
               TextField(
                 controller: _pinUser,
-                decoration: const InputDecoration(
-                  labelText: 'Worker user id',
+                decoration: InputDecoration(
+                  labelText: tr(context, 'Worker user id'),
                   border: OutlineInputBorder(),
                 ),
               ),
@@ -301,7 +302,7 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
               FilledButton.tonal(
                 style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
                 onPressed: _busy ? null : _resetPin,
-                child: const Text('Reset PIN'),
+                child: Text(tr(context, 'Reset PIN')),
               ),
               const VGap(Gap.xl),
             ],
@@ -340,15 +341,15 @@ class _AddLoginDialogState extends ConsumerState<_AddLoginDialog> {
     final email = _email.text.trim();
     final mobile = _mobile.text.trim();
     if (name.isEmpty) {
-      showSnack(context, 'Enter a name', error: true);
+      showSnack(context, tr(context, 'Enter a name'), error: true);
       return;
     }
     if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
-      showSnack(context, 'Enter a valid email', error: true);
+      showSnack(context, tr(context, 'Enter a valid email'), error: true);
       return;
     }
     if (_role == null) {
-      showSnack(context, 'Choose a role', error: true);
+      showSnack(context, tr(context, 'Choose a role'), error: true);
       return;
     }
     final tempPin = (100000 + Random().nextInt(900000)).toString();
@@ -373,7 +374,7 @@ class _AddLoginDialogState extends ConsumerState<_AddLoginDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Add a login'),
+      title: Text(tr(context, 'Add a login')),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -381,26 +382,26 @@ class _AddLoginDialogState extends ConsumerState<_AddLoginDialog> {
             TextField(
               controller: _name,
               textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(labelText: 'Name', border: OutlineInputBorder()),
+              decoration: InputDecoration(labelText: tr(context, 'Name'), border: OutlineInputBorder()),
             ),
             const VGap(Gap.sm),
             TextField(
               controller: _email,
               keyboardType: TextInputType.emailAddress,
               autocorrect: false,
-              decoration: const InputDecoration(labelText: 'Email', border: OutlineInputBorder()),
+              decoration: InputDecoration(labelText: tr(context, 'Email'), border: OutlineInputBorder()),
             ),
             const VGap(Gap.sm),
             TextField(
               controller: _mobile,
               keyboardType: TextInputType.phone,
-              decoration: const InputDecoration(labelText: 'Mobile (optional)', border: OutlineInputBorder()),
+              decoration: InputDecoration(labelText: tr(context, 'Mobile (optional)'), border: OutlineInputBorder()),
             ),
             const VGap(Gap.sm),
             DropdownButtonFormField<AppRole>(
               initialValue: _role,
               isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Role', border: OutlineInputBorder()),
+              decoration: InputDecoration(labelText: tr(context, 'Role'), border: OutlineInputBorder()),
               items: [
                 for (final r in AppRole.values) DropdownMenuItem(value: r, child: Text(r.label)),
               ],
@@ -413,14 +414,14 @@ class _AddLoginDialogState extends ConsumerState<_AddLoginDialog> {
         TextButton(
           style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
           onPressed: _busy ? null : () => Navigator.pop(context),
-          child: const Text('Cancel'),
+          child: Text(tr(context, 'Cancel')),
         ),
         FilledButton(
           style: FilledButton.styleFrom(minimumSize: const Size(96, 48)),
           onPressed: _busy ? null : _submit,
           child: _busy
               ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2))
-              : const Text('Create'),
+              : Text(tr(context, 'Create')),
         ),
       ],
     );

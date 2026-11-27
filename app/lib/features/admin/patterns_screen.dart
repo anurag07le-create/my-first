@@ -1,3 +1,4 @@
+import 'package:my_first/core/i18n.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:my_first/core/format.dart';
@@ -32,14 +33,14 @@ class PatternsScreen extends ConsumerWidget {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Delete this pattern?'),
+        title: Text(tr(ctx, 'Delete this pattern?')),
         content: Text('"${p.name}" will be removed. Lots already created keep their rates.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr(ctx, 'Cancel'))),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete'),
+            child: Text(tr(ctx, 'Delete')),
           ),
         ],
       ),
@@ -47,13 +48,13 @@ class PatternsScreen extends ConsumerWidget {
     if (ok != true) return;
     try {
       await ref.read(patternsRepo).remove(p.id);
-      if (context.mounted) showSnack(context, 'Pattern deleted');
+      if (context.mounted) showSnack(context, tr(context, 'Pattern deleted'));
     } catch (e) {
       if (!context.mounted) return;
       if (e is PostgrestException && e.code == '23503') {
-        showSnack(context, 'In use on a lot — cannot delete.', error: true);
+        showSnack(context, tr(context, 'In use on a lot — cannot delete.'), error: true);
       } else {
-        showSnack(context, 'Could not delete: $e', error: true);
+        showSnack(context, '${tr(context, 'Could not delete')}: $e', error: true);
       }
     }
   }
@@ -63,33 +64,33 @@ class PatternsScreen extends ConsumerWidget {
     final scheme = Theme.of(context).colorScheme;
     final async = ref.watch(patternsProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Rate patterns')),
+      appBar: AppBar(title: Text(tr(context, 'Rate patterns'))),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => Navigator.push(
             context, MaterialPageRoute(builder: (_) => const PatternFormScreen())),
         icon: const Icon(Icons.add),
-        label: const Text('Create a pattern'),
+        label: Text(tr(context, 'Create a pattern')),
       ),
       body: async.when(
         loading: () => const LoadingView(),
         error: (e, _) => ErrorView(
-          message: 'Could not load patterns.\n$e',
+          message: '${tr(context, 'Could not load patterns.')}\n$e',
           onRetry: () => ref.invalidate(patternsProvider),
         ),
         data: (list) {
           if (list.isEmpty) {
-            return const EmptyState(
+            return EmptyState(
               icon: Icons.tune,
-              title: 'No patterns yet',
-              subtitle: 'A pattern is a saved set of rates. Create one to reuse it on every lot.',
+              title: tr(context, 'No patterns yet'),
+              subtitle: tr(context, 'A pattern is a saved set of rates. Create one to reuse it on every lot.'),
             );
           }
           return ListView(
             padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.md, Gap.lg, 96),
             children: [
               Text(
-                'A pattern is a saved set of rates. Pick one when you create a lot. '
-                'Changing a pattern later does not change existing lots.',
+                tr(context, 'A pattern is a saved set of rates. Pick one when you create a lot. '
+                'Changing a pattern later does not change existing lots.'),
                 style: TextStyle(color: scheme.onSurfaceVariant),
               ),
               const VGap(Gap.md),
@@ -120,7 +121,7 @@ class PatternsScreen extends ConsumerWidget {
                                 MaterialPageRoute(
                                     builder: (_) => PatternFormScreen(patternId: p.id))),
                             icon: const Icon(Icons.edit_outlined),
-                            label: const Text('Edit'),
+                            label: Text(tr(context, 'Edit')),
                           ),
                           TextButton.icon(
                             style: TextButton.styleFrom(
@@ -128,7 +129,7 @@ class PatternsScreen extends ConsumerWidget {
                                 foregroundColor: AppColors.danger),
                             onPressed: () => _delete(context, ref, p),
                             icon: const Icon(Icons.delete_outline),
-                            label: const Text('Delete'),
+                            label: Text(tr(context, 'Delete')),
                           ),
                         ],
                       ),

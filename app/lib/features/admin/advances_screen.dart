@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:my_first/core/i18n.dart';
 import '../../core/format.dart';
 import '../../core/tokens.dart';
 import '../../models/worker.dart';
@@ -21,11 +22,11 @@ class AdvancesScreen extends ConsumerWidget {
     final total = bal.values.where((v) => v > 0).fold<num>(0, (a, b) => a + b);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Advances')),
+      appBar: AppBar(title: Text(tr(context, 'Advances'))),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _give(context, ref, active, null),
         icon: const Icon(Icons.add),
-        label: const Text('Give advance'),
+        label: Text(tr(context, 'Give advance')),
       ),
       body: ListView(
         padding: const EdgeInsets.all(Gap.lg),
@@ -34,14 +35,14 @@ class AdvancesScreen extends ConsumerWidget {
             child: Row(children: [
               const Icon(Icons.account_balance_wallet_outlined, color: AppColors.primary),
               const HGap(Gap.md),
-              Expanded(child: Text('Total advances outstanding', style: Theme.of(context).textTheme.bodyMedium)),
+              Expanded(child: Text(tr(context, 'Total advances outstanding'), style: Theme.of(context).textTheme.bodyMedium)),
               Text(money(total),
                   style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800, color: AppColors.primary)),
             ]),
           ),
-          const SectionTitle('Workers with an advance'),
+          SectionTitle(tr(context, 'Workers with an advance')),
           if (withBal.isEmpty)
-            const SizedBox(height: 160, child: EmptyState(icon: Icons.check_circle_outline, title: 'No outstanding advances')),
+            SizedBox(height: 160, child: EmptyState(icon: Icons.check_circle_outline, title: tr(context, 'No outstanding advances'))),
           for (final w in withBal)
             Padding(
               padding: const EdgeInsets.only(bottom: Gap.sm),
@@ -54,9 +55,9 @@ class AdvancesScreen extends ConsumerWidget {
                   ]),
                   const VGap(Gap.sm),
                   Row(children: [
-                    Expanded(child: OutlinedButton(onPressed: () => _repay(context, ref, w, bal[w.id] ?? 0), child: const Text('Record repayment'))),
+                    Expanded(child: OutlinedButton(onPressed: () => _repay(context, ref, w, bal[w.id] ?? 0), child: Text(tr(context, 'Record repayment')))),
                     const HGap(Gap.sm),
-                    Expanded(child: OutlinedButton(onPressed: () => _give(context, ref, active, w), child: const Text('Give more'))),
+                    Expanded(child: OutlinedButton(onPressed: () => _give(context, ref, active, w), child: Text(tr(context, 'Give more')))),
                   ]),
                 ]),
               ),
@@ -74,26 +75,26 @@ class AdvancesScreen extends ConsumerWidget {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setS) => AlertDialog(
-          title: const Text('Give advance'),
+          title: Text(tr(context, 'Give advance')),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
             if (preset == null)
               DropdownButtonFormField<Worker>(
                 initialValue: sel,
                 isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Worker'),
+                decoration: InputDecoration(labelText: tr(context, 'Worker')),
                 items: workers.map((w) => DropdownMenuItem(value: w, child: Text(w.fullName))).toList(),
                 onChanged: (v) => setS(() => sel = v),
               )
             else
               Align(alignment: Alignment.centerLeft, child: Text(preset.fullName, style: const TextStyle(fontWeight: FontWeight.w700))),
             const VGap(Gap.sm),
-            TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Amount', prefixText: '₹ ')),
+            TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: tr(context, 'Amount'), prefixText: '₹ ')),
             const VGap(Gap.sm),
-            TextField(controller: note, decoration: const InputDecoration(labelText: 'Note (optional)')),
+            TextField(controller: note, decoration: InputDecoration(labelText: tr(context, 'Note (optional)'))),
           ]),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Give')),
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr(context, 'Cancel'))),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr(context, 'Give'))),
           ],
         ),
       ),
@@ -101,7 +102,7 @@ class AdvancesScreen extends ConsumerWidget {
     if (ok != true || sel == null) return;
     final amt = num.tryParse(amount.text.trim()) ?? 0;
     if (amt <= 0) {
-      if (context.mounted) showSnack(context, 'Enter a valid amount.', error: true);
+      if (context.mounted) showSnack(context, tr(context, 'Enter a valid amount.'), error: true);
       return;
     }
     try {
@@ -119,20 +120,20 @@ class AdvancesScreen extends ConsumerWidget {
       builder: (ctx) => AlertDialog(
         title: Text('Repayment from ${w.fullName}'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text('Outstanding: ${money(balance)}'),
+          Text('${tr(context, 'Outstanding')}: ${money(balance)}'),
           const VGap(Gap.sm),
-          TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Amount repaid', prefixText: '₹ ')),
+          TextField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: tr(context, 'Amount repaid'), prefixText: '₹ ')),
         ]),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Record')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr(context, 'Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr(context, 'Record'))),
         ],
       ),
     );
     if (ok != true) return;
     final amt = num.tryParse(amount.text.trim()) ?? 0;
     if (amt <= 0) {
-      if (context.mounted) showSnack(context, 'Enter a valid amount.', error: true);
+      if (context.mounted) showSnack(context, tr(context, 'Enter a valid amount.'), error: true);
       return;
     }
     try {

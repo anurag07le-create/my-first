@@ -1,3 +1,4 @@
+import 'package:my_first/core/i18n.dart';
 import 'package:flutter/material.dart';
 import '../../core/stages.dart';
 import '../../core/tokens.dart';
@@ -189,7 +190,7 @@ class ErrorView extends StatelessWidget {
               Text(message, textAlign: TextAlign.center),
               if (onRetry != null) ...[
                 const VGap(Gap.md),
-                OutlinedButton(onPressed: onRetry, child: const Text('Try again')),
+                OutlinedButton(onPressed: onRetry, child: Text(tr(context, 'Try again'))),
               ],
             ],
           ),

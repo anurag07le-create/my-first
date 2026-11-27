@@ -8,6 +8,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:share_plus/share_plus.dart';
 
 import 'package:my_first/core/format.dart';
+import 'package:my_first/core/i18n.dart';
 import 'package:my_first/core/stages.dart';
 import 'package:my_first/core/tokens.dart';
 import 'package:my_first/data/storage_repo.dart';
@@ -21,12 +22,12 @@ import 'package:my_first/providers/providers.dart';
 
 enum _Tab { cutting, stitching, qc, trimming, packing }
 
-String _tabLabel(_Tab t) => switch (t) {
-      _Tab.cutting => 'Cutting',
-      _Tab.stitching => 'Stitching',
-      _Tab.qc => 'QC',
-      _Tab.trimming => 'Trimming',
-      _Tab.packing => 'Packing',
+String _tabLabel(BuildContext context, _Tab t) => switch (t) {
+      _Tab.cutting => tr(context, 'Cutting'),
+      _Tab.stitching => tr(context, 'Stitching'),
+      _Tab.qc => tr(context, 'QC'),
+      _Tab.trimming => tr(context, 'Trimming'),
+      _Tab.packing => tr(context, 'Packing'),
     };
 
 class LotDetailScreen extends ConsumerStatefulWidget {
@@ -77,14 +78,14 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
     final groupsAsync = ref.watch(lotGroupsProvider(widget.lotId));
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Lot')),
+      appBar: AppBar(title: Text(tr(context, 'Lot'))),
       body: lotsAsync.when(
         loading: () => const LoadingView(),
         error: (e, _) => ErrorView(message: '$e'),
         data: (lots) {
           final lot = lots.where((l) => l.id == widget.lotId).firstOrNull;
           if (lot == null) {
-            return const EmptyState(title: 'Lot not found');
+            return EmptyState(title: tr(context, 'Lot not found'));
           }
           if (linesAsync.isLoading || groupsAsync.isLoading) {
             if (!linesAsync.hasValue || !groupsAsync.hasValue) return const LoadingView();
@@ -117,7 +118,7 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
             showSelectedIcon: false,
             segments: [
               for (final t in _Tab.values)
-                ButtonSegment(value: t, label: Text(_tabLabel(t))),
+                ButtonSegment(value: t, label: Text(_tabLabel(context, t))),
             ],
             selected: {_tab},
             onSelectionChanged: (s) => setState(() => _tab = s.first),
@@ -125,13 +126,13 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
         ),
         const VGap(Gap.md),
         ..._stageContent(lot, lines, groups),
-        const SectionTitle('Rates'),
-        _RatesCard(key: ValueKey('rates-${lot.id}'), lot: lot, onSave: (r) => _run(() => ref.read(lotsRepo).setRates(lot.id, r), ok: 'Rates saved')),
-        const SectionTitle('Lot slip'),
+        SectionTitle(tr(context, 'Rates')),
+        _RatesCard(key: ValueKey('rates-${lot.id}'), lot: lot, onSave: (r) => _run(() => ref.read(lotsRepo).setRates(lot.id, r), ok: tr(context, 'Rates saved'))),
+        SectionTitle(tr(context, 'Lot slip')),
         _slip(lot, lines, groups),
-        const SectionTitle('Billing & closing'),
+        SectionTitle(tr(context, 'Billing & closing')),
         _billing(lot, lines),
-        const SectionTitle('Activity'),
+        SectionTitle(tr(context, 'Activity')),
         _activity(),
         const VGap(Gap.xl),
         _deleteButton(lot),
@@ -165,7 +166,7 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
                     style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
               ),
               if (lot.isClosed)
-                const StatusPill('Closed', fg: AppColors.success, bg: AppColors.successBg),
+                StatusPill(tr(context, 'Closed'), fg: AppColors.success, bg: AppColors.successBg),
             ],
           ),
           const VGap(Gap.sm),
@@ -217,7 +218,7 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
       lines.where((x) => x.groupId == g.id).toList();
 
   List<Widget> _cutting(List<LotLine> lines, List<LotGroup> groups) {
-    if (groups.isEmpty) return [const EmptyState(title: 'No groups in this lot')];
+    if (groups.isEmpty) return [EmptyState(title: tr(context, 'No groups in this lot'))];
     return [
       for (final g in groups)
         Padding(
@@ -299,7 +300,7 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
     required void Function(String id) onPick,
   }) {
     if (workers.isEmpty) {
-      return Text('No workers available for this job. Add one in Workers.',
+      return Text(tr(context, 'No workers available for this job. Add one in Workers.'),
           style: TextStyle(color: Theme.of(context).colorScheme.error));
     }
     return DropdownButtonFormField<String>(
@@ -315,7 +316,7 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
   }
 
   Widget _bigButton(String text, VoidCallback? onPressed, {bool outlined = false, IconData? icon}) {
-    final child = Text(text);
+    final child = Text(tr(context, text)); // callers pass English literals
     final style = const ButtonStyle(minimumSize: WidgetStatePropertyAll(Size(48, 48)));
     return SizedBox(
       width: double.infinity,
@@ -343,7 +344,49 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
       onSubmit: (q, r, bytes) => _run(() async {
         final path = await storage.upload(StorageRepo.lotBucket, bytes, 'lines/${x.id}-${x.stage}.jpg');
         await repo.recordReceived(x, q, r, label, photoPath: path);
-      }),
+      }, ok: tr(context, 'Submitted for approval')),
+    );
+  }
+
+  /// A submitted-but-unapproved line: admin approves (counts + advances) or rejects.
+  Widget _pendingBox(LotLine x, String label) {
+    final repo = ref.read(lotsRepo);
+    final reason = (x.pendingReason ?? '').isNotEmpty ? ' · ${x.pendingReason}' : '';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(Gap.sm),
+          decoration: BoxDecoration(
+            color: AppColors.warning.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Row(children: [
+            const Icon(Icons.hourglass_top, color: AppColors.warning, size: 18),
+            const HGap(Gap.sm),
+            Expanded(
+              child: Text(
+                '${tr(context, 'Submitted for approval')}: ${x.pendingQty} ${tr(context, 'pcs')}$reason',
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
+          ]),
+        ),
+        const VGap(Gap.sm),
+        Row(children: [
+          Expanded(
+            child: _bigButton('Approve',
+                () => _run(() => repo.approvePending(x, label), ok: tr(context, 'Submission approved')),
+                icon: Icons.check),
+          ),
+          const HGap(Gap.sm),
+          Expanded(
+            child: _bigButton('Reject',
+                () => _run(() => repo.rejectPending(x, label), ok: tr(context, 'Submission rejected')),
+                outlined: true, icon: Icons.close),
+          ),
+        ]),
+      ],
     );
   }
 
@@ -370,7 +413,7 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
               for (final x in pending) {
                 await repo.assignStitch(x, id, _label(g, x));
               }
-            }, ok: 'Assigned'),
+            }, ok: tr(context, 'Assigned')),
           ),
         ));
       }
@@ -379,20 +422,24 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
         final actions = <Widget>[];
         if (x.stage == Stage.pending) {
           actions.add(_workerDropdown(
-            hint: 'Assign jobber',
+            hint: tr(context, 'Assign jobber'),
             workers: workers,
-            onPick: (id) => _run(() => repo.assignStitch(x, id, label), ok: 'Assigned'),
+            onPick: (id) => _run(() => repo.assignStitch(x, id, label), ok: tr(context, 'Assigned')),
           ));
         } else if (x.stage == Stage.stitching) {
-          actions.add(_receiveToggle(
-            key: ValueKey('recv-${x.id}'),
-            buttonText: 'Stitching done, enter pieces',
-            max: x.qty,
-            x: x,
-            label: label,
-          ));
-          actions.add(const VGap(Gap.sm));
-          actions.add(_bigButton('Change jobber', () => _run(() => repo.changeJobber(x, label)), outlined: true));
+          if (x.isPending) {
+            actions.add(_pendingBox(x, label));
+          } else {
+            actions.add(_receiveToggle(
+              key: ValueKey('recv-${x.id}'),
+              buttonText: 'Stitching done, enter pieces', // translated in _ReceiveSection
+              max: x.qty,
+              x: x,
+              label: label,
+            ));
+            actions.add(const VGap(Gap.sm));
+            actions.add(_bigButton('Change jobber', () => _run(() => repo.changeJobber(x, label)), outlined: true));
+          }
         }
         out.add(_lineCard(
           key: ValueKey(x.id),
@@ -404,7 +451,7 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
         ));
       }
     }
-    return out.isEmpty ? [const EmptyState(title: 'Nothing to show')] : out;
+    return out.isEmpty ? [EmptyState(title: tr(context, 'Nothing to show'))] : out;
   }
 
   List<Widget> _qc(List<LotLine> lines, List<LotGroup> groups) {
@@ -419,13 +466,13 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
           stage: x.stage,
           subtitle: x.jobberId != null ? 'Jobber: ${_name(x.jobberId)}' : null,
           actions: [
-            _bigButton('QC approved', () => _run(() => repo.qcApprove(x, label), ok: 'QC approved')),
+            _bigButton('QC approved', () => _run(() => repo.qcApprove(x, label), ok: tr(context, 'QC approved'))),
           ],
         ));
       }
     }
     return out.isEmpty
-        ? [const EmptyState(icon: Icons.verified_outlined, title: 'No lines waiting for QC')]
+        ? [EmptyState(icon: Icons.verified_outlined, title: tr(context, 'No lines waiting for QC'))]
         : out;
   }
 
@@ -439,10 +486,12 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
         final actions = <Widget>[];
         if (x.trimmerId == null) {
           actions.add(_workerDropdown(
-            hint: 'Assign trimmer',
+            hint: tr(context, 'Assign trimmer'),
             workers: workers,
-            onPick: (id) => _run(() => repo.assignWorker(x, 'trimmer_id', id, label), ok: 'Assigned'),
+            onPick: (id) => _run(() => repo.assignWorker(x, 'trimmer_id', id, label), ok: tr(context, 'Assigned')),
           ));
+        } else if (x.isPending) {
+          actions.add(_pendingBox(x, label));
         } else {
           actions.add(_receiveToggle(
             key: ValueKey('recv-${x.id}'),
@@ -467,7 +516,7 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
       }
     }
     return out.isEmpty
-        ? [const EmptyState(icon: Icons.content_cut, title: 'No lines at trimming')]
+        ? [EmptyState(icon: Icons.content_cut, title: tr(context, 'No lines at trimming'))]
         : out;
   }
 
@@ -481,10 +530,12 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
         final actions = <Widget>[];
         if (x.packerId == null) {
           actions.add(_workerDropdown(
-            hint: 'Assign packer',
+            hint: tr(context, 'Assign packer'),
             workers: workers,
-            onPick: (id) => _run(() => repo.assignWorker(x, 'packer_id', id, label), ok: 'Assigned'),
+            onPick: (id) => _run(() => repo.assignWorker(x, 'packer_id', id, label), ok: tr(context, 'Assigned')),
           ));
+        } else if (x.isPending) {
+          actions.add(_pendingBox(x, label));
         } else {
           actions.add(_receiveToggle(
             key: ValueKey('recv-${x.id}'),
@@ -509,7 +560,7 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
       }
     }
     return out.isEmpty
-        ? [const EmptyState(icon: Icons.inventory_2_outlined, title: 'No lines at packing')]
+        ? [EmptyState(icon: Icons.inventory_2_outlined, title: tr(context, 'No lines at packing'))]
         : out;
   }
 
@@ -538,7 +589,7 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
         icon: busy
             ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
             : const Icon(Icons.picture_as_pdf_outlined),
-        label: Text(text),
+        label: Text(tr(context, text)),
       ),
     );
   }
@@ -780,8 +831,8 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
     final canClose = allPacked && hasInvoice && !lot.isClosed;
     final remaining = lines.where((x) => x.stage != Stage.packed).length;
     final blockers = <String>[
-      if (!allPacked) lines.isEmpty ? 'The lot has no lines.' : '$remaining line(s) are not packed yet.',
-      if (!hasInvoice) 'Save an invoice number first.',
+      if (!allPacked) lines.isEmpty ? tr(context, 'The lot has no lines.') : '$remaining line(s) are not packed yet.',
+      if (!hasInvoice) tr(context, 'Save an invoice number first.'),
     ];
     return AppCard(
       child: Column(
@@ -790,20 +841,20 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
           TextField(
             controller: _invoiceCtrl,
             textCapitalization: TextCapitalization.characters,
-            decoration: const InputDecoration(labelText: 'Invoice number', border: OutlineInputBorder()),
+            decoration: InputDecoration(labelText: tr(context, 'Invoice number'), border: const OutlineInputBorder()),
           ),
           const VGap(Gap.sm),
           _bigButton('Save invoice', () {
             final v = _invoiceCtrl.text.trim();
             if (v.isEmpty) {
-              showSnack(context, 'Enter an invoice number', error: true);
+              showSnack(context, tr(context, 'Enter an invoice number'), error: true);
               return;
             }
-            _run(() => ref.read(lotsRepo).saveInvoice(lot.id, v), ok: 'Invoice saved');
+            _run(() => ref.read(lotsRepo).saveInvoice(lot.id, v), ok: tr(context, 'Invoice saved'));
           }, icon: Icons.receipt_long_outlined),
           const VGap(Gap.md),
           if (lot.isClosed)
-            const Text('This lot is closed.', style: TextStyle(color: AppColors.success, fontWeight: FontWeight.w700))
+            Text(tr(context, 'This lot is closed.'), style: TextStyle(color: AppColors.success, fontWeight: FontWeight.w700))
           else ...[
             if (!canClose)
               Padding(
@@ -811,7 +862,7 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
                 child: Text('Cannot close yet: ${blockers.join(' ')}',
                     style: const TextStyle(color: AppColors.warning)),
               ),
-            _bigButton('Close lot', canClose ? () => _run(() => ref.read(lotsRepo).close(lot.id), ok: 'Lot closed') : null,
+            _bigButton('Close lot', canClose ? () => _run(() => ref.read(lotsRepo).close(lot.id), ok: tr(context, 'Lot closed')) : null,
                 icon: Icons.lock_outline),
           ],
         ],
@@ -827,12 +878,12 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
       child: ExpansionTile(
         shape: const Border(),
         collapsedShape: const Border(),
-        title: const Text('Activity log'),
+        title: Text(tr(context, 'Activity log')),
         children: ev.when(
           loading: () => const [Padding(padding: EdgeInsets.all(Gap.lg), child: LinearProgressIndicator())],
           error: (e, _) => [Padding(padding: const EdgeInsets.all(Gap.lg), child: Text('$e'))],
           data: (list) => list.isEmpty
-              ? const [Padding(padding: EdgeInsets.all(Gap.lg), child: Text('No activity yet'))]
+              ? [Padding(padding: const EdgeInsets.all(Gap.lg), child: Text(tr(context, 'No activity yet')))]
               : [
                   for (final e in list)
                     ListTile(
@@ -855,19 +906,19 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
         side: const BorderSide(color: AppColors.danger),
       ),
       icon: const Icon(Icons.delete_outline),
-      label: const Text('Delete lot'),
+      label: Text(tr(context, 'Delete lot')),
       onPressed: () async {
         final ok = await showDialog<bool>(
           context: context,
           builder: (ctx) => AlertDialog(
             title: Text('Delete lot ${lotLabel(lot.lotNo)}?'),
-            content: const Text('This permanently removes the lot, its lines and its history. This cannot be undone.'),
+            content: Text(tr(ctx, 'This permanently removes the lot, its lines and its history. This cannot be undone.')),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr(ctx, 'Cancel'))),
               FilledButton(
                 style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
                 onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('Delete'),
+                child: Text(tr(ctx, 'Delete')),
               ),
             ],
           ),
@@ -919,12 +970,12 @@ class _ReceiveSectionState extends State<_ReceiveSection> {
     }
     final reason = _reason.text.trim();
     if (q < widget.max && reason.isEmpty) {
-      setState(() => _error = 'Please give a reason for the missing pieces');
+      setState(() => _error = tr(context, 'Please give a reason for the missing pieces'));
       return;
     }
     final bytes = _recvBytes;
     if (bytes == null) {
-      setState(() => _photoError = 'Please add a photo of the work');
+      setState(() => _photoError = tr(context, 'Please add a photo of the work'));
       return;
     }
     setState(() {
@@ -944,7 +995,7 @@ class _ReceiveSectionState extends State<_ReceiveSection> {
         child: FilledButton.icon(
           style: const ButtonStyle(minimumSize: WidgetStatePropertyAll(Size(48, 48))),
           icon: const Icon(Icons.check),
-          label: Text(widget.buttonText),
+          label: Text(tr(context, widget.buttonText)),
           onPressed: () => setState(() => _open = true),
         ),
       );
@@ -969,12 +1020,12 @@ class _ReceiveSectionState extends State<_ReceiveSection> {
           const VGap(Gap.sm),
           TextField(
             controller: _reason,
-            decoration: const InputDecoration(labelText: 'Reason for fewer pieces', border: OutlineInputBorder()),
+            decoration: InputDecoration(labelText: tr(context, 'Reason for fewer pieces'), border: const OutlineInputBorder()),
           ),
         ],
         const VGap(Gap.sm),
         PhotoField(
-          label: 'Photo of the work',
+          label: tr(context, 'Photo of the work'),
           required: true,
           onChanged: (b) => setState(() {
             _recvBytes = b;
@@ -993,7 +1044,7 @@ class _ReceiveSectionState extends State<_ReceiveSection> {
               child: OutlinedButton(
                 style: const ButtonStyle(minimumSize: WidgetStatePropertyAll(Size(48, 48))),
                 onPressed: _busy ? null : () => setState(() => _open = false),
-                child: const Text('Cancel'),
+                child: Text(tr(context, 'Cancel')),
               ),
             ),
             const HGap(Gap.sm),
@@ -1003,7 +1054,7 @@ class _ReceiveSectionState extends State<_ReceiveSection> {
                 onPressed: _busy ? null : _submit,
                 child: _busy
                     ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Text('Save'),
+                    : Text(tr(context, 'Save')),
               ),
             ),
           ],
@@ -1073,7 +1124,7 @@ class _RatesCardState extends State<_RatesCard> {
               for (final g in _garments)
                 Expanded(
                   child: Center(
-                    child: Text(g == 'top' ? 'Top (Rs/pc)' : 'Pant (Rs/pc)',
+                    child: Text(g == 'top' ? tr(context, 'Top (Rs/pc)') : tr(context, 'Pant (Rs/pc)'),
                         style: const TextStyle(fontWeight: FontWeight.w700)),
                   ),
                 ),
@@ -1110,7 +1161,7 @@ class _RatesCardState extends State<_RatesCard> {
             style: const ButtonStyle(minimumSize: WidgetStatePropertyAll(Size.fromHeight(48))),
             onPressed: _save,
             icon: const Icon(Icons.save_outlined),
-            label: const Text('Save rates'),
+            label: Text(tr(context, 'Save rates')),
           ),
         ],
       ),

@@ -1,3 +1,4 @@
+import 'package:my_first/core/i18n.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -53,19 +54,19 @@ class _PayScreenState extends ConsumerState<PayScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Payment mode'),
+                  Text(tr(ctx, 'Payment mode')),
                   const VGap(Gap.sm),
                   SegmentedButton<PayMode>(
-                    segments: const [
-                      ButtonSegment(value: PayMode.cash, label: Text('Cash'), icon: Icon(Icons.payments_outlined)),
-                      ButtonSegment(value: PayMode.upi, label: Text('UPI'), icon: Icon(Icons.qr_code_2)),
+                    segments: [
+                      ButtonSegment(value: PayMode.cash, label: Text(tr(ctx, 'Cash')), icon: const Icon(Icons.payments_outlined)),
+                      ButtonSegment(value: PayMode.upi, label: Text(tr(ctx, 'UPI')), icon: const Icon(Icons.qr_code_2)),
                     ],
                     selected: {mode},
                     onSelectionChanged: (s) => setS(() => mode = s.first),
                   ),
                   if (cap > 0) ...[
                     const VGap(Gap.lg),
-                    const Text('Adjust advance', style: TextStyle(fontWeight: FontWeight.w700)),
+                    Text(tr(ctx, 'Adjust advance'), style: const TextStyle(fontWeight: FontWeight.w700)),
                     const VGap(Gap.xs),
                     Text('Outstanding advance: ${money(balance)}',
                         style: TextStyle(color: Theme.of(ctx).colorScheme.onSurfaceVariant)),
@@ -83,7 +84,7 @@ class _PayScreenState extends ConsumerState<PayScreen> {
                           ConstrainedBox(
                             constraints: const BoxConstraints(minHeight: 48),
                             child: ChoiceChip(
-                              label: Text(o.$2),
+                              label: Text(tr(ctx, o.$2)),
                               selected: adj == o.$1,
                               onSelected: (_) => setS(() => adj = o.$1),
                             ),
@@ -111,8 +112,8 @@ class _PayScreenState extends ConsumerState<PayScreen> {
               ),
             ),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-              FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Confirm')),
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr(ctx, 'Cancel'))),
+              FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr(ctx, 'Confirm'))),
             ],
           );
         },
@@ -132,7 +133,7 @@ class _PayScreenState extends ConsumerState<PayScreen> {
             'Paid ${money(total)} to $name${deduct > 0 ? ', ${money(deduct)} kept against advance' : ''}');
       }
     } catch (e) {
-      if (mounted) showSnack(context, 'Payment failed: $e', error: true);
+      if (mounted) showSnack(context, '${tr(context, 'Payment failed')}: $e', error: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -143,10 +144,10 @@ class _PayScreenState extends ConsumerState<PayScreen> {
     final dues = ref.watch(duesProvider);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Pay'),
+        title: Text(tr(context, 'Pay')),
         actions: [
           IconButton(
-            tooltip: 'Payment history',
+            tooltip: tr(context, 'Payment history'),
             icon: const Icon(Icons.history),
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const _HistoryScreen()),
@@ -186,7 +187,7 @@ class _PayScreenState extends ConsumerState<PayScreen> {
             children: [
               Expanded(
                 child: StatTile(
-                    label: 'Outstanding',
+                    label: tr(context, 'Outstanding'),
                     value: money(outstanding),
                     color: AppColors.warning,
                     icon: Icons.account_balance_wallet_outlined),
@@ -194,7 +195,7 @@ class _PayScreenState extends ConsumerState<PayScreen> {
               const HGap(Gap.md),
               Expanded(
                 child: StatTile(
-                    label: 'Paid',
+                    label: tr(context, 'Paid'),
                     value: money(paidTotal),
                     color: AppColors.success,
                     icon: Icons.check_circle_outline),
@@ -203,22 +204,22 @@ class _PayScreenState extends ConsumerState<PayScreen> {
           ),
           const VGap(Gap.lg),
           SegmentedButton<_Filter>(
-            segments: const [
-              ButtonSegment(value: _Filter.unpaid, label: Text('Unpaid')),
-              ButtonSegment(value: _Filter.paid, label: Text('Paid')),
-              ButtonSegment(value: _Filter.all, label: Text('All')),
+            segments: [
+              ButtonSegment(value: _Filter.unpaid, label: Text(tr(context, 'Unpaid'))),
+              ButtonSegment(value: _Filter.paid, label: Text(tr(context, 'Paid'))),
+              ButtonSegment(value: _Filter.all, label: Text(tr(context, 'All'))),
             ],
             selected: {_filter},
             onSelectionChanged: (s) => setState(() => _filter = s.first),
           ),
           const VGap(Gap.lg),
           if (names.isEmpty)
-            const SizedBox(
+            SizedBox(
               height: 280,
               child: EmptyState(
                 icon: Icons.payments_outlined,
-                title: 'Nothing here',
-                subtitle: 'No payments match this filter.',
+                title: tr(context, 'Nothing here'),
+                subtitle: tr(context, 'No payments match this filter.'),
               ),
             ),
           for (final name in names) ...[
@@ -275,7 +276,7 @@ class _PersonCard extends ConsumerWidget {
           ),
           if (advBal > 0) ...[
             const VGap(Gap.xs),
-            Text('Advance outstanding: ${money(advBal)}',
+            Text('${tr(context, 'Advance outstanding')}: ${money(advBal)}',
                 style: theme.textTheme.bodySmall
                     ?.copyWith(color: AppColors.warning, fontWeight: FontWeight.w600)),
           ],
@@ -309,10 +310,10 @@ class _ItemRow extends StatelessWidget {
     final fullyPaid = item.due <= 0;
     final partly = !fullyPaid && item.paid > 0;
     final (label, fg, bg) = fullyPaid
-        ? ('Paid', AppColors.success, AppColors.successBg)
+        ? (tr(context, 'Paid'), AppColors.success, AppColors.successBg)
         : partly
-            ? ('Due', AppColors.warning, AppColors.warningBg)
-            : ('Unpaid', AppColors.danger, AppColors.dangerBg);
+            ? (tr(context, 'Due'), AppColors.warning, AppColors.warningBg)
+            : (tr(context, 'Unpaid'), AppColors.danger, AppColors.dangerBg);
     final sub = [
       '${item.pieces} pcs',
       if (item.calc != null && item.calc!.isNotEmpty) item.calc!,
@@ -360,7 +361,7 @@ class _HistoryScreen extends ConsumerWidget {
     final lotNo = {for (final l in lots) l.id: l.lotNo};
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Payment history')),
+      appBar: AppBar(title: Text(tr(context, 'Payment history'))),
       body: FutureBuilder<List<Payment>>(
         future: ref.watch(_historyProvider.future),
         builder: (context, snap) {
@@ -368,8 +369,8 @@ class _HistoryScreen extends ConsumerWidget {
           if (snap.hasError) return ErrorView(message: '${snap.error}');
           final list = snap.data ?? const [];
           if (list.isEmpty) {
-            return const EmptyState(
-                icon: Icons.history, title: 'No payments yet', subtitle: 'Recorded payments appear here.');
+            return EmptyState(
+                icon: Icons.history, title: tr(context, 'No payments yet'), subtitle: tr(context, 'Recorded payments appear here.'));
           }
           return ListView.separated(
             padding: const EdgeInsets.all(Gap.lg),
@@ -386,7 +387,7 @@ class _HistoryScreen extends ConsumerWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(who.isEmpty ? 'Unknown' : who,
+                          Text(who.isEmpty ? tr(context, 'Unknown') : who,
                               style: const TextStyle(fontWeight: FontWeight.w700)),
                           Text(
                             [

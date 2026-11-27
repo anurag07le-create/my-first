@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:my_first/l10n/app_localizations.dart';
+import 'package:my_first/core/i18n.dart';
 import '../../core/format.dart';
 import '../../core/tokens.dart';
 import '../../data/storage_repo.dart';
@@ -160,16 +161,35 @@ class _JobCard extends ConsumerWidget {
           Text('$pcs ${l.pieces}',
               style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
           const VGap(Gap.md),
-          SizedBox(
-            width: double.infinity,
-            height: 52,
-            child: FilledButton.icon(
-              icon: Icon(isQc ? Icons.verified_outlined : Icons.done_all),
-              label: Text(isQc ? 'QC approve' : l.markDoneEnterPieces,
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-              onPressed: () => isQc ? _approve(context, ref) : _enter(context, ref),
+          if (job.line.isPending)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: AppColors.warning.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(mainAxisAlignment: MainAxisAlignment.center, mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.hourglass_top, color: AppColors.warning, size: 18),
+                const HGap(Gap.sm),
+                Flexible(
+                  child: Text(tr(context, 'Submitted — waiting for approval'),
+                      style: const TextStyle(color: AppColors.warning, fontWeight: FontWeight.w700)),
+                ),
+              ]),
+            )
+          else
+            SizedBox(
+              width: double.infinity,
+              height: 52,
+              child: FilledButton.icon(
+                icon: Icon(isQc ? Icons.verified_outlined : Icons.done_all),
+                label: Text(isQc ? 'QC approve' : l.markDoneEnterPieces,
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                onPressed: () => isQc ? _approve(context, ref) : _enter(context, ref),
+              ),
             ),
-          ),
         ],
       ),
     );
@@ -198,7 +218,7 @@ class _JobCard extends ConsumerWidget {
       final path = await storage.upload(
           StorageRepo.lotBucket, result.$3, 'lines/${job.line.id}-${job.line.stage}.jpg');
       await repo.recordReceived(job.line, result.$1, result.$2, job.label, photoPath: path);
-      if (context.mounted) showSnack(context, 'Saved');
+      if (context.mounted) showSnack(context, tr(context, 'Submitted for approval'));
     } catch (e) {
       if (context.mounted) showSnack(context, '$e', error: true);
     }

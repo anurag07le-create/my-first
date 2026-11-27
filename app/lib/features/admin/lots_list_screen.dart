@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:my_first/core/i18n.dart';
 import '../../core/format.dart';
 import '../../core/tokens.dart';
 import '../../models/lot.dart';
@@ -33,12 +34,12 @@ class _LotsListScreenState extends ConsumerState<LotsListScreen> {
     final lots = ref.watch(lotsProvider);
     final workers = ref.watch(workerMapProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Lots')),
+      appBar: AppBar(title: Text(tr(context, 'Lots'))),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => Navigator.push(
             context, MaterialPageRoute(builder: (_) => const NewLotScreen())),
         icon: const Icon(Icons.add),
-        label: const Text('New lot'),
+        label: Text(tr(context, 'New lot')),
       ),
       body: Column(
         children: [
@@ -46,10 +47,10 @@ class _LotsListScreenState extends ConsumerState<LotsListScreen> {
             padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.sm, Gap.lg, Gap.sm),
             child: TextField(
               onChanged: (v) => setState(() => _q = v),
-              decoration: const InputDecoration(
-                prefixIcon: Icon(Icons.search),
-                hintText: 'Search lot, challan, design, colour',
-                border: OutlineInputBorder(),
+              decoration: InputDecoration(
+                prefixIcon: const Icon(Icons.search),
+                hintText: tr(context, 'Search lot, challan, design, colour'),
+                border: const OutlineInputBorder(),
                 isDense: true,
               ),
             ),
@@ -62,15 +63,15 @@ class _LotsListScreenState extends ConsumerState<LotsListScreen> {
                   onRetry: () => ref.invalidate(lotsProvider)),
               data: (all) {
                 if (all.isEmpty) {
-                  return const EmptyState(
+                  return EmptyState(
                       icon: Icons.inventory_2_outlined,
-                      title: 'No lots yet',
-                      subtitle: 'Tap "New lot" to create the first one.');
+                      title: tr(context, 'No lots yet'),
+                      subtitle: tr(context, 'Tap "New lot" to create the first one.'));
                 }
                 final list = all.where(_matches).toList();
                 if (list.isEmpty) {
-                  return const EmptyState(
-                      icon: Icons.search_off, title: 'No matching lots');
+                  return EmptyState(
+                      icon: Icons.search_off, title: tr(context, 'No matching lots'));
                 }
                 return ListView.separated(
                   padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.xs, Gap.lg, 96),

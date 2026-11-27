@@ -32,6 +32,12 @@ class LotsRepo {
       .order('idx')
       .map((rows) => rows.map(LotLine.fromMap).toList());
 
+  /// All lines across lots with a submission awaiting admin approval.
+  Stream<List<LotLine>> pendingLines() => sb
+      .from('lot_lines')
+      .stream(primaryKey: ['id'])
+      .map((rows) => rows.map(LotLine.fromMap).where((x) => x.isPending).toList());
+
   Future<List<LotGroup>> groups(String lotId) async {
     final rows = await sb.from('lot_groups').select().eq('lot_id', lotId).order('idx');
     return (rows as List).map((e) => LotGroup.fromMap(e)).toList();
@@ -140,30 +146,54 @@ class LotsRepo {
     await logEvent(x.lotId, 'Jobber removed: $label');
   }
 
-  /// Record pieces received at the current stage and advance.
+  /// Worker/admin SUBMITS received pieces for admin approval (no stage change).
   Future<void> recordReceived(LotLine x, int qty, String? reason, String label, {required String photoPath}) async {
+    final res = await sb.from('lot_lines').update({
+      'pending_qty': qty,
+      'pending_reason': reason,
+      'pending_photo': photoPath,
+      'pending_by': uid,
+      'pending_at': _now(),
+    }).eq('id', x.id).eq('stage', x.stage).select('id');
+    if ((res as List).isEmpty) throw Exception('This job already moved on — pull down to refresh.');
+    await logEvent(x.lotId, 'Submitted for approval: $label, $qty');
+  }
+
+  /// Admin approves a pending submission: applies the pieces and advances.
+  Future<void> approvePending(LotLine x, String label) async {
+    if (x.pendingQty == null) return;
+    final qty = x.pendingQty!;
+    final reason = x.pendingReason;
     final ts = {...x.ts};
     final upd = <String, dynamic>{};
     String ev;
     if (x.stage == 1) {
       upd.addAll({'recv_stitch': qty, 'reason_stitch': reason, 'stage': 2});
       ts['2'] = _now();
-      ev = 'Stitching received';
+      ev = 'Stitching approved';
     } else if (x.stage == 3) {
       upd.addAll({'recv_trim': qty, 'reason_trim': reason, 'stage': 4});
       ts['4'] = _now();
-      ev = 'Trimming received';
+      ev = 'Trimming approved';
     } else {
       upd.addAll({'recv_iron': qty, 'reason_iron': reason, 'stage': 5});
       ts['5'] = _now();
-      ev = 'Ironed & packed';
+      ev = 'Packing approved';
     }
     upd['ts'] = ts;
-    upd['photos'] = {...x.photos, '${x.stage}': photoPath};
-    final res = await sb.from('lot_lines').update(upd).eq('id', x.id).eq('stage', x.stage).select('id');
-    if ((res as List).isEmpty) throw Exception('This job already moved on — pull down to refresh.');
+    if (x.pendingPhoto != null) upd['photos'] = {...x.photos, '${x.stage}': x.pendingPhoto};
+    upd.addAll({'pending_qty': null, 'pending_reason': null, 'pending_photo': null, 'pending_by': null, 'pending_at': null});
+    await sb.from('lot_lines').update(upd).eq('id', x.id);
     final short = reason != null && reason.isNotEmpty ? ' ($reason)' : '';
     await logEvent(x.lotId, '$ev: $label, $qty$short');
+  }
+
+  /// Admin rejects a pending submission: clears it, line stays for resubmit.
+  Future<void> rejectPending(LotLine x, String label) async {
+    await sb.from('lot_lines').update({
+      'pending_qty': null, 'pending_reason': null, 'pending_photo': null, 'pending_by': null, 'pending_at': null,
+    }).eq('id', x.id);
+    await logEvent(x.lotId, 'Submission rejected: $label');
   }
 
   Future<void> qcApprove(LotLine x, String label) async {

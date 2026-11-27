@@ -1,3 +1,4 @@
+import 'package:my_first/core/i18n.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:my_first/core/tokens.dart';
@@ -18,14 +19,14 @@ class PeopleScreen extends ConsumerWidget {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Delete person?'),
+        title: Text(tr(ctx, 'Delete person?')),
         content: Text('${w.fullName} will be removed. This cannot be undone.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr(ctx, 'Cancel'))),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete'),
+            child: Text(tr(ctx, 'Delete')),
           ),
         ],
       ),
@@ -37,9 +38,9 @@ class PeopleScreen extends ConsumerWidget {
     } catch (e) {
       if (!context.mounted) return;
       if (e is PostgrestException && e.code == '23503') {
-        showSnack(context, 'In use on a lot — cannot delete.', error: true);
+        showSnack(context, tr(context, 'In use on a lot — cannot delete.'), error: true);
       } else {
-        showSnack(context, 'Could not delete: $e', error: true);
+        showSnack(context, '${tr(context, 'Could not delete')}: $e', error: true);
       }
     }
   }
@@ -48,24 +49,24 @@ class PeopleScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final workers = ref.watch(workersProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('People')),
+      appBar: AppBar(title: Text(tr(context, 'People'))),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => Navigator.push(
             context, MaterialPageRoute(builder: (_) => const WorkerFormScreen())),
         icon: const Icon(Icons.person_add_alt_1),
-        label: const Text('Add person'),
+        label: Text(tr(context, 'Add person')),
       ),
       body: workers.when(
         loading: () => const LoadingView(),
         error: (e, _) => ErrorView(
-            message: 'Could not load people.\n$e',
+            message: '${tr(context, 'Could not load people.')}\n$e',
             onRetry: () => ref.invalidate(workersProvider)),
         data: (list) {
           if (list.isEmpty) {
-            return const EmptyState(
+            return EmptyState(
               icon: Icons.groups_outlined,
-              title: 'No people yet',
-              subtitle: 'Tap "Add person" to add your first worker.',
+              title: tr(context, 'No people yet'),
+              subtitle: tr(context, 'Tap "Add person" to add your first worker.'),
             );
           }
           return ListView.separated(
@@ -146,14 +147,14 @@ class _WorkerCard extends StatelessWidget {
                 style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
                 onPressed: onEdit,
                 icon: const Icon(Icons.edit_outlined),
-                label: const Text('Edit'),
+                label: Text(tr(context, 'Edit')),
               ),
               TextButton.icon(
                 style: TextButton.styleFrom(
                     minimumSize: const Size(48, 48), foregroundColor: AppColors.danger),
                 onPressed: onDelete,
                 icon: const Icon(Icons.delete_outline),
-                label: const Text('Delete'),
+                label: Text(tr(context, 'Delete')),
               ),
             ],
           ),

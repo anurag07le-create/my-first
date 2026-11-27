@@ -1,6 +1,7 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:my_first/core/i18n.dart';
 import 'package:my_first/core/format.dart';
 import 'package:my_first/core/tokens.dart';
 import 'package:my_first/features/common/widgets.dart';
@@ -22,7 +23,7 @@ class DashboardScreen extends ConsumerWidget {
     final outstanding = dues == null ? null : dues.fold<num>(0, (a, b) => a + b.due);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('My First')),
+      appBar: AppBar(title: Text(tr(context, 'My First'))),
       body: lots.when(
         loading: () => const LoadingView(),
         error: (e, _) => ErrorView(
@@ -46,30 +47,30 @@ class DashboardScreen extends ConsumerWidget {
                   mainAxisExtent: 118,
                 ),
                 children: [
-                  StatTile(label: 'Lots', value: '${all.length}', icon: Icons.inventory_2_outlined),
+                  StatTile(label: tr(context, 'Lots'), value: '${all.length}', icon: Icons.inventory_2_outlined),
                   StatTile(
-                    label: 'Outstanding',
+                    label: tr(context, 'Outstanding'),
                     value: outstanding == null ? '-' : money(outstanding),
                     color: AppColors.warning,
                     icon: Icons.currency_rupee,
                   ),
                   StatTile(
-                    label: 'People',
+                    label: tr(context, 'People'),
                     value: workers == null ? '-' : '${workers.length}',
                     color: AppColors.info,
                     icon: Icons.groups_outlined,
                   ),
                   StatTile(
-                    label: 'Patterns',
+                    label: tr(context, 'Patterns'),
                     value: patterns == null ? '-' : '${patterns.length}',
                     color: AppColors.success,
                     icon: Icons.straighten,
                   ),
                 ],
               ),
-              const SectionTitle('Work in progress'),
+              SectionTitle(tr(context, 'Work in progress')),
               AppCard(child: _WipChart(lotIds: [for (final l in open) l.id])),
-              const SectionTitle('Open lots'),
+              SectionTitle(tr(context, 'Open lots')),
               Text('${open.length} open  ·  $closedCount closed',
                   style: Theme.of(context)
                       .textTheme
@@ -77,8 +78,8 @@ class DashboardScreen extends ConsumerWidget {
                       ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
               const VGap(Gap.md),
               if (open.isEmpty)
-                const SizedBox(
-                    height: 200, child: EmptyState(icon: Icons.check_circle_outline, title: 'No open lots'))
+                SizedBox(
+                    height: 200, child: EmptyState(icon: Icons.check_circle_outline, title: tr(context, 'No open lots')))
               else
                 for (final l in open.take(15))
                   Padding(
@@ -129,7 +130,7 @@ class _WipChart extends ConsumerWidget {
             const Icon(Icons.check_circle_outline, color: AppColors.success),
             const HGap(Gap.sm),
             Expanded(
-              child: Text('All caught up - no pieces waiting at any stage.',
+              child: Text(tr(context, 'All caught up - no pieces waiting at any stage.'),
                   style: textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
             ),
           ],
@@ -156,7 +157,7 @@ class _WipChart extends ConsumerWidget {
               barTouchData: BarTouchData(
                 touchTooltipData: BarTouchTooltipData(
                   getTooltipItem: (group, _, rod, __) => BarTooltipItem(
-                    '${_names[group.x]}\n${rod.toY.toInt()} pcs',
+                    '${tr(context, _names[group.x])}\n${rod.toY.toInt()} ${tr(context, 'pcs')}',
                     TextStyle(color: scheme.onInverseSurface, fontWeight: FontWeight.w700),
                   ),
                 ),
@@ -174,7 +175,7 @@ class _WipChart extends ConsumerWidget {
                       if (i < 0 || i >= _short.length) return const SizedBox.shrink();
                       return SideTitleWidget(
                         axisSide: meta.axisSide,
-                        child: Text(_short[i], style: labelStyle),
+                        child: Text(tr(context, _short[i]), style: labelStyle),
                       );
                     },
                   ),
