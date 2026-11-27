@@ -1,14 +1,782 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-// STUB — implemented by WP3. Lot header + stage tabs (Cutting, Stitching, QC,
-// Trimming, Packing), assignments, receive/shortage, billing & close, activity.
-class LotDetailScreen extends ConsumerWidget {
+import 'package:my_first/core/format.dart';
+import 'package:my_first/core/stages.dart';
+import 'package:my_first/core/tokens.dart';
+import 'package:my_first/data/storage_repo.dart';
+import 'package:my_first/features/common/supa_image.dart';
+import 'package:my_first/features/common/widgets.dart';
+import 'package:my_first/models/enums.dart';
+import 'package:my_first/models/lot.dart';
+import 'package:my_first/models/worker.dart';
+import 'package:my_first/providers/providers.dart';
+
+enum _Tab { cutting, stitching, qc, trimming, packing }
+
+String _tabLabel(_Tab t) => switch (t) {
+      _Tab.cutting => 'Cutting',
+      _Tab.stitching => 'Stitching',
+      _Tab.qc => 'QC',
+      _Tab.trimming => 'Trimming',
+      _Tab.packing => 'Packing',
+    };
+
+class LotDetailScreen extends ConsumerStatefulWidget {
   final String lotId;
   const LotDetailScreen({super.key, required this.lotId});
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Scaffold(
-        appBar: AppBar(title: const Text('Lot')),
-        body: const Center(child: Text('Building…')),
+  ConsumerState<LotDetailScreen> createState() => _LotDetailScreenState();
+}
+
+class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
+  _Tab _tab = _Tab.stitching;
+  final _invoiceCtrl = TextEditingController();
+  bool _invoiceInit = false;
+
+  @override
+  void dispose() {
+    _invoiceCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _run(Future<void> Function() fn, {String? ok}) async {
+    try {
+      await fn();
+      if (ok != null && mounted) showSnack(context, ok);
+    } catch (e) {
+      if (mounted) showSnack(context, 'Something went wrong: $e', error: true);
+    }
+  }
+
+  List<Worker> _workersFor(WorkType t) {
+    final ws = ref.watch(workersProvider).valueOrNull ?? const <Worker>[];
+    return ws.where((w) => w.isActive && w.types.contains(t)).toList();
+  }
+
+  String _name(String? id) =>
+      id == null ? '' : (ref.read(workerMapProvider)[id]?.fullName ?? '');
+
+  @override
+  Widget build(BuildContext context) {
+    final lotsAsync = ref.watch(lotsProvider);
+    final linesAsync = ref.watch(lotLinesProvider(widget.lotId));
+    final groupsAsync = ref.watch(lotGroupsProvider(widget.lotId));
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Lot')),
+      body: lotsAsync.when(
+        loading: () => const LoadingView(),
+        error: (e, _) => ErrorView(message: '$e'),
+        data: (lots) {
+          final lot = lots.where((l) => l.id == widget.lotId).firstOrNull;
+          if (lot == null) {
+            return const EmptyState(title: 'Lot not found');
+          }
+          if (linesAsync.isLoading || groupsAsync.isLoading) {
+            if (!linesAsync.hasValue || !groupsAsync.hasValue) return const LoadingView();
+          }
+          if (linesAsync.hasError) return ErrorView(message: '${linesAsync.error}');
+          if (groupsAsync.hasError) return ErrorView(message: '${groupsAsync.error}');
+          final lines = [...(linesAsync.valueOrNull ?? const <LotLine>[])]
+            ..sort((a, b) => a.idx.compareTo(b.idx));
+          final groups = [...(groupsAsync.valueOrNull ?? const <LotGroup>[])]
+            ..sort((a, b) => a.idx.compareTo(b.idx));
+          if (!_invoiceInit) {
+            _invoiceCtrl.text = lot.invoiceNo ?? '';
+            _invoiceInit = true;
+          }
+          return _body(lot, lines, groups);
+        },
+      ),
+    );
+  }
+
+  Widget _body(Lot lot, List<LotLine> lines, List<LotGroup> groups) {
+    return ListView(
+      padding: const EdgeInsets.all(Gap.lg),
+      children: [
+        _header(lot, lines),
+        const VGap(Gap.lg),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: SegmentedButton<_Tab>(
+            showSelectedIcon: false,
+            segments: [
+              for (final t in _Tab.values)
+                ButtonSegment(value: t, label: Text(_tabLabel(t))),
+            ],
+            selected: {_tab},
+            onSelectionChanged: (s) => setState(() => _tab = s.first),
+          ),
+        ),
+        const VGap(Gap.md),
+        ..._stageContent(lot, lines, groups),
+        const SectionTitle('Rates'),
+        _RatesCard(key: ValueKey('rates-${lot.id}'), lot: lot, onSave: (r) => _run(() => ref.read(lotsRepo).setRates(lot.id, r), ok: 'Rates saved')),
+        const SectionTitle('Billing & closing'),
+        _billing(lot, lines),
+        const SectionTitle('Activity'),
+        _activity(),
+        const VGap(Gap.xl),
+        _deleteButton(lot),
+        const VGap(Gap.xl),
+      ],
+    );
+  }
+
+  // ---------------------------------------------------------------- header
+  Widget _header(Lot lot, List<LotLine> lines) {
+    final total = lines.fold<int>(0, (a, x) => a + x.effectiveQty);
+    final packed = lines.where((x) => x.stage == Stage.packed).fold<int>(0, (a, x) => a + x.currentQty);
+    final master = _name(lot.masterId);
+    final theme = Theme.of(context);
+    return AppCard(
+      padding: const EdgeInsets.all(Gap.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SupaImage(
+            bucket: StorageRepo.lotBucket,
+            path: lot.photoUrl,
+            height: 160,
+            width: double.infinity,
+          ),
+          const VGap(Gap.md),
+          Row(
+            children: [
+              Expanded(
+                child: Text('Lot ${lotLabel(lot.lotNo)}',
+                    style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+              ),
+              if (lot.isClosed)
+                const StatusPill('Closed', fg: AppColors.success, bg: AppColors.successBg),
+            ],
+          ),
+          const VGap(Gap.sm),
+          Wrap(
+            spacing: Gap.sm,
+            runSpacing: Gap.xs,
+            children: [
+              if (lot.challanNo.isNotEmpty) Chip(label: Text('Challan ${lot.challanNo}')),
+              if (lot.designNo.isNotEmpty) Chip(label: Text('Design ${lot.designNo}')),
+              for (final c in lot.colours) Chip(label: Text(c)),
+            ],
+          ),
+          if (master.isNotEmpty) ...[
+            const VGap(Gap.xs),
+            Text('cut by $master', style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
+          ],
+          const VGap(Gap.md),
+          Text('$packed of $total pieces packed', style: theme.textTheme.bodyMedium),
+          const VGap(Gap.xs),
+          LinearProgressIndicator(
+            value: total == 0 ? 0 : (packed / total).clamp(0.0, 1.0),
+            minHeight: 8,
+            borderRadius: BorderRadius.circular(Radii.pill),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ----------------------------------------------------------- stage panels
+  List<Widget> _stageContent(Lot lot, List<LotLine> lines, List<LotGroup> groups) {
+    switch (_tab) {
+      case _Tab.cutting:
+        return _cutting(lines, groups);
+      case _Tab.stitching:
+        return _stitching(lines, groups);
+      case _Tab.qc:
+        return _qc(lines, groups);
+      case _Tab.trimming:
+        return _trimming(lines, groups);
+      case _Tab.packing:
+        return _packing(lines, groups);
+    }
+  }
+
+  String _label(LotGroup g, LotLine x) => '${g.colour} ${g.type.label} , ${x.size}';
+
+  List<LotLine> _linesOf(List<LotLine> lines, LotGroup g) =>
+      lines.where((x) => x.groupId == g.id).toList();
+
+  List<Widget> _cutting(List<LotLine> lines, List<LotGroup> groups) {
+    if (groups.isEmpty) return [const EmptyState(title: 'No groups in this lot')];
+    return [
+      for (final g in groups)
+        Padding(
+          padding: const EdgeInsets.only(bottom: Gap.sm),
+          child: AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text('${g.colour} ${g.type.label}',
+                          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                    ),
+                    Text('${_linesOf(lines, g).fold<int>(0, (a, x) => a + x.qty)} pcs',
+                        style: const TextStyle(fontWeight: FontWeight.w700)),
+                  ],
+                ),
+                const VGap(Gap.sm),
+                Wrap(
+                  spacing: Gap.sm,
+                  runSpacing: Gap.xs,
+                  children: [
+                    for (final x in _linesOf(lines, g)) Chip(label: Text('${x.size}: ${x.qty}')),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+    ];
+  }
+
+  Widget _lineCard({required String title, required int stage, String? subtitle, required List<Widget> actions}) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: Gap.sm),
+      child: AppCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(child: Text(title, style: const TextStyle(fontWeight: FontWeight.w700))),
+                StageChip(stage),
+              ],
+            ),
+            if (subtitle != null && subtitle.isNotEmpty) ...[
+              const VGap(Gap.xs),
+              Text(subtitle, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+            ],
+            if (actions.isNotEmpty) const VGap(Gap.sm),
+            ...actions,
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _workerDropdown({
+    required String hint,
+    required List<Worker> workers,
+    required void Function(String id) onPick,
+  }) {
+    if (workers.isEmpty) {
+      return Text('No workers available for this job. Add one in Workers.',
+          style: TextStyle(color: Theme.of(context).colorScheme.error));
+    }
+    return DropdownButtonFormField<String>(
+      isExpanded: true,
+      decoration: InputDecoration(labelText: hint, border: const OutlineInputBorder()),
+      items: [
+        for (final w in workers) DropdownMenuItem(value: w.id, child: Text(w.fullName)),
+      ],
+      onChanged: (v) {
+        if (v != null) onPick(v);
+      },
+    );
+  }
+
+  Widget _bigButton(String text, VoidCallback? onPressed, {bool outlined = false, IconData? icon}) {
+    final child = Text(text);
+    final style = const ButtonStyle(minimumSize: WidgetStatePropertyAll(Size(48, 48)));
+    return SizedBox(
+      width: double.infinity,
+      child: outlined
+          ? OutlinedButton.icon(
+              style: style, onPressed: onPressed, icon: Icon(icon ?? Icons.undo), label: child)
+          : FilledButton.icon(
+              style: style, onPressed: onPressed, icon: Icon(icon ?? Icons.check), label: child),
+    );
+  }
+
+  Widget _receiveToggle({
+    required String buttonText,
+    required int max,
+    required Future<void> Function(int qty, String? reason) onSubmit,
+  }) {
+    return _ReceiveSection(buttonText: buttonText, max: max, onSubmit: (q, r) => _run(() => onSubmit(q, r)));
+  }
+
+  List<Widget> _stitching(List<LotLine> lines, List<LotGroup> groups) {
+    final repo = ref.read(lotsRepo);
+    final out = <Widget>[];
+    for (final g in groups) {
+      final gl = _linesOf(lines, g);
+      if (gl.isEmpty) continue;
+      final workers = _workersFor(g.type == GarmentType.top ? WorkType.top : WorkType.pant);
+      out.add(Padding(
+        padding: const EdgeInsets.only(top: Gap.sm, bottom: Gap.sm),
+        child: Text('${g.colour} ${g.type.label}',
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+      ));
+      final pending = gl.where((x) => x.stage == Stage.pending).toList();
+      if (g.type == GarmentType.pant && pending.length > 1) {
+        out.add(Padding(
+          padding: const EdgeInsets.only(bottom: Gap.sm),
+          child: _workerDropdown(
+            hint: 'Assign one jobber to all ${pending.length} pending sizes',
+            workers: workers,
+            onPick: (id) => _run(() async {
+              for (final x in pending) {
+                await repo.assignStitch(x, id, _label(g, x));
+              }
+            }, ok: 'Assigned'),
+          ),
+        ));
+      }
+      for (final x in gl) {
+        final label = _label(g, x);
+        final actions = <Widget>[];
+        if (x.stage == Stage.pending) {
+          actions.add(_workerDropdown(
+            hint: 'Assign jobber',
+            workers: workers,
+            onPick: (id) => _run(() => repo.assignStitch(x, id, label), ok: 'Assigned'),
+          ));
+        } else if (x.stage == Stage.stitching) {
+          actions.add(_receiveToggle(
+            buttonText: 'Stitching done, enter pieces',
+            max: x.qty,
+            onSubmit: (q, r) => repo.recordReceived(x, q, r, label),
+          ));
+          actions.add(const VGap(Gap.sm));
+          actions.add(_bigButton('Change jobber', () => _run(() => repo.changeJobber(x, label)), outlined: true));
+        }
+        out.add(_lineCard(
+          title: '${x.size}  ·  ${x.qty} pcs',
+          stage: x.stage,
+          subtitle: x.jobberId != null ? 'Jobber: ${_name(x.jobberId)}' : null,
+          actions: actions,
+        ));
+      }
+    }
+    return out.isEmpty ? [const EmptyState(title: 'Nothing to show')] : out;
+  }
+
+  List<Widget> _qc(List<LotLine> lines, List<LotGroup> groups) {
+    final repo = ref.read(lotsRepo);
+    final out = <Widget>[];
+    for (final g in groups) {
+      for (final x in _linesOf(lines, g).where((x) => x.stage == Stage.qc)) {
+        final label = _label(g, x);
+        out.add(_lineCard(
+          title: '${g.colour} ${g.type.label} , ${x.size}  ·  ${x.q2} pcs',
+          stage: x.stage,
+          subtitle: x.jobberId != null ? 'Jobber: ${_name(x.jobberId)}' : null,
+          actions: [
+            _bigButton('QC approved', () => _run(() => repo.qcApprove(x, label), ok: 'QC approved')),
+          ],
+        ));
+      }
+    }
+    return out.isEmpty
+        ? [const EmptyState(icon: Icons.verified_outlined, title: 'No lines waiting for QC')]
+        : out;
+  }
+
+  List<Widget> _trimming(List<LotLine> lines, List<LotGroup> groups) {
+    final repo = ref.read(lotsRepo);
+    final workers = _workersFor(WorkType.trim);
+    final out = <Widget>[];
+    for (final g in groups) {
+      for (final x in _linesOf(lines, g).where((x) => x.stage == Stage.trimming)) {
+        final label = _label(g, x);
+        final actions = <Widget>[];
+        if (x.trimmerId == null) {
+          actions.add(_workerDropdown(
+            hint: 'Assign trimmer',
+            workers: workers,
+            onPick: (id) => _run(() => repo.assignWorker(x, 'trimmer_id', id, label), ok: 'Assigned'),
+          ));
+        } else {
+          actions.add(_receiveToggle(
+            buttonText: 'Trimming done, enter pieces',
+            max: x.q2,
+            onSubmit: (q, r) => repo.recordReceived(x, q, r, label),
+          ));
+          actions.add(const VGap(Gap.sm));
+          actions.add(_bigButton('Change trimmer',
+              () => _run(() => repo.changeWorker(x, 'trimmer_id', label)),
+              outlined: true));
+        }
+        out.add(_lineCard(
+          title: '${g.colour} ${g.type.label} , ${x.size}  ·  ${x.q2} pcs',
+          stage: x.stage,
+          subtitle: x.trimmerId != null ? 'Trimmer: ${_name(x.trimmerId)}' : null,
+          actions: actions,
+        ));
+      }
+    }
+    return out.isEmpty
+        ? [const EmptyState(icon: Icons.content_cut, title: 'No lines at trimming')]
+        : out;
+  }
+
+  List<Widget> _packing(List<LotLine> lines, List<LotGroup> groups) {
+    final repo = ref.read(lotsRepo);
+    final workers = _workersFor(WorkType.iron);
+    final out = <Widget>[];
+    for (final g in groups) {
+      for (final x in _linesOf(lines, g).where((x) => x.stage == Stage.ironing)) {
+        final label = _label(g, x);
+        final actions = <Widget>[];
+        if (x.packerId == null) {
+          actions.add(_workerDropdown(
+            hint: 'Assign packer',
+            workers: workers,
+            onPick: (id) => _run(() => repo.assignWorker(x, 'packer_id', id, label), ok: 'Assigned'),
+          ));
+        } else {
+          actions.add(_receiveToggle(
+            buttonText: 'Ironing done, enter pieces',
+            max: x.q3,
+            onSubmit: (q, r) => repo.recordReceived(x, q, r, label),
+          ));
+          actions.add(const VGap(Gap.sm));
+          actions.add(_bigButton('Change packer',
+              () => _run(() => repo.changeWorker(x, 'packer_id', label)),
+              outlined: true));
+        }
+        out.add(_lineCard(
+          title: '${g.colour} ${g.type.label} , ${x.size}  ·  ${x.q3} pcs',
+          stage: x.stage,
+          subtitle: x.packerId != null ? 'Packer: ${_name(x.packerId)}' : null,
+          actions: actions,
+        ));
+      }
+    }
+    return out.isEmpty
+        ? [const EmptyState(icon: Icons.inventory_2_outlined, title: 'No lines at packing')]
+        : out;
+  }
+
+  // --------------------------------------------------------------- billing
+  Widget _billing(Lot lot, List<LotLine> lines) {
+    final allPacked = lines.isNotEmpty && lines.every((x) => x.stage == Stage.packed);
+    final hasInvoice = (lot.invoiceNo ?? '').trim().isNotEmpty;
+    final canClose = allPacked && hasInvoice && !lot.isClosed;
+    final remaining = lines.where((x) => x.stage != Stage.packed).length;
+    final blockers = <String>[
+      if (!allPacked) lines.isEmpty ? 'The lot has no lines.' : '$remaining line(s) are not packed yet.',
+      if (!hasInvoice) 'Save an invoice number first.',
+    ];
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            controller: _invoiceCtrl,
+            textCapitalization: TextCapitalization.characters,
+            decoration: const InputDecoration(labelText: 'Invoice number', border: OutlineInputBorder()),
+          ),
+          const VGap(Gap.sm),
+          _bigButton('Save invoice', () {
+            final v = _invoiceCtrl.text.trim();
+            if (v.isEmpty) {
+              showSnack(context, 'Enter an invoice number', error: true);
+              return;
+            }
+            _run(() => ref.read(lotsRepo).saveInvoice(lot.id, v), ok: 'Invoice saved');
+          }, icon: Icons.receipt_long_outlined),
+          const VGap(Gap.md),
+          if (lot.isClosed)
+            const Text('This lot is closed.', style: TextStyle(color: AppColors.success, fontWeight: FontWeight.w700))
+          else ...[
+            if (!canClose)
+              Padding(
+                padding: const EdgeInsets.only(bottom: Gap.sm),
+                child: Text('Cannot close yet: ${blockers.join(' ')}',
+                    style: const TextStyle(color: AppColors.warning)),
+              ),
+            _bigButton('Close lot', canClose ? () => _run(() => ref.read(lotsRepo).close(lot.id), ok: 'Lot closed') : null,
+                icon: Icons.lock_outline),
+          ],
+        ],
+      ),
+    );
+  }
+
+  // -------------------------------------------------------------- activity
+  Widget _activity() {
+    final ev = ref.watch(lotActivityProvider(widget.lotId));
+    return AppCard(
+      padding: EdgeInsets.zero,
+      child: ExpansionTile(
+        shape: const Border(),
+        collapsedShape: const Border(),
+        title: const Text('Activity log'),
+        children: ev.when(
+          loading: () => const [Padding(padding: EdgeInsets.all(Gap.lg), child: LinearProgressIndicator())],
+          error: (e, _) => [Padding(padding: const EdgeInsets.all(Gap.lg), child: Text('$e'))],
+          data: (list) => list.isEmpty
+              ? const [Padding(padding: EdgeInsets.all(Gap.lg), child: Text('No activity yet'))]
+              : [
+                  for (final e in list)
+                    ListTile(
+                      dense: true,
+                      title: Text(e.event),
+                      subtitle: Text(dateShort(e.createdAt)),
+                    ),
+                ],
+        ),
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------- delete
+  Widget _deleteButton(Lot lot) {
+    return OutlinedButton.icon(
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size.fromHeight(48),
+        foregroundColor: AppColors.danger,
+        side: const BorderSide(color: AppColors.danger),
+      ),
+      icon: const Icon(Icons.delete_outline),
+      label: const Text('Delete lot'),
+      onPressed: () async {
+        final ok = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: Text('Delete lot ${lotLabel(lot.lotNo)}?'),
+            content: const Text('This permanently removes the lot, its lines and its history. This cannot be undone.'),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+              FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Delete'),
+              ),
+            ],
+          ),
+        );
+        if (ok != true) return;
+        try {
+          await ref.read(lotsRepo).deleteLot(lot.id);
+          if (mounted) Navigator.pop(context);
+        } catch (e) {
+          if (mounted) showSnack(context, 'Could not delete: $e', error: true);
+        }
+      },
+    );
+  }
+}
+
+/// Button that expands into an inline "pieces received" form.
+class _ReceiveSection extends StatefulWidget {
+  final String buttonText;
+  final int max;
+  final Future<void> Function(int qty, String? reason) onSubmit;
+  const _ReceiveSection({required this.buttonText, required this.max, required this.onSubmit});
+
+  @override
+  State<_ReceiveSection> createState() => _ReceiveSectionState();
+}
+
+class _ReceiveSectionState extends State<_ReceiveSection> {
+  bool _open = false;
+  late final TextEditingController _qty = TextEditingController(text: '${widget.max}');
+  final _reason = TextEditingController();
+  String? _error;
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _qty.dispose();
+    _reason.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final q = int.tryParse(_qty.text.trim());
+    if (q == null || q < 0 || q > widget.max) {
+      setState(() => _error = 'Enter a number from 0 to ${widget.max}');
+      return;
+    }
+    final reason = _reason.text.trim();
+    if (q < widget.max && reason.isEmpty) {
+      setState(() => _error = 'Please give a reason for the missing pieces');
+      return;
+    }
+    setState(() {
+      _error = null;
+      _busy = true;
+    });
+    await widget.onSubmit(q, q < widget.max ? reason : null);
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_open) {
+      return SizedBox(
+        width: double.infinity,
+        child: FilledButton.icon(
+          style: const ButtonStyle(minimumSize: WidgetStatePropertyAll(Size(48, 48))),
+          icon: const Icon(Icons.check),
+          label: Text(widget.buttonText),
+          onPressed: () => setState(() => _open = true),
+        ),
       );
+    }
+    final q = int.tryParse(_qty.text.trim());
+    final fewer = q != null && q < widget.max;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          controller: _qty,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          decoration: InputDecoration(
+            labelText: 'Pieces received (max ${widget.max})',
+            border: const OutlineInputBorder(),
+            errorText: _error,
+          ),
+          onChanged: (_) => setState(() => _error = null),
+        ),
+        if (fewer) ...[
+          const VGap(Gap.sm),
+          TextField(
+            controller: _reason,
+            decoration: const InputDecoration(labelText: 'Reason for fewer pieces', border: OutlineInputBorder()),
+          ),
+        ],
+        const VGap(Gap.sm),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                style: const ButtonStyle(minimumSize: WidgetStatePropertyAll(Size(48, 48))),
+                onPressed: _busy ? null : () => setState(() => _open = false),
+                child: const Text('Cancel'),
+              ),
+            ),
+            const HGap(Gap.sm),
+            Expanded(
+              child: FilledButton(
+                style: const ButtonStyle(minimumSize: WidgetStatePropertyAll(Size(48, 48))),
+                onPressed: _busy ? null : _submit,
+                child: _busy
+                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Text('Save'),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// Grid of rate fields: cut/stitch/trim/iron x top/pant (keys like `cut_top`).
+class _RatesCard extends StatefulWidget {
+  final Lot lot;
+  final void Function(Map<String, num> rates) onSave;
+  const _RatesCard({super.key, required this.lot, required this.onSave});
+
+  @override
+  State<_RatesCard> createState() => _RatesCardState();
+}
+
+class _RatesCardState extends State<_RatesCard> {
+  static const _depts = ['cut', 'stitch', 'trim', 'iron'];
+  static const _garments = ['top', 'pant'];
+  final Map<String, TextEditingController> _c = {};
+
+  @override
+  void initState() {
+    super.initState();
+    for (final d in _depts) {
+      for (final g in _garments) {
+        final v = widget.lot.rates['${d}_$g'];
+        _c['${d}_$g'] = TextEditingController(text: v == null || v == 0 ? '' : '$v');
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final c in _c.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  void _save() {
+    final rates = <String, num>{...widget.lot.rates};
+    for (final e in _c.entries) {
+      final t = e.value.text.trim();
+      if (t.isEmpty) {
+        rates.remove(e.key);
+      } else {
+        final n = num.tryParse(t);
+        if (n != null) rates[e.key] = n;
+      }
+    }
+    widget.onSave(rates);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const SizedBox(width: 72),
+              for (final g in _garments)
+                Expanded(
+                  child: Center(
+                    child: Text(g == 'top' ? 'Top (Rs/pc)' : 'Pant (Rs/pc)',
+                        style: const TextStyle(fontWeight: FontWeight.w700)),
+                  ),
+                ),
+            ],
+          ),
+          for (final d in _depts)
+            Padding(
+              padding: const EdgeInsets.only(top: Gap.sm),
+              child: Row(
+                children: [
+                  SizedBox(width: 72, child: Text(d[0].toUpperCase() + d.substring(1))),
+                  for (final g in _garments)
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: TextField(
+                          controller: _c['${d}_$g'],
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}'))],
+                          decoration: const InputDecoration(
+                            isDense: true,
+                            border: OutlineInputBorder(),
+                            contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 14),
+                          ),
+                          onSubmitted: (_) => _save(),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          const VGap(Gap.md),
+          FilledButton.icon(
+            style: const ButtonStyle(minimumSize: WidgetStatePropertyAll(Size.fromHeight(48))),
+            onPressed: _save,
+            icon: const Icon(Icons.save_outlined),
+            label: const Text('Save rates'),
+          ),
+        ],
+      ),
+    );
+  }
 }

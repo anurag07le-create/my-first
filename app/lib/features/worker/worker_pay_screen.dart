@@ -1,12 +1,73 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:my_first/l10n/app_localizations.dart';
+import '../../core/tokens.dart';
+import '../../models/lot.dart';
+import '../../providers/providers.dart';
+import '../common/widgets.dart';
 
-// STUB — implemented by WP10. Worker's own earnings summary (read-only).
+/// Workers cannot read payments (RLS), so this shows a read-only count of
+/// pieces completed in the last 7 days at their stage, plus a pay note.
 class WorkerPayScreen extends ConsumerWidget {
   const WorkerPayScreen({super.key});
+
+  // role -> (timestamp key written on completion, pieces accessor)
+  static (String, int Function(LotLine))? _spec(String? role) => switch (role) {
+        'stitching' => ('2', (x) => x.q2),
+        'qc' => ('3', (x) => x.q2),
+        'trimming' => ('4', (x) => x.q3),
+        'packing' => ('5', (x) => x.q4),
+        _ => null,
+      };
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Scaffold(
-        appBar: AppBar(title: const Text('My pay')),
-        body: const Center(child: Text('Building…')),
-      );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = L.of(context);
+    final role = ref.watch(profileProvider).valueOrNull?.role;
+    final spec = _spec(role?.db);
+    final lots = ref.watch(lotsProvider).valueOrNull ?? const [];
+
+    var pieces = 0;
+    var jobs = 0;
+    if (spec != null) {
+      final cutoff = DateTime.now().subtract(const Duration(days: 7));
+      for (final lot in lots) {
+        final lines = ref.watch(lotLinesProvider(lot.id)).valueOrNull ?? const <LotLine>[];
+        for (final x in lines) {
+          final t = DateTime.tryParse('${x.ts[spec.$1] ?? ''}');
+          if (t != null && t.isAfter(cutoff)) {
+            pieces += spec.$2(x);
+            jobs++;
+          }
+        }
+      }
+    }
+
+    return Scaffold(
+      appBar: AppBar(title: Text(l.myPay)),
+      body: ListView(
+        padding: const EdgeInsets.all(Gap.lg),
+        children: [
+          if (spec != null) ...[
+            StatTile(
+              icon: Icons.check_circle_outline,
+              label: 'Pieces completed in the last 7 days ($jobs jobs)',
+              value: '$pieces',
+              color: AppColors.success,
+            ),
+            const VGap(Gap.md),
+          ],
+          const AppCard(
+            child: Row(
+              children: [
+                Icon(Icons.account_balance_wallet_outlined),
+                HGap(Gap.md),
+                Expanded(child: Text('Your pay is managed by the admin.')),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

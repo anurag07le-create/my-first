@@ -29,7 +29,8 @@ create table if not exists profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   workshop_id uuid references workshops(id) on delete cascade,
   full_name text not null default '',
-  role app_role,                           -- null = awaiting admin approval
+  role app_role,                           -- null = awaiting admin approval (admin-set only)
+  role_requested app_role,                 -- section the worker asked for (self-set)
   language text not null default 'en',     -- en | hi | gu
   status text not null default 'pending',  -- pending | active | removed
   created_at timestamptz not null default now()
@@ -53,7 +54,7 @@ create table if not exists workers (
 create table if not exists worker_private (
   worker_id uuid primary key references workers(id) on delete cascade,
   alt_mobile text,
-  aadhaar_enc bytea                        -- encrypted at rest, never plain text
+  aadhaar text                             -- isolated in an admin-only table (RLS)
 );
 
 create table if not exists patterns (
@@ -234,6 +235,22 @@ end $$;
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created after insert on auth.users
   for each row execute function handle_new_user();
+
+-- Guard: a non-admin can only change their own language/role_requested/full_name,
+-- never their effective role, status or workshop (prevents privilege escalation).
+create or replace function profiles_guard() returns trigger
+  language plpgsql security definer set search_path = public as $$
+begin
+  if not is_admin() then
+    new.role := old.role;
+    new.status := old.status;
+    new.workshop_id := old.workshop_id;
+  end if;
+  return new;
+end $$;
+drop trigger if exists trg_profiles_guard on profiles;
+create trigger trg_profiles_guard before update on profiles
+  for each row execute function profiles_guard();
 
 -- --------------------- auto lot number per workshop -------------------------
 create or replace function assign_lot_no() returns trigger
