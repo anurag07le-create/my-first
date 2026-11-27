@@ -42,23 +42,45 @@ class AuthRepo {
   }
 
   /// Worker asks for a section; admin approves (sets the real role).
-  Future<void> requestRole(AppRole role, {String? fullName}) async {
+  Future<void> requestRole(AppRole role, {String? fullName, String? photoPath, String? mobile, String? altMobile}) async {
     final id = uid;
     if (id == null) return;
     await sb.from('profiles').update({
       'role_requested': role.db,
       if (fullName != null) 'full_name': fullName,
+      if (photoPath != null) 'photo_url': photoPath,
+      if (mobile != null) 'mobile': mobile,
+      if (altMobile != null && altMobile.isNotEmpty) 'alt_mobile': altMobile,
     }).eq('id', id);
   }
 
-  /// Admin: calls a server-side function (service key) to reset a worker's PIN.
-  Future<String> adminResetPin(String workerUserId) async {
-    final res = await sb.functions.invoke('admin-reset-pin',
-        body: {'user_id': workerUserId});
-    final data = res.data;
-    if (data is Map && data['temp_pin'] != null) return '${data['temp_pin']}';
-    return '';
+  /// Admin creates a login (worker or admin) with a temporary PIN; returns the
+  /// new user id. The account must reset its PIN on first login.
+  Future<String> adminCreateUser({
+    required String email,
+    required String pin,
+    required AppRole role,
+    required String name,
+    String? mobile,
+  }) async {
+    final res = await sb.rpc('admin_create_user', params: {
+      'p_email': email.trim().toLowerCase(),
+      'p_pin': pin,
+      'p_role': role.db,
+      'p_name': name,
+      'p_mobile': mobile,
+    });
+    return '${res ?? ''}';
   }
+
+  /// Admin resets a user's PIN to a fresh temporary one (returned to show).
+  Future<String> adminResetPin(String userId) async {
+    final res = await sb.rpc('admin_reset_pin', params: {'p_user_id': userId});
+    return '${res ?? ''}';
+  }
+
+  /// Clear the must-reset flag after the user sets their own PIN.
+  Future<void> clearMustReset() => sb.rpc('clear_must_reset');
 
   Future<void> signOut() => sb.auth.signOut();
 }

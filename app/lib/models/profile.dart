@@ -7,6 +7,9 @@ class Profile {
   final AppRole? role;
   final String language; // en | hi | gu
   final String status; // pending | active | removed
+  final String? photoUrl;
+  final String? mobile;
+  final bool mustResetPin;
 
   const Profile({
     required this.id,
@@ -15,6 +18,9 @@ class Profile {
     this.role,
     this.language = 'en',
     this.status = 'pending',
+    this.photoUrl,
+    this.mobile,
+    this.mustResetPin = false,
   });
 
   bool get isAdmin => role == AppRole.admin;
@@ -27,6 +33,9 @@ class Profile {
         role: AppRole.fromDb(m['role'] as String?),
         language: (m['language'] as String?) ?? 'en',
         status: (m['status'] as String?) ?? 'pending',
+        photoUrl: m['photo_url'] as String?,
+        mobile: m['mobile'] as String?,
+        mustResetPin: (m['must_reset_pin'] as bool?) ?? false,
       );
 
   Map<String, dynamic> toMap() => {

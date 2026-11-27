@@ -7,6 +7,7 @@ import '../common/widgets.dart';
 import '../worker/worker_shell.dart';
 import 'login_screen.dart';
 import 'onboarding_screen.dart';
+import 'set_pin_screen.dart';
 
 /// Decides what to show based on auth + the user's role.
 class AuthGate extends ConsumerWidget {
@@ -28,7 +29,9 @@ class AuthGate extends ConsumerWidget {
         ),
       ),
       data: (p) {
-        if (p == null || p.role == null) return const OnboardingScreen();
+        if (p == null) return const OnboardingScreen();
+        if (p.mustResetPin) return const SetPinScreen(); // forced reset of a temp PIN
+        if (p.role == null) return const OnboardingScreen();
         if (p.isAdmin) return const AdminShell();
         return const WorkerShell();
       },
