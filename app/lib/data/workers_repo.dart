@@ -1,0 +1,39 @@
+import '../core/supabase.dart';
+import '../models/worker.dart';
+
+class WorkersRepo {
+  Stream<List<Worker>> watch() => sb
+      .from('workers')
+      .stream(primaryKey: ['id'])
+      .order('full_name')
+      .map((rows) => rows.map(Worker.fromMap).toList());
+
+  Future<List<Worker>> all() async {
+    final rows = await sb.from('workers').select().order('full_name');
+    return (rows as List).map((e) => Worker.fromMap(e)).toList();
+  }
+
+  Future<void> upsert(Worker w, {WorkerPrivate? priv}) async {
+    await sb.from('workers').upsert(w.toMap());
+    if (priv != null) {
+      await sb.from('worker_private').upsert({
+        'worker_id': w.id,
+        'alt_mobile': priv.altMobile,
+        'aadhaar': priv.aadhaar,
+      });
+    }
+  }
+
+  Future<WorkerPrivate?> private(String workerId) async {
+    final row = await sb
+        .from('worker_private')
+        .select()
+        .eq('worker_id', workerId)
+        .maybeSingle();
+    return row == null ? null : WorkerPrivate.fromMap(row);
+  }
+
+  Future<void> remove(String id) async {
+    await sb.from('workers').delete().eq('id', id);
+  }
+}

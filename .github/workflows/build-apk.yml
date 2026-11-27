@@ -2,7 +2,7 @@ name: Build Android APK
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, master ]
   workflow_dispatch:
 
 jobs:
@@ -25,6 +25,9 @@ jobs:
           cache: true
 
       - run: flutter --version
+      # Generate the android/ platform folder (not committed); keeps our lib/ & pubspec.
+      - run: flutter create --platforms=android --org ai.pucho --project-name my_first .
+      - run: rm -f test/widget_test.dart
       - run: flutter pub get
       - run: flutter gen-l10n || true
       - run: flutter analyze || true

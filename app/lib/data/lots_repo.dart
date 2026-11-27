@@ -1,0 +1,199 @@
+import '../core/supabase.dart';
+import '../models/activity.dart';
+import '../models/enums.dart';
+import '../models/lot.dart';
+
+String _now() => DateTime.now().toUtc().toIso8601String();
+
+class LotsRepo {
+  static String? _ws;
+
+  Future<String> workshopId() async {
+    if (_ws != null) return _ws!;
+    final row = await sb.from('workshops').select('id').limit(1).maybeSingle();
+    return _ws = (row?['id'] as String?) ?? '';
+  }
+
+  Stream<List<Lot>> watch() => sb
+      .from('lots')
+      .stream(primaryKey: ['id'])
+      .order('lot_no', ascending: false)
+      .map((rows) => rows.map(Lot.fromMap).toList());
+
+  Future<Lot> byId(String id) async =>
+      Lot.fromMap(await sb.from('lots').select().eq('id', id).single());
+
+  Stream<List<LotLine>> lines(String lotId) => sb
+      .from('lot_lines')
+      .stream(primaryKey: ['id'])
+      .eq('lot_id', lotId)
+      .order('idx')
+      .map((rows) => rows.map(LotLine.fromMap).toList());
+
+  Future<List<LotGroup>> groups(String lotId) async {
+    final rows = await sb.from('lot_groups').select().eq('lot_id', lotId).order('idx');
+    return (rows as List).map((e) => LotGroup.fromMap(e)).toList();
+  }
+
+  Stream<List<ActivityEvent>> activity(String lotId) => sb
+      .from('activity_log')
+      .stream(primaryKey: ['id'])
+      .eq('lot_id', lotId)
+      .order('created_at', ascending: false)
+      .map((rows) => rows.map(ActivityEvent.fromMap).toList());
+
+  Future<void> logEvent(String? lotId, String event, {bool fin = false}) async {
+    await sb.from('activity_log').insert({
+      'workshop_id': await workshopId(),
+      'lot_id': lotId,
+      'actor_id': uid,
+      'event': event,
+      'is_fin': fin,
+    });
+  }
+
+  /// Create a lot with its groups and lines. Throws on duplicate
+  /// challan/design (PostgrestException code 23505).
+  Future<Lot> create(LotDraft d) async {
+    final ws = await workshopId();
+    final lotRow = await sb.from('lots').insert({
+      'workshop_id': ws,
+      'challan_no': d.challanNo,
+      'design_no': d.designNo,
+      'master_id': d.masterId,
+      'colours': d.colours,
+      'photo_url': d.photoUrl,
+      'pattern_top': d.patternTop,
+      'pattern_pant': d.patternPant,
+    }).select().single();
+    final lot = Lot.fromMap(lotRow);
+
+    var lineIdx = 0;
+    for (var gi = 0; gi < d.groups.length; gi++) {
+      final g = d.groups[gi];
+      final gRow = await sb.from('lot_groups').insert({
+        'lot_id': lot.id,
+        'idx': gi,
+        'colour': g.colour,
+        'type': g.type.db,
+      }).select('id').single();
+      final groupId = gRow['id'] as String;
+      final lines = <Map<String, dynamic>>[];
+      g.sizes.forEach((size, qty) {
+        if (qty > 0) {
+          lines.add({
+            'lot_id': lot.id,
+            'group_id': groupId,
+            'idx': lineIdx++,
+            'size': size,
+            'qty': qty,
+            'stage': 0,
+          });
+        }
+      });
+      if (lines.isNotEmpty) await sb.from('lot_lines').insert(lines);
+    }
+    await _applyPatternRates(lot);
+    await logEvent(lot.id, 'Lot ${lot.lotNo} created');
+    return lot;
+  }
+
+  Future<void> _applyPatternRates(Lot lot) async {
+    final rates = <String, num>{};
+    Future<void> add(String? pid, String garment) async {
+      if (pid == null) return;
+      final row = await sb.from('patterns').select('rates').eq('id', pid).maybeSingle();
+      final r = asRates(row?['rates']);
+      for (final dept in ['cut', 'stitch', 'trim', 'iron']) {
+        final v = r['${dept}_$garment'];
+        if (v != null && v > 0) rates['${dept}_$garment'] = v;
+      }
+    }
+
+    await add(lot.patternTop, 'top');
+    await add(lot.patternPant, 'pant');
+    if (rates.isNotEmpty) {
+      await sb.from('lots').update({'rates': rates}).eq('id', lot.id);
+    }
+  }
+
+  Future<void> setRates(String lotId, Map<String, num> rates) async {
+    await sb.from('lots').update({'rates': rates}).eq('id', lotId);
+    await logEvent(lotId, 'Rates updated', fin: true);
+  }
+
+  // ---- stage transitions (pass the current line so ts merges correctly) ----
+  Future<void> assignStitch(LotLine x, String workerId, String label) async {
+    final ts = {...x.ts, 'j': _now()};
+    await sb.from('lot_lines').update({'jobber_id': workerId, 'stage': 1, 'ts': ts}).eq('id', x.id);
+    await logEvent(x.lotId, 'Stitching assigned: $label');
+  }
+
+  Future<void> changeJobber(LotLine x, String label) async {
+    final ts = {...x.ts}..remove('j');
+    await sb.from('lot_lines').update({'jobber_id': null, 'stage': 0, 'ts': ts}).eq('id', x.id);
+    await logEvent(x.lotId, 'Jobber removed: $label');
+  }
+
+  /// Record pieces received at the current stage and advance.
+  Future<void> recordReceived(LotLine x, int qty, String? reason, String label) async {
+    final ts = {...x.ts};
+    final upd = <String, dynamic>{};
+    String ev;
+    if (x.stage == 1) {
+      upd.addAll({'recv_stitch': qty, 'reason_stitch': reason, 'stage': 2});
+      ts['2'] = _now();
+      ev = 'Stitching received';
+    } else if (x.stage == 3) {
+      upd.addAll({'recv_trim': qty, 'reason_trim': reason, 'stage': 4});
+      ts['4'] = _now();
+      ev = 'Trimming received';
+    } else {
+      upd.addAll({'recv_iron': qty, 'reason_iron': reason, 'stage': 5});
+      ts['5'] = _now();
+      ev = 'Ironed & packed';
+    }
+    upd['ts'] = ts;
+    await sb.from('lot_lines').update(upd).eq('id', x.id);
+    final short = reason != null && reason.isNotEmpty ? ' ($reason)' : '';
+    await logEvent(x.lotId, '$ev: $label, $qty$short');
+  }
+
+  Future<void> qcApprove(LotLine x, String label) async {
+    final ts = {...x.ts, '3': _now()};
+    await sb.from('lot_lines').update({'stage': 3, 'ts': ts}).eq('id', x.id);
+    await logEvent(x.lotId, 'QC approved: $label');
+  }
+
+  /// field: 'trimmer_id' or 'packer_id'
+  Future<void> assignWorker(LotLine x, String field, String workerId, String label) async {
+    final key = field == 'trimmer_id' ? 'tj' : 'ij';
+    final ts = {...x.ts, key: _now()};
+    await sb.from('lot_lines').update({field: workerId, 'ts': ts}).eq('id', x.id);
+    final noun = field == 'trimmer_id' ? 'Trimmer' : 'Packer';
+    await logEvent(x.lotId, '$noun assigned: $label');
+  }
+
+  Future<void> changeWorker(LotLine x, String field, String label) async {
+    final key = field == 'trimmer_id' ? 'tj' : 'ij';
+    final ts = {...x.ts}..remove(key);
+    await sb.from('lot_lines').update({field: null, 'ts': ts}).eq('id', x.id);
+    final noun = field == 'trimmer_id' ? 'Trimmer' : 'Packer';
+    await logEvent(x.lotId, '$noun removed: $label');
+  }
+
+  Future<void> saveInvoice(String lotId, String inv) async {
+    await sb.from('lots').update({'invoice_no': inv, 'invoiced_at': _now()}).eq('id', lotId);
+    await logEvent(lotId, 'Invoice saved: $inv');
+  }
+
+  Future<void> close(String lotId) async {
+    await sb.from('lots').update({'closed_at': _now()}).eq('id', lotId);
+    await logEvent(lotId, 'Lot closed');
+  }
+
+  Future<void> deleteLot(String lotId) async {
+    await logEvent(lotId, 'Lot deleted');
+    await sb.from('lots').delete().eq('id', lotId);
+  }
+}

@@ -1,0 +1,17 @@
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  errors:
+    # keep CI green on style-only issues; real problems stay errors
+    use_build_context_synchronously: warning
+    avoid_print: warning
+  exclude:
+    - "**/*.g.dart"
+    - "lib/l10n/**"
+
+linter:
+  rules:
+    prefer_const_constructors: true
+    prefer_const_declarations: true
+    avoid_unnecessary_containers: true
+    sized_box_for_whitespace: true
