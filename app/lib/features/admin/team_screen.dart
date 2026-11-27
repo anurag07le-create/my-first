@@ -1,5 +1,8 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 import 'package:my_first/core/supabase.dart';
 import 'package:my_first/core/tokens.dart';
 import 'package:my_first/features/common/widgets.dart';
@@ -88,6 +91,55 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
     }
   }
 
+  Future<void> _addLogin() async {
+    final res = await showDialog<(String, String)>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const _AddLoginDialog(),
+    );
+    if (res == null || !mounted) return;
+    _refresh();
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Account created'),
+        content: SelectableText(
+          'Account created for ${res.$1}.\n\nTemporary PIN: ${res.$2}\n\n'
+          "Share it — they'll set their own PIN on first login.",
+        ),
+        actions: [
+          FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _resetFor(Map<String, dynamic> p) async {
+    setState(() => _busy = true);
+    try {
+      final temp = await ref.read(authRepo).adminResetPin('${p['id']}');
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('PIN reset'),
+          content: SelectableText(
+            temp.isEmpty
+                ? 'PIN reset for ${_name(p)}.'
+                : "Temporary PIN for ${_name(p)}: $temp\n\nShare it — they'll set their own PIN on next login.",
+          ),
+          actions: [
+            FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+          ],
+        ),
+      );
+    } catch (e) {
+      if (mounted) showSnack(context, '$e', error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _confirmRemove(Map<String, dynamic> p) async {
     final ok = await showDialog<bool>(
       context: context,
@@ -128,6 +180,11 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
           return ListView(
             padding: const EdgeInsets.all(Gap.lg),
             children: [
+              GradientButton(
+                label: 'Add a login',
+                icon: Icons.person_add_alt_1,
+                onPressed: _busy ? null : _addLogin,
+              ),
               const SectionTitle('Waiting for approval'),
               if (pending.isEmpty)
                 Text('No requests right now.', style: TextStyle(color: scheme.onSurfaceVariant)),
@@ -210,6 +267,12 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
                         ),
                         if (p['id'] != uid)
                           TextButton(
+                            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                            onPressed: _busy ? null : () => _resetFor(p),
+                            child: const Text('Reset PIN'),
+                          ),
+                        if (p['id'] != uid)
+                          TextButton(
                             style: TextButton.styleFrom(
                               minimumSize: const Size(48, 48),
                               foregroundColor: AppColors.danger,
@@ -245,6 +308,121 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
           );
         },
       ),
+    );
+  }
+}
+
+/// Form dialog to create a login. Pops `(name, tempPin)` on success.
+class _AddLoginDialog extends ConsumerStatefulWidget {
+  const _AddLoginDialog();
+
+  @override
+  ConsumerState<_AddLoginDialog> createState() => _AddLoginDialogState();
+}
+
+class _AddLoginDialogState extends ConsumerState<_AddLoginDialog> {
+  final _name = TextEditingController();
+  final _email = TextEditingController();
+  final _mobile = TextEditingController();
+  AppRole? _role;
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _email.dispose();
+    _mobile.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final name = _name.text.trim();
+    final email = _email.text.trim();
+    final mobile = _mobile.text.trim();
+    if (name.isEmpty) {
+      showSnack(context, 'Enter a name', error: true);
+      return;
+    }
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
+      showSnack(context, 'Enter a valid email', error: true);
+      return;
+    }
+    if (_role == null) {
+      showSnack(context, 'Choose a role', error: true);
+      return;
+    }
+    final tempPin = (100000 + Random().nextInt(900000)).toString();
+    setState(() => _busy = true);
+    try {
+      await ref.read(authRepo).adminCreateUser(
+            email: email,
+            pin: tempPin,
+            role: _role!,
+            name: name,
+            mobile: mobile.isEmpty ? null : mobile,
+          );
+      if (mounted) Navigator.pop(context, (name, tempPin));
+    } catch (e) {
+      if (!mounted) return;
+      final msg = e is PostgrestException ? e.message : '$e';
+      showSnack(context, msg, error: true);
+      setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Add a login'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _name,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(labelText: 'Name', border: OutlineInputBorder()),
+            ),
+            const VGap(Gap.sm),
+            TextField(
+              controller: _email,
+              keyboardType: TextInputType.emailAddress,
+              autocorrect: false,
+              decoration: const InputDecoration(labelText: 'Email', border: OutlineInputBorder()),
+            ),
+            const VGap(Gap.sm),
+            TextField(
+              controller: _mobile,
+              keyboardType: TextInputType.phone,
+              decoration: const InputDecoration(labelText: 'Mobile (optional)', border: OutlineInputBorder()),
+            ),
+            const VGap(Gap.sm),
+            DropdownButtonFormField<AppRole>(
+              initialValue: _role,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Role', border: OutlineInputBorder()),
+              items: [
+                for (final r in AppRole.values) DropdownMenuItem(value: r, child: Text(r.label)),
+              ],
+              onChanged: _busy ? null : (r) => setState(() => _role = r),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+          onPressed: _busy ? null : () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(minimumSize: const Size(96, 48)),
+          onPressed: _busy ? null : _submit,
+          child: _busy
+              ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Text('Create'),
+        ),
+      ],
     );
   }
 }

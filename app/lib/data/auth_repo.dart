@@ -23,6 +23,18 @@ class AuthRepo {
     return res.session != null;
   }
 
+  /// Email-free self sign-up via a server function (no confirmation email, so
+  /// no rate limit), then signs the new user in. They have no role until the
+  /// admin approves them.
+  Future<void> selfSignUp(String email, String pin, String name) async {
+    await sb.rpc('public_signup', params: {
+      'p_email': email.trim().toLowerCase(),
+      'p_pin': pin,
+      'p_name': name,
+    });
+    await signIn(email, pin);
+  }
+
   /// Change the current user's PIN.
   Future<void> setPin(String pin) async {
     await sb.auth.updateUser(UserAttributes(password: pin));

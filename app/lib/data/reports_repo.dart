@@ -3,6 +3,8 @@ import '../core/stages.dart';
 import '../core/supabase.dart';
 import '../models/enums.dart';
 import '../models/lot.dart';
+import '../models/pattern.dart';
+import '../models/payment.dart';
 import '../models/worker.dart';
 import 'payments_repo.dart';
 
@@ -11,33 +13,72 @@ typedef ReportInfo = ({String key, String title, String desc});
 /// Builds CSV-ready tables for the admin Reports screen.
 class ReportsRepo {
   static const List<ReportInfo> reports = [
-    (key: 'lots', title: 'Lots', desc: 'All lots with design, colours, pieces, invoice and status.'),
+    (key: 'lots', title: 'All lots', desc: 'All lots with design, colours, pieces, invoice and status.'),
     (key: 'jobs', title: 'Jobs', desc: 'Every line of every lot with department, person and status.'),
-    (key: 'payments', title: 'Payments', desc: 'Amount earned, paid and due per person and lot.'),
-    (key: 'shortages', title: 'Shortages', desc: 'Pieces given vs received at each stage, with reasons.'),
-    (key: 'people', title: 'People', desc: 'Workers with mobile numbers and work types.'),
-    (key: 'activity', title: 'Activity', desc: 'Lot event log (non-financial events).'),
+    (key: 'jobs_person', title: 'Jobs by person', desc: 'Work done by each person, lot by lot, with pieces and status.'),
+    (key: 'shortages', title: 'Shortages & reasons', desc: 'Pieces given vs received at each stage, with reasons.'),
+    (key: 'rates', title: 'Rates per lot', desc: 'Cutting, stitching, trimming and ironing rates for tops and pants on each lot.'),
+    (key: 'patterns', title: 'Rate patterns', desc: 'Saved rate patterns with every per-piece rate.'),
+    (key: 'payments', title: 'Payments (paid & due)', desc: 'Amount earned, paid and due per person and lot.'),
+    (key: 'summary', title: 'Summary by person', desc: 'Per person: lots, pieces, total earned, paid and due.'),
+    (key: 'pay_history', title: 'Payment history', desc: 'Every payment made, with date, mode and note. Uses the date range.'),
+    (key: 'people', title: 'People directory', desc: 'Workers with mobile numbers and work types.'),
+    (key: 'activity', title: 'Activity log', desc: 'Lot event log (non-financial events). Uses the date range.'),
   ];
+
+  /// Report keys grouped for display.
+  static const List<({String title, List<String> keys})> groups = [
+    (title: 'Production', keys: ['lots', 'jobs', 'jobs_person', 'shortages', 'activity']),
+    (title: 'Money', keys: ['rates', 'patterns', 'payments', 'summary', 'pay_history']),
+    (title: 'People', keys: ['people']),
+  ];
+
+  /// Reports whose rows honour the from/to date range.
+  static const Set<String> timeBased = {'pay_history', 'activity'};
 
   Future<List<Map<String, dynamic>>> _all(String table, {String cols = '*'}) async {
     final r = await sb.from(table).select(cols) as List;
     return r.map((e) => Map<String, dynamic>.from(e as Map)).toList();
   }
 
-  Future<List<List<String>>> rows(String key) async {
+  /// Inclusive date-range check on local calendar days.
+  bool _inRange(DateTime? t, DateTime? from, DateTime? to) {
+    if (from == null && to == null) return true;
+    if (t == null) return false;
+    final l = t.toLocal();
+    if (from != null && l.isBefore(DateTime(from.year, from.month, from.day))) return false;
+    if (to != null && !l.isBefore(DateTime(to.year, to.month, to.day).add(const Duration(days: 1)))) {
+      return false;
+    }
+    return true;
+  }
+
+  String _n(num v) => v == v.roundToDouble() ? '${v.round()}' : v.toStringAsFixed(2);
+
+  Future<List<List<String>>> rows(String key, {DateTime? from, DateTime? to}) async {
     switch (key) {
       case 'lots':
         return _lots();
       case 'jobs':
         return _jobs();
+      case 'jobs_person':
+        return _jobsByPerson();
+      case 'rates':
+        return _rates();
+      case 'patterns':
+        return _patterns();
       case 'payments':
         return _payments();
+      case 'summary':
+        return _summary();
+      case 'pay_history':
+        return _payHistory(from, to);
       case 'shortages':
         return _shortages();
       case 'people':
         return _people();
       case 'activity':
-        return _activity();
+        return _activity(from, to);
     }
     throw ArgumentError('Unknown report: $key');
   }
@@ -100,6 +141,76 @@ class ReportsRepo {
     ];
   }
 
+  Future<List<List<String>>> _jobsByPerson() async {
+    final lots = {for (final l in await _lotList()) l.id: l};
+    final groups = {
+      for (final g in await _all('lot_groups')) g['id'] as String: LotGroup.fromMap(g),
+    };
+    final lines = (await _all('lot_lines')).map(LotLine.fromMap).toList();
+    final workers = await _workers();
+    final out = <List<String>>[];
+    void add(String? wid, String work, LotLine l, int pcs) {
+      if (wid == null) return;
+      out.add([
+        workers[wid]?.fullName ?? '',
+        work,
+        lotLabel(lots[l.lotId]?.lotNo ?? 0),
+        lots[l.lotId]?.designNo ?? '',
+        groups[l.groupId]?.colour ?? '',
+        groups[l.groupId]?.type.label ?? '',
+        l.size,
+        '$pcs',
+        Stage.label(l.stage),
+      ]);
+    }
+
+    for (final l in lines) {
+      add(l.jobberId, 'Stitching', l, l.qty);
+      add(l.qcBy, 'QC', l, l.q2);
+      add(l.trimmerId, 'Thread trimming', l, l.q2);
+      add(l.packerId, 'Ironing & packing', l, l.q3);
+    }
+    out.sort((a, b) {
+      final c = a[0].compareTo(b[0]);
+      if (c != 0) return c;
+      return a[2] != b[2] ? a[2].compareTo(b[2]) : a[1].compareTo(b[1]);
+    });
+    return [
+      ['Person', 'Work', 'Lot', 'Design', 'Colour', 'Type', 'Size', 'Pieces', 'Status'],
+      ...out,
+    ];
+  }
+
+  static const List<List<String>> _rateCols = [
+    ['cut_top', 'Cut top'],
+    ['cut_pant', 'Cut pant'],
+    ['stitch_top', 'Stitch top'],
+    ['stitch_pant', 'Stitch pant'],
+    ['trim_top', 'Trim top'],
+    ['trim_pant', 'Trim pant'],
+    ['iron_top', 'Iron top'],
+    ['iron_pant', 'Iron pant'],
+  ];
+
+  Future<List<List<String>>> _rates() async {
+    final lots = await _lotList();
+    lots.sort((a, b) => a.lotNo.compareTo(b.lotNo));
+    return [
+      ['Lot', 'Design', for (final c in _rateCols) c[1]],
+      for (final l in lots)
+        [lotLabel(l.lotNo), l.designNo, for (final c in _rateCols) _n(l.rates[c[0]] ?? 0)],
+    ];
+  }
+
+  Future<List<List<String>>> _patterns() async {
+    final ps = (await _all('patterns')).map(RatePattern.fromMap).toList();
+    ps.sort((a, b) => a.name.compareTo(b.name));
+    return [
+      ['Pattern', for (final c in _rateCols) c[1]],
+      for (final p in ps) [p.name, for (final c in _rateCols) _n(p.rates[c[0]] ?? 0)],
+    ];
+  }
+
   Future<List<List<String>>> _payments() async {
     final items = await PaymentsRepo().computeDues();
     items.sort((a, b) {
@@ -114,9 +225,53 @@ class ReportsRepo {
           i.kind,
           lotLabel(i.lotNo),
           '${i.pieces}',
-          '${i.amount}',
-          '${i.paid}',
-          '${i.due}',
+          _n(i.amount),
+          _n(i.paid),
+          _n(i.due),
+        ],
+    ];
+  }
+
+  Future<List<List<String>>> _summary() async {
+    final items = await PaymentsRepo().computeDues();
+    final by = <String, List<PayItem>>{};
+    for (final i in items) {
+      (by[i.payeeName] ??= []).add(i);
+    }
+    final names = by.keys.toList()..sort();
+    return [
+      ['Person', 'Lots', 'Pieces', 'Total', 'Paid', 'Due'],
+      for (final n in names)
+        [
+          n,
+          '${by[n]!.map((i) => i.lotId).toSet().length}',
+          '${by[n]!.fold<int>(0, (a, i) => a + i.pieces)}',
+          _n(by[n]!.fold<num>(0, (a, i) => a + i.amount)),
+          _n(by[n]!.fold<num>(0, (a, i) => a + i.paid)),
+          _n(by[n]!.fold<num>(0, (a, i) => a + i.due)),
+        ],
+    ];
+  }
+
+  Future<List<List<String>>> _payHistory(DateTime? from, DateTime? to) async {
+    final lots = {for (final l in await _lotList()) l.id: l};
+    final workers = await _workers();
+    final pays = (await _all('payments'))
+        .map(Payment.fromMap)
+        .where((p) => _inRange(p.paidAt, from, to))
+        .toList();
+    pays.sort((a, b) => (b.paidAt ?? DateTime(0)).compareTo(a.paidAt ?? DateTime(0)));
+    return [
+      ['Date', 'Person', 'Lot', 'Work', 'Amount', 'Mode', 'Note'],
+      for (final p in pays)
+        [
+          dateShort(p.paidAt),
+          p.workerId == null ? '' : (workers[p.workerId]?.fullName ?? ''),
+          p.lotId == null ? '' : lotLabel(lots[p.lotId]?.lotNo ?? 0),
+          p.kind,
+          _n(p.amount),
+          p.mode.label,
+          p.note ?? '',
         ],
     ];
   }
@@ -159,13 +314,13 @@ class ReportsRepo {
     ];
   }
 
-  Future<List<List<String>>> _activity() async {
+  Future<List<List<String>>> _activity(DateTime? from, DateTime? to) async {
     final lots = {for (final l in await _lotList()) l.id: l};
     final r = await sb.from('activity_log').select().eq('is_fin', false).order('created_at', ascending: false)
         as List;
     return [
       ['Date', 'Lot', 'Event'],
-      for (final e in r)
+      for (final e in r.where((e) => _inRange(asDate(e['created_at']), from, to)))
         [
           dateShort(asDate(e['created_at'])),
           e['lot_id'] == null ? '' : lotLabel(lots[e['lot_id']]?.lotNo ?? 0),

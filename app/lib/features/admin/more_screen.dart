@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../providers/providers.dart';
+import 'history_screen.dart';
 import 'patterns_screen.dart';
 import 'reports_screen.dart';
 import 'settings_screen.dart';
@@ -14,6 +15,7 @@ class MoreScreen extends ConsumerWidget {
     final items = <(IconData, String, Widget)>[
       (Icons.grid_view, 'Rate patterns', const PatternsScreen()),
       (Icons.description_outlined, 'Reports', const ReportsScreen()),
+      (Icons.history, 'History', const HistoryScreen()),
       (Icons.badge_outlined, 'Logins & access', const TeamScreen()),
       (Icons.settings_outlined, 'Settings', const SettingsScreen()),
     ];
