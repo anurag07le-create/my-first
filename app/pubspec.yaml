@@ -21,6 +21,8 @@ dependencies:
   connectivity_plus: ^6.0.5
   shared_preferences: ^2.3.2
   share_plus: ^10.0.2
+  fl_chart: ^0.69.2
+  pdf: ^3.11.1
 
 dev_dependencies:
   flutter_test:

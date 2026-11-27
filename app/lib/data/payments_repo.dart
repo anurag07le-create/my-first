@@ -16,6 +16,10 @@ class PaymentsRepo {
     final groupRows = (await sb.from('lot_groups').select()) as List;
     final workerRows = (await sb.from('workers').select('id,full_name')) as List;
     final payRows = (await sb.from('payments').select('lot_id,pay_key,amount')) as List;
+    final wpRows = (await sb.from('worker_private').select('worker_id, rates')) as List;
+    final workerRates = <String, Map<String, num>>{
+      for (final w in wpRows) w['worker_id'] as String: asRates(w['rates']),
+    };
 
     final groupType = <String, GarmentType>{
       for (final g in groupRows) g['id'] as String: GarmentType.fromDb(g['type'] as String?),
@@ -37,7 +41,9 @@ class PaymentsRepo {
     for (final lot in lots) {
       final ll = linesByLot[lot.id] ?? const [];
       GarmentType gt(LotLine x) => groupType[x.groupId] ?? GarmentType.top;
-      num rate(String dept, GarmentType t) => lot.rates['${dept}_${t.db}'] ?? 0;
+      // worker override rate falls back to the lot rate when not set
+      num wrate(String? wid, String dept, GarmentType t) =>
+          (wid != null ? workerRates[wid]?['${dept}_${t.db}'] : null) ?? lot.rates['${dept}_${t.db}'] ?? 0;
 
       void add(String key, String kind, String cat, String wid, int pcs, num amt, String? calc) {
         final a = (amt * 100).round() / 100;
@@ -64,7 +70,7 @@ class PaymentsRepo {
         final parts = <String>[];
         for (final t in GarmentType.values) {
           final p = ll.where((x) => gt(x) == t).fold<int>(0, (a, x) => a + x.qty);
-          final r = rate('cut', t);
+          final r = wrate(lot.masterId, 'cut', t);
           pieces += p;
           amt += p * r;
           if (p > 0 && r > 0) parts.add('$p ${t.label.toLowerCase()} × ₹$r');
@@ -78,7 +84,7 @@ class PaymentsRepo {
         for (final jid in jobbers) {
           final rows = ll.where((x) => x.jobberId == jid && x.stage >= 2 && gt(x) == t);
           final pcs = rows.fold<int>(0, (a, x) => a + x.q2);
-          final r = rate('stitch', t);
+          final r = wrate(jid, 'stitch', t);
           add('stitch_${t.db}:$jid', 'Stitching, ${t.label.toLowerCase()}', t.db, jid,
               pcs, pcs * r, (pcs > 0 && r > 0) ? '$pcs × ₹$r' : null);
         }
@@ -91,7 +97,7 @@ class PaymentsRepo {
         num amt = 0;
         for (final x in ll.where((x) => x.trimmerId == tid && x.stage >= 4)) {
           pcs += x.q3;
-          amt += x.q3 * rate('trim', gt(x));
+          amt += x.q3 * wrate(tid, 'trim', gt(x));
         }
         add('trim:$tid', 'Thread trimming', 'trim', tid, pcs, amt, null);
       }
@@ -103,7 +109,7 @@ class PaymentsRepo {
         num amt = 0;
         for (final x in ll.where((x) => x.packerId == pid && x.stage >= 5)) {
           pcs += x.q4;
-          amt += x.q4 * rate('iron', gt(x));
+          amt += x.q4 * wrate(pid, 'iron', gt(x));
         }
         add('iron:$pid', 'Ironing & packing', 'press', pid, pcs, amt, null);
       }

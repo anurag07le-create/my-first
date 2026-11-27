@@ -31,6 +31,18 @@ class _WorkerFormScreenState extends ConsumerState<WorkerFormScreen> {
   final _aadhaar = TextEditingController();
   final Set<WorkType> _types = {};
 
+  static const _rateDepts = <String, String>{
+    'cut': 'Cut',
+    'stitch': 'Stitch',
+    'trim': 'Trim',
+    'iron': 'Iron',
+  };
+  static const _rateGarments = <String, String>{'top': 'Top', 'pant': 'Pant'};
+  final Map<String, TextEditingController> _rates = {
+    for (final d in _rateDepts.keys)
+      for (final g in _rateGarments.keys) '${d}_$g': TextEditingController(),
+  };
+
   Worker? _existing;
   Uint8List? _photo;
   bool _photoMissing = false;
@@ -72,6 +84,15 @@ class _WorkerFormScreenState extends ConsumerState<WorkerFormScreen> {
         }
         _alt.text = priv?.altMobile ?? '';
         _aadhaar.text = _digits(priv?.aadhaar ?? '');
+        for (final c in _rates.values) {
+          c.clear();
+        }
+        priv?.rates.forEach((k, v) {
+          final c = _rates[k];
+          if (c != null && v > 0) {
+            c.text = v == v.roundToDouble() ? v.round().toString() : v.toString();
+          }
+        });
       });
     } catch (e) {
       if (mounted) showSnack(context, 'Could not load person: $e', error: true);
@@ -86,6 +107,9 @@ class _WorkerFormScreenState extends ConsumerState<WorkerFormScreen> {
     _mobile.dispose();
     _alt.dispose();
     _aadhaar.dispose();
+    for (final c in _rates.values) {
+      c.dispose();
+    }
     super.dispose();
   }
 
@@ -142,10 +166,16 @@ class _WorkerFormScreenState extends ConsumerState<WorkerFormScreen> {
 
       final alt = _alt.text.trim();
       final aad = _digits(_aadhaar.text);
+      final rates = <String, num>{};
+      _rates.forEach((k, c) {
+        final v = double.tryParse(c.text.trim().replaceAll(',', '.'));
+        if (v != null && v > 0) rates[k] = v;
+      });
       final priv = WorkerPrivate(
         workerId: id,
         altMobile: _needsPrivate && alt.isNotEmpty ? alt : null,
         aadhaar: _needsPrivate && aad.isNotEmpty ? aad : null,
+        rates: rates,
       );
       await ref.read(workersRepo).upsert(worker, priv: priv);
 
@@ -271,6 +301,58 @@ class _WorkerFormScreenState extends ConsumerState<WorkerFormScreen> {
                           if (d.isEmpty) return null;
                           return d.length == 12 ? null : 'Aadhaar must be 12 digits';
                         },
+                      ),
+                    ],
+                    if (_types.isNotEmpty) ...[
+                      const VGap(Gap.lg),
+                      Card(
+                        margin: EdgeInsets.zero,
+                        clipBehavior: Clip.antiAlias,
+                        child: Theme(
+                          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                          child: ExpansionTile(
+                            initiallyExpanded: _rates.values.any((c) => c.text.isNotEmpty),
+                            tilePadding: const EdgeInsets.symmetric(horizontal: Gap.md),
+                            childrenPadding:
+                                const EdgeInsets.fromLTRB(Gap.md, 0, Gap.md, Gap.md),
+                            expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                            title: const Text('Custom rates (optional)',
+                                style: TextStyle(fontWeight: FontWeight.w700)),
+                            children: [
+                              Text('Leave blank to use the normal lot rate.',
+                                  style: TextStyle(
+                                      color: scheme.onSurfaceVariant, fontSize: 13)),
+                              const VGap(Gap.md),
+                              for (final d in _rateDepts.entries) ...[
+                                Row(
+                                  children: [
+                                    for (final g in _rateGarments.entries) ...[
+                                      if (g.key != _rateGarments.keys.first)
+                                        const SizedBox(width: Gap.sm),
+                                      Expanded(
+                                        child: TextFormField(
+                                          controller: _rates['${d.key}_${g.key}'],
+                                          keyboardType: const TextInputType.numberWithOptions(
+                                              decimal: true),
+                                          inputFormatters: [
+                                            FilteringTextInputFormatter.allow(
+                                                RegExp(r'[0-9.]')),
+                                          ],
+                                          textInputAction: TextInputAction.next,
+                                          decoration: InputDecoration(
+                                            labelText: '${d.value} - ${g.value}',
+                                            prefixText: '₹ ',
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                                const VGap(Gap.sm),
+                              ],
+                            ],
+                          ),
+                        ),
                       ),
                     ],
                     const VGap(Gap.xl),

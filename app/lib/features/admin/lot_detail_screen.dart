@@ -1,6 +1,11 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:share_plus/share_plus.dart';
 
 import 'package:my_first/core/format.dart';
 import 'package:my_first/core/stages.dart';
@@ -35,6 +40,9 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
   _Tab _tab = _Tab.stitching;
   final _invoiceCtrl = TextEditingController();
   bool _invoiceInit = false;
+  bool _sharing = false;
+  bool _sharingJob = false;
+  bool _sharingChallan = false;
 
   @override
   void dispose() {
@@ -118,6 +126,8 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
         ..._stageContent(lot, lines, groups),
         const SectionTitle('Rates'),
         _RatesCard(key: ValueKey('rates-${lot.id}'), lot: lot, onSave: (r) => _run(() => ref.read(lotsRepo).setRates(lot.id, r), ok: 'Rates saved')),
+        const SectionTitle('Lot slip'),
+        _slip(lot, lines, groups),
         const SectionTitle('Billing & closing'),
         _billing(lot, lines),
         const SectionTitle('Activity'),
@@ -467,6 +477,266 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
     return out.isEmpty
         ? [const EmptyState(icon: Icons.inventory_2_outlined, title: 'No lines at packing')]
         : out;
+  }
+
+  // -------------------------------------------------------- slip + PDF bill
+  Widget _slip(Lot lot, List<LotLine> lines, List<LotGroup> groups) {
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _pdfButton('Share bill (PDF)', _sharing, () => _shareBill(lot, lines, groups)),
+          const VGap(Gap.sm),
+          _pdfButton('Share job card (PDF)', _sharingJob, () => _shareJobCard(lot, lines, groups)),
+          const VGap(Gap.sm),
+          _pdfButton('Share challan (PDF)', _sharingChallan, () => _shareChallan(lot, lines, groups)),
+        ],
+      ),
+    );
+  }
+
+  Widget _pdfButton(String text, bool busy, VoidCallback onTap) {
+    return SizedBox(
+      width: double.infinity,
+      child: OutlinedButton.icon(
+        style: const ButtonStyle(minimumSize: WidgetStatePropertyAll(Size(48, 48))),
+        onPressed: busy ? null : onTap,
+        icon: busy
+            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+            : const Icon(Icons.picture_as_pdf_outlined),
+        label: Text(text),
+      ),
+    );
+  }
+
+  pw.Widget _pdfKv(String k, String v) => pw.Padding(
+        padding: const pw.EdgeInsets.only(bottom: 3),
+        child: pw.Row(children: [
+          pw.SizedBox(width: 90, child: pw.Text(k, style: pw.TextStyle(fontWeight: pw.FontWeight.bold))),
+          pw.Expanded(child: pw.Text(v)),
+        ]),
+      );
+
+  pw.Widget _pdfCell(String t, {bool bold = false, pw.TextAlign align = pw.TextAlign.left}) => pw.Padding(
+        padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+        child: pw.Text(t,
+            textAlign: align,
+            style: pw.TextStyle(fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal)),
+      );
+
+  Future<void> _sharePdf(pw.Document doc, String name) async {
+    final Uint8List bytes = await doc.save();
+    await Share.shareXFiles(
+      [XFile.fromData(bytes, mimeType: 'application/pdf', name: name)],
+      fileNameOverrides: [name],
+    );
+  }
+
+  Future<void> _shareJobCard(Lot lot, List<LotLine> lines, List<LotGroup> groups) async {
+    setState(() => _sharingJob = true);
+    try {
+      final label = lotLabel(lot.lotNo);
+      final master = _name(lot.masterId);
+      final rows = <List<String>>[];
+      for (final g in groups) {
+        final gl = _linesOf(lines, g);
+        final pcs = gl.fold<int>(0, (a, x) => a + x.qty);
+        rows.add([
+          '${g.colour} ${g.type.label}',
+          gl.map((x) => '${x.size}: ${x.qty}').join(', '),
+          '$pcs',
+        ]);
+      }
+      final doc = pw.Document();
+      doc.addPage(pw.Page(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(36),
+        build: (ctx) => pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.Text('My First', style: pw.TextStyle(fontSize: 26, fontWeight: pw.FontWeight.bold)),
+            pw.Text('Job Card', style: const pw.TextStyle(fontSize: 14)),
+            pw.Divider(),
+            pw.SizedBox(height: 8),
+            _pdfKv('Lot no', label),
+            _pdfKv('Challan', lot.challanNo),
+            _pdfKv('Design', lot.designNo),
+            _pdfKv('Colours', lot.colours.join(', ')),
+            _pdfKv('Cutting master', master),
+            pw.SizedBox(height: 16),
+            pw.Table(
+              border: pw.TableBorder.all(color: PdfColors.grey600),
+              columnWidths: {
+                0: const pw.FlexColumnWidth(3),
+                1: const pw.FlexColumnWidth(4),
+                2: const pw.FlexColumnWidth(1.5),
+              },
+              children: [
+                pw.TableRow(
+                  decoration: const pw.BoxDecoration(color: PdfColors.grey300),
+                  children: [
+                    _pdfCell('Group', bold: true),
+                    _pdfCell('Size : pieces', bold: true),
+                    _pdfCell('Total', bold: true, align: pw.TextAlign.right),
+                  ],
+                ),
+                for (final r in rows)
+                  pw.TableRow(children: [
+                    _pdfCell(r[0]),
+                    _pdfCell(r[1]),
+                    _pdfCell(r[2], align: pw.TextAlign.right),
+                  ]),
+              ],
+            ),
+            pw.Spacer(),
+            pw.Text('Jobber name: ____________________________'),
+            pw.SizedBox(height: 24),
+            pw.Text('Signature: ____________________________'),
+          ],
+        ),
+      ));
+      await _sharePdf(doc, 'jobcard-$label.pdf');
+    } catch (e) {
+      if (mounted) showSnack(context, 'Could not share job card: $e', error: true);
+    } finally {
+      if (mounted) setState(() => _sharingJob = false);
+    }
+  }
+
+  Future<void> _shareChallan(Lot lot, List<LotLine> lines, List<LotGroup> groups) async {
+    setState(() => _sharingChallan = true);
+    try {
+      final label = lotLabel(lot.lotNo);
+      final packed = lines.where((x) => x.stage == Stage.packed).fold<int>(0, (a, x) => a + x.currentQty);
+      final invoice = (lot.invoiceNo ?? '').trim();
+      final date = dateOnly(lot.invoicedAt ?? DateTime.now());
+      final doc = pw.Document();
+      doc.addPage(pw.Page(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(36),
+        build: (ctx) => pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.Text('My First', style: pw.TextStyle(fontSize: 26, fontWeight: pw.FontWeight.bold)),
+            pw.Text('Delivery Challan', style: const pw.TextStyle(fontSize: 14)),
+            pw.Divider(),
+            pw.SizedBox(height: 8),
+            _pdfKv('Lot no', label),
+            _pdfKv('Design', lot.designNo),
+            _pdfKv('Colours', lot.colours.join(', ')),
+            _pdfKv('Packed pieces', '$packed'),
+            _pdfKv('Invoice no', invoice.isEmpty ? '-' : invoice),
+            _pdfKv('Date', date),
+            pw.Spacer(),
+            pw.Text('Received by: ____________________________'),
+          ],
+        ),
+      ));
+      await _sharePdf(doc, 'challan-$label.pdf');
+    } catch (e) {
+      if (mounted) showSnack(context, 'Could not share challan: $e', error: true);
+    } finally {
+      if (mounted) setState(() => _sharingChallan = false);
+    }
+  }
+
+  Future<void> _shareBill(Lot lot, List<LotLine> lines, List<LotGroup> groups) async {
+    setState(() => _sharing = true);
+    try {
+      final label = lotLabel(lot.lotNo);
+      final master = _name(lot.masterId);
+      final rows = <List<String>>[];
+      var totalPcs = 0;
+      for (final g in groups) {
+        final gl = _linesOf(lines, g);
+        final pcs = gl.where((x) => x.stage == Stage.packed).fold<int>(0, (a, x) => a + x.currentQty);
+        totalPcs += pcs;
+        rows.add(['${g.colour} ${g.type.label}', gl.map((x) => x.size).join(', '), '$pcs']);
+      }
+      final invoice = (lot.invoiceNo ?? '').trim();
+      final date = dateOnly(lot.invoicedAt ?? DateTime.now());
+
+      pw.Widget kv(String k, String v) => pw.Padding(
+            padding: const pw.EdgeInsets.only(bottom: 3),
+            child: pw.Row(children: [
+              pw.SizedBox(width: 90, child: pw.Text(k, style: pw.TextStyle(fontWeight: pw.FontWeight.bold))),
+              pw.Expanded(child: pw.Text(v)),
+            ]),
+          );
+      pw.Widget cell(String t, {bool bold = false, pw.TextAlign align = pw.TextAlign.left}) => pw.Padding(
+            padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+            child: pw.Text(t,
+                textAlign: align,
+                style: pw.TextStyle(fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal)),
+          );
+
+      final doc = pw.Document();
+      doc.addPage(pw.Page(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(36),
+        build: (ctx) => pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.Text('My First', style: pw.TextStyle(fontSize: 26, fontWeight: pw.FontWeight.bold)),
+            pw.Text('Bill / Invoice', style: const pw.TextStyle(fontSize: 14)),
+            pw.Divider(),
+            pw.SizedBox(height: 8),
+            kv('Invoice no', invoice.isEmpty ? '-' : invoice),
+            kv('Date', date),
+            kv('Lot no', label),
+            kv('Challan', lot.challanNo),
+            kv('Design', lot.designNo),
+            kv('Colours', lot.colours.join(', ')),
+            kv('Master', master),
+            pw.SizedBox(height: 16),
+            pw.Table(
+              border: pw.TableBorder.all(color: PdfColors.grey600),
+              columnWidths: {
+                0: const pw.FlexColumnWidth(3),
+                1: const pw.FlexColumnWidth(3),
+                2: const pw.FlexColumnWidth(1.5),
+              },
+              children: [
+                pw.TableRow(
+                  decoration: const pw.BoxDecoration(color: PdfColors.grey300),
+                  children: [
+                    cell('Group', bold: true),
+                    cell('Sizes', bold: true),
+                    cell('Pieces', bold: true, align: pw.TextAlign.right),
+                  ],
+                ),
+                for (final r in rows)
+                  pw.TableRow(children: [
+                    cell(r[0]),
+                    cell(r[1]),
+                    cell(r[2], align: pw.TextAlign.right),
+                  ]),
+                pw.TableRow(
+                  decoration: const pw.BoxDecoration(color: PdfColors.grey200),
+                  children: [
+                    cell('TOTAL', bold: true),
+                    cell(''),
+                    cell('$totalPcs', bold: true, align: pw.TextAlign.right),
+                  ],
+                ),
+              ],
+            ),
+            pw.Spacer(),
+            pw.Center(child: pw.Text('Thank you')),
+          ],
+        ),
+      ));
+      final Uint8List bytes = await doc.save();
+      final name = 'bill-$label.pdf';
+      await Share.shareXFiles(
+        [XFile.fromData(bytes, mimeType: 'application/pdf', name: name)],
+        fileNameOverrides: [name],
+      );
+    } catch (e) {
+      if (mounted) showSnack(context, 'Could not share bill: $e', error: true);
+    } finally {
+      if (mounted) setState(() => _sharing = false);
+    }
   }
 
   // --------------------------------------------------------------- billing

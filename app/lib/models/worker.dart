@@ -77,11 +77,13 @@ class WorkerPrivate {
   final String workerId;
   final String? altMobile;
   final String? aadhaar;
-  const WorkerPrivate({required this.workerId, this.altMobile, this.aadhaar});
+  final Map<String, num> rates; // optional per-worker rate overrides, keys like 'stitch_top'
+  const WorkerPrivate({required this.workerId, this.altMobile, this.aadhaar, this.rates = const {}});
 
   factory WorkerPrivate.fromMap(Map<String, dynamic> m) => WorkerPrivate(
         workerId: m['worker_id'] as String,
         altMobile: m['alt_mobile'] as String?,
         aadhaar: m['aadhaar'] as String?,
+        rates: asRates(m['rates']),
       );
 }

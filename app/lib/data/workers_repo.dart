@@ -21,6 +21,7 @@ class WorkersRepo {
       final map = <String, dynamic>{'worker_id': w.id};
       if (priv.altMobile != null && priv.altMobile!.isNotEmpty) map['alt_mobile'] = priv.altMobile;
       if (priv.aadhaar != null && priv.aadhaar!.isNotEmpty) map['aadhaar'] = priv.aadhaar;
+      if (priv.rates.isNotEmpty) map['rates'] = priv.rates;
       if (map.length > 1) await sb.from('worker_private').upsert(map);
     }
   }

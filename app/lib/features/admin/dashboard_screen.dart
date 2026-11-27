@@ -1,3 +1,4 @@
+import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:my_first/core/format.dart';
@@ -67,6 +68,8 @@ class DashboardScreen extends ConsumerWidget {
                 ],
               ),
               const SectionTitle('Work in progress'),
+              AppCard(child: _WipChart(lotIds: [for (final l in open) l.id])),
+              const SectionTitle('Open lots'),
               Text('${open.length} open  ·  $closedCount closed',
                   style: Theme.of(context)
                       .textTheme
@@ -86,6 +89,131 @@ class DashboardScreen extends ConsumerWidget {
           );
         },
       ),
+    );
+  }
+}
+
+/// Pieces currently waiting at each stage across all open lots, plus a
+/// bottleneck callout.
+class _WipChart extends ConsumerWidget {
+  final List<String> lotIds;
+  const _WipChart({required this.lotIds});
+
+  static const _names = ['Stitching', 'QC', 'Trimming', 'Packing'];
+  static const _short = ['Stitch', 'QC', 'Trim', 'Pack'];
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+
+    // bucket 0: stitching (stage 0-1), 1: QC (2), 2: trimming (3), 3: packing (4)
+    final totals = List<int>.filled(4, 0);
+    for (final id in lotIds) {
+      final lines = ref.watch(lotLinesProvider(id)).valueOrNull;
+      if (lines == null) continue;
+      for (final l in lines) {
+        final s = l.stage;
+        if (s < 0 || s > 4) continue;
+        final bucket = s <= 1 ? 0 : s - 1;
+        totals[bucket] += l.currentQty;
+      }
+    }
+
+    final maxV = totals.reduce((a, b) => a > b ? a : b);
+    if (maxV == 0) {
+      return ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Row(
+          children: [
+            const Icon(Icons.check_circle_outline, color: AppColors.success),
+            const HGap(Gap.sm),
+            Expanded(
+              child: Text('All caught up - no pieces waiting at any stage.',
+                  style: textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final top = totals.indexOf(maxV);
+    final labelStyle = textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          height: 180,
+          width: double.infinity,
+          child: BarChart(
+            BarChartData(
+              alignment: BarChartAlignment.spaceAround,
+              maxY: maxV * 1.2,
+              minY: 0,
+              gridData: const FlGridData(show: false),
+              borderData: FlBorderData(show: false),
+              barTouchData: BarTouchData(
+                touchTooltipData: BarTouchTooltipData(
+                  getTooltipItem: (group, _, rod, __) => BarTooltipItem(
+                    '${_names[group.x]}\n${rod.toY.toInt()} pcs',
+                    TextStyle(color: scheme.onInverseSurface, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
+              titlesData: FlTitlesData(
+                leftTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                bottomTitles: AxisTitles(
+                  sideTitles: SideTitles(
+                    showTitles: true,
+                    reservedSize: 28,
+                    getTitlesWidget: (value, meta) {
+                      final i = value.toInt();
+                      if (i < 0 || i >= _short.length) return const SizedBox.shrink();
+                      return SideTitleWidget(
+                        axisSide: meta.axisSide,
+                        child: Text(_short[i], style: labelStyle),
+                      );
+                    },
+                  ),
+                ),
+              ),
+              barGroups: [
+                for (var i = 0; i < 4; i++)
+                  BarChartGroupData(
+                    x: i,
+                    barRods: [
+                      BarChartRodData(
+                        toY: totals[i].toDouble(),
+                        width: 28,
+                        color: AppColors.primary,
+                        borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+        ),
+        const VGap(Gap.sm),
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Row(
+            children: [
+              const Icon(Icons.warning_amber_rounded, color: AppColors.warning),
+              const HGap(Gap.sm),
+              Expanded(
+                child: Text(
+                  'Bottleneck: ${_names[top]} has $maxV pieces waiting.',
+                  style: textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
