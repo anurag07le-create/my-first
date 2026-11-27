@@ -267,6 +267,8 @@ class _ItemRow extends StatelessWidget {
   }
 }
 
+final _historyProvider = FutureProvider.autoDispose((ref) => ref.read(paymentsRepo).history());
+
 class _HistoryScreen extends ConsumerWidget {
   const _HistoryScreen();
 
@@ -279,7 +281,7 @@ class _HistoryScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Payment history')),
       body: FutureBuilder<List<Payment>>(
-        future: ref.read(paymentsRepo).history(),
+        future: ref.watch(_historyProvider.future),
         builder: (context, snap) {
           if (snap.connectionState != ConnectionState.done) return const LoadingView();
           if (snap.hasError) return ErrorView(message: '${snap.error}');

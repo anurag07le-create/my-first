@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:my_first/core/format.dart';
 import 'package:my_first/core/tokens.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 import 'package:my_first/features/admin/pattern_form_screen.dart';
 import 'package:my_first/features/common/widgets.dart';
 import 'package:my_first/models/pattern.dart';
@@ -48,7 +49,12 @@ class PatternsScreen extends ConsumerWidget {
       await ref.read(patternsRepo).remove(p.id);
       if (context.mounted) showSnack(context, 'Pattern deleted');
     } catch (e) {
-      if (context.mounted) showSnack(context, 'Could not delete: $e', error: true);
+      if (!context.mounted) return;
+      if (e is PostgrestException && e.code == '23503') {
+        showSnack(context, 'In use on a lot — cannot delete.', error: true);
+      } else {
+        showSnack(context, 'Could not delete: $e', error: true);
+      }
     }
   }
 

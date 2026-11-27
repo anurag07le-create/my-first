@@ -19,6 +19,7 @@ class AuthGate extends ConsumerWidget {
 
     final prof = ref.watch(profileProvider);
     return prof.when(
+      skipLoadingOnReload: true,
       loading: () => const Scaffold(body: LoadingView()),
       error: (e, _) => Scaffold(
         body: ErrorView(

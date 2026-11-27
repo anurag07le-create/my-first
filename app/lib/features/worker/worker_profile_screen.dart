@@ -50,8 +50,10 @@ class WorkerProfileScreen extends ConsumerWidget {
               ],
               selected: {lang},
               onSelectionChanged: (s) async {
+                final repo = ref.read(authRepo);
                 try {
-                  await ref.read(authRepo).setLanguage(s.first);
+                  await repo.setLanguage(s.first);
+                  if (!context.mounted) return;
                   ref.invalidate(profileProvider);
                 } catch (e) {
                   if (context.mounted) showSnack(context, '$e', error: true);
@@ -85,6 +87,7 @@ class WorkerProfileScreen extends ConsumerWidget {
 
   Future<void> _changePin(BuildContext context, WidgetRef ref) async {
     final l = L.of(context);
+    final repo = ref.read(authRepo);
     final ctrl = TextEditingController();
     String? err;
     final pin = await showDialog<String>(
@@ -123,9 +126,9 @@ class WorkerProfileScreen extends ConsumerWidget {
       ),
     );
     ctrl.dispose();
-    if (pin == null) return;
+    if (pin == null || !context.mounted) return;
     try {
-      await ref.read(authRepo).setPin(pin);
+      await repo.setPin(pin);
       if (context.mounted) showSnack(context, 'PIN changed');
     } catch (e) {
       if (context.mounted) showSnack(context, '$e', error: true);

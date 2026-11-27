@@ -11,7 +11,9 @@ class LotsRepo {
   Future<String> workshopId() async {
     if (_ws != null) return _ws!;
     final row = await sb.from('workshops').select('id').limit(1).maybeSingle();
-    return _ws = (row?['id'] as String?) ?? '';
+    final id = (row?['id'] as String?) ?? '';
+    if (id.isNotEmpty) _ws = id; // never cache an empty id
+    return id;
   }
 
   Stream<List<Lot>> watch() => sb
@@ -125,13 +127,16 @@ class LotsRepo {
   // ---- stage transitions (pass the current line so ts merges correctly) ----
   Future<void> assignStitch(LotLine x, String workerId, String label) async {
     final ts = {...x.ts, 'j': _now()};
-    await sb.from('lot_lines').update({'jobber_id': workerId, 'stage': 1, 'ts': ts}).eq('id', x.id);
+    final res = await sb.from('lot_lines').update({'jobber_id': workerId, 'stage': 1, 'ts': ts}).eq('id', x.id).eq('stage', x.stage).select('id');
+    if ((res as List).isEmpty) throw Exception('This job already changed — pull down to refresh.');
     await logEvent(x.lotId, 'Stitching assigned: $label');
   }
 
   Future<void> changeJobber(LotLine x, String label) async {
     final ts = {...x.ts}..remove('j');
-    await sb.from('lot_lines').update({'jobber_id': null, 'stage': 0, 'ts': ts}).eq('id', x.id);
+    await sb.from('lot_lines').update({
+      'jobber_id': null, 'stage': 0, 'recv_stitch': null, 'reason_stitch': null, 'ts': ts,
+    }).eq('id', x.id);
     await logEvent(x.lotId, 'Jobber removed: $label');
   }
 
@@ -154,14 +159,16 @@ class LotsRepo {
       ev = 'Ironed & packed';
     }
     upd['ts'] = ts;
-    await sb.from('lot_lines').update(upd).eq('id', x.id);
+    final res = await sb.from('lot_lines').update(upd).eq('id', x.id).eq('stage', x.stage).select('id');
+    if ((res as List).isEmpty) throw Exception('This job already moved on — pull down to refresh.');
     final short = reason != null && reason.isNotEmpty ? ' ($reason)' : '';
     await logEvent(x.lotId, '$ev: $label, $qty$short');
   }
 
   Future<void> qcApprove(LotLine x, String label) async {
     final ts = {...x.ts, '3': _now()};
-    await sb.from('lot_lines').update({'stage': 3, 'ts': ts}).eq('id', x.id);
+    final res = await sb.from('lot_lines').update({'stage': 3, 'ts': ts}).eq('id', x.id).eq('stage', 2).select('id');
+    if ((res as List).isEmpty) throw Exception('This job already moved on — pull down to refresh.');
     await logEvent(x.lotId, 'QC approved: $label');
   }
 

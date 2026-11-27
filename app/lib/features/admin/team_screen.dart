@@ -53,6 +53,7 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
     try {
       await action();
       if (mounted) showSnack(context, okMsg);
+      if (!mounted) return;
       _refresh();
     } catch (e) {
       if (mounted) showSnack(context, '$e', error: true);

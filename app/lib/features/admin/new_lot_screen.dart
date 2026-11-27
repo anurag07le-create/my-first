@@ -128,6 +128,7 @@ class _NewLotScreenState extends ConsumerState<NewLotScreen> {
         groups: groups,
       );
       await ref.read(lotsRepo).create(draft);
+      ref.invalidate(duesProvider);
       if (!mounted) return;
       Navigator.pop(context);
       showSnack(context, 'Lot created');
@@ -199,7 +200,7 @@ class _NewLotScreenState extends ConsumerState<NewLotScreen> {
   @override
   Widget build(BuildContext context) {
     final workers = ref.watch(workersProvider).valueOrNull ?? const [];
-    final masters = workers.where((w) => w.types.contains(WorkType.cut)).toList();
+    final masters = workers.where((w) => w.isActive && w.types.contains(WorkType.cut)).toList();
     final patterns = ref.watch(patternsProvider).valueOrNull ?? const [];
     final scheme = Theme.of(context).colorScheme;
 

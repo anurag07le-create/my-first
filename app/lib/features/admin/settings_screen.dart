@@ -33,6 +33,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   Future<Map<String, dynamic>?> _loadWorkshop() async {
     final row = await sb.from('workshops').select('id, name').limit(1).maybeSingle();
+    if (!mounted) return row;
     if (row != null) {
       _loadedId = row['id'] as String?;
       _name.text = (row['name'] as String?) ?? '';
@@ -166,7 +167,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             title: const Text('Sign out'),
             onTap: () async {
               try {
-                await ref.read(authRepo).signOut();
+                final auth = ref.read(authRepo);
+                Navigator.of(context).popUntil((r) => r.isFirst);
+                await auth.signOut();
               } catch (e) {
                 if (context.mounted) showSnack(context, '$e', error: true);
               }

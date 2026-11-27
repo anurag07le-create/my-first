@@ -24,7 +24,10 @@ final storageRepo = Provider((_) => StorageRepo());
 final authStateProvider = StreamProvider((ref) => ref.read(authRepo).authChanges);
 
 final profileProvider = FutureProvider<Profile?>((ref) async {
-  ref.watch(authStateProvider);
+  // Only reload when the signed-in user actually changes (not on hourly token
+  // refresh / userUpdated), so the shell isn't torn down underneath the user.
+  final userId = ref.watch(authStateProvider.select((s) => s.valueOrNull?.session?.user.id));
+  if (userId == null) return null;
   return ref.read(authRepo).loadProfile();
 });
 

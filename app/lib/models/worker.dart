@@ -82,6 +82,6 @@ class WorkerPrivate {
   factory WorkerPrivate.fromMap(Map<String, dynamic> m) => WorkerPrivate(
         workerId: m['worker_id'] as String,
         altMobile: m['alt_mobile'] as String?,
-        aadhaar: m['aadhaar_enc'] == null ? null : '${m['aadhaar_enc']}',
+        aadhaar: m['aadhaar'] as String?,
       );
 }

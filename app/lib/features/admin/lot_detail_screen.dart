@@ -45,6 +45,7 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
   Future<void> _run(Future<void> Function() fn, {String? ok}) async {
     try {
       await fn();
+      ref.invalidate(duesProvider);
       if (ok != null && mounted) showSnack(context, ok);
     } catch (e) {
       if (mounted) showSnack(context, 'Something went wrong: $e', error: true);
@@ -61,6 +62,7 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(workersProvider);
     final lotsAsync = ref.watch(lotsProvider);
     final linesAsync = ref.watch(lotLinesProvider(widget.lotId));
     final groupsAsync = ref.watch(lotGroupsProvider(widget.lotId));
@@ -238,8 +240,9 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
     ];
   }
 
-  Widget _lineCard({required String title, required int stage, String? subtitle, required List<Widget> actions}) {
+  Widget _lineCard({Key? key, required String title, required int stage, String? subtitle, required List<Widget> actions}) {
     return Padding(
+      key: key,
       padding: const EdgeInsets.only(bottom: Gap.sm),
       child: AppCard(
         child: Column(
@@ -298,11 +301,12 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
   }
 
   Widget _receiveToggle({
+    Key? key,
     required String buttonText,
     required int max,
     required Future<void> Function(int qty, String? reason) onSubmit,
   }) {
-    return _ReceiveSection(buttonText: buttonText, max: max, onSubmit: (q, r) => _run(() => onSubmit(q, r)));
+    return _ReceiveSection(key: key, buttonText: buttonText, max: max, onSubmit: (q, r) => _run(() => onSubmit(q, r)));
   }
 
   List<Widget> _stitching(List<LotLine> lines, List<LotGroup> groups) {
@@ -343,6 +347,7 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
           ));
         } else if (x.stage == Stage.stitching) {
           actions.add(_receiveToggle(
+            key: ValueKey('recv-${x.id}'),
             buttonText: 'Stitching done, enter pieces',
             max: x.qty,
             onSubmit: (q, r) => repo.recordReceived(x, q, r, label),
@@ -351,6 +356,7 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
           actions.add(_bigButton('Change jobber', () => _run(() => repo.changeJobber(x, label)), outlined: true));
         }
         out.add(_lineCard(
+          key: ValueKey(x.id),
           title: '${x.size}  ·  ${x.qty} pcs',
           stage: x.stage,
           subtitle: x.jobberId != null ? 'Jobber: ${_name(x.jobberId)}' : null,
@@ -368,6 +374,7 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
       for (final x in _linesOf(lines, g).where((x) => x.stage == Stage.qc)) {
         final label = _label(g, x);
         out.add(_lineCard(
+          key: ValueKey(x.id),
           title: '${g.colour} ${g.type.label} , ${x.size}  ·  ${x.q2} pcs',
           stage: x.stage,
           subtitle: x.jobberId != null ? 'Jobber: ${_name(x.jobberId)}' : null,
@@ -398,6 +405,7 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
           ));
         } else {
           actions.add(_receiveToggle(
+            key: ValueKey('recv-${x.id}'),
             buttonText: 'Trimming done, enter pieces',
             max: x.q2,
             onSubmit: (q, r) => repo.recordReceived(x, q, r, label),
@@ -408,6 +416,7 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
               outlined: true));
         }
         out.add(_lineCard(
+          key: ValueKey(x.id),
           title: '${g.colour} ${g.type.label} , ${x.size}  ·  ${x.q2} pcs',
           stage: x.stage,
           subtitle: x.trimmerId != null ? 'Trimmer: ${_name(x.trimmerId)}' : null,
@@ -436,6 +445,7 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
           ));
         } else {
           actions.add(_receiveToggle(
+            key: ValueKey('recv-${x.id}'),
             buttonText: 'Ironing done, enter pieces',
             max: x.q3,
             onSubmit: (q, r) => repo.recordReceived(x, q, r, label),
@@ -446,6 +456,7 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
               outlined: true));
         }
         out.add(_lineCard(
+          key: ValueKey(x.id),
           title: '${g.colour} ${g.type.label} , ${x.size}  ·  ${x.q3} pcs',
           stage: x.stage,
           subtitle: x.packerId != null ? 'Packer: ${_name(x.packerId)}' : null,
@@ -574,7 +585,7 @@ class _ReceiveSection extends StatefulWidget {
   final String buttonText;
   final int max;
   final Future<void> Function(int qty, String? reason) onSubmit;
-  const _ReceiveSection({required this.buttonText, required this.max, required this.onSubmit});
+  const _ReceiveSection({super.key, required this.buttonText, required this.max, required this.onSubmit});
 
   @override
   State<_ReceiveSection> createState() => _ReceiveSectionState();

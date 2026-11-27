@@ -182,6 +182,7 @@ class _JobCard extends ConsumerWidget {
   }
 
   Future<void> _enter(BuildContext context, WidgetRef ref) async {
+    final repo = ref.read(lotsRepo);
     final result = await showModalBottomSheet<(int, String?)>(
       context: context,
       isScrollControlled: true,
@@ -190,7 +191,7 @@ class _JobCard extends ConsumerWidget {
     );
     if (result == null) return;
     try {
-      await ref.read(lotsRepo).recordReceived(job.line, result.$1, result.$2, job.label);
+      await repo.recordReceived(job.line, result.$1, result.$2, job.label);
       if (context.mounted) showSnack(context, 'Saved');
     } catch (e) {
       if (context.mounted) showSnack(context, '$e', error: true);

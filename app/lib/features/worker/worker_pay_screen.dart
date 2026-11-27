@@ -6,8 +6,8 @@ import '../../models/lot.dart';
 import '../../providers/providers.dart';
 import '../common/widgets.dart';
 
-/// Workers cannot read payments (RLS), so this shows a read-only count of
-/// pieces completed in the last 7 days at their stage, plus a pay note.
+/// Workers cannot read payments (RLS), and lines are not filtered per person,
+/// so this shows a read-only section-wide count of recent output plus a pay note.
 class WorkerPayScreen extends ConsumerWidget {
   const WorkerPayScreen({super.key});
 
@@ -51,7 +51,7 @@ class WorkerPayScreen extends ConsumerWidget {
           if (spec != null) ...[
             StatTile(
               icon: Icons.check_circle_outline,
-              label: 'Pieces completed in the last 7 days ($jobs jobs)',
+              label: "Your section's recent output: last 7 days ($jobs jobs)",
               value: '$pieces',
               color: AppColors.success,
             ),
@@ -62,7 +62,7 @@ class WorkerPayScreen extends ConsumerWidget {
               children: [
                 Icon(Icons.account_balance_wallet_outlined),
                 HGap(Gap.md),
-                Expanded(child: Text('Your pay is managed by the admin.')),
+                Expanded(child: Text('Your pay is calculated and managed by the admin.')),
               ],
             ),
           ),

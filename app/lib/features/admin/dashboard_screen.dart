@@ -35,13 +35,15 @@ class DashboardScreen extends ConsumerWidget {
           return ListView(
             padding: const EdgeInsets.all(Gap.lg),
             children: [
-              GridView.count(
-                crossAxisCount: 2,
+              GridView(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
-                mainAxisSpacing: Gap.md,
-                crossAxisSpacing: Gap.md,
-                childAspectRatio: 1.5,
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  mainAxisSpacing: 12,
+                  crossAxisSpacing: 12,
+                  mainAxisExtent: 118,
+                ),
                 children: [
                   StatTile(label: 'Lots', value: '${all.length}', icon: Icons.inventory_2_outlined),
                   StatTile(

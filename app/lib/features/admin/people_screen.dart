@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:my_first/core/tokens.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 import 'package:my_first/data/storage_repo.dart';
 import 'package:my_first/features/common/supa_image.dart';
 import 'package:my_first/features/common/widgets.dart';
@@ -34,7 +35,12 @@ class PeopleScreen extends ConsumerWidget {
       await ref.read(workersRepo).remove(w.id);
       if (context.mounted) showSnack(context, 'Removed ${w.fullName}');
     } catch (e) {
-      if (context.mounted) showSnack(context, 'Could not delete: $e', error: true);
+      if (!context.mounted) return;
+      if (e is PostgrestException && e.code == '23503') {
+        showSnack(context, 'In use on a lot — cannot delete.', error: true);
+      } else {
+        showSnack(context, 'Could not delete: $e', error: true);
+      }
     }
   }
 

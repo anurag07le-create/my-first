@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:my_first/core/ids.dart';
 import 'package:my_first/core/supabase.dart';
 import 'package:my_first/core/tokens.dart';
 import 'package:my_first/data/storage_repo.dart';
@@ -105,7 +106,7 @@ class _WorkerFormScreenState extends ConsumerState<WorkerFormScreen> {
 
     setState(() => _busy = true);
     try {
-      final id = _existing?.id ?? 'w${DateTime.now().millisecondsSinceEpoch}';
+      final id = _existing?.id ?? newUuid();
       var photoPath = _existing?.photoUrl ?? '';
       if (_photo != null) {
         photoPath = await ref

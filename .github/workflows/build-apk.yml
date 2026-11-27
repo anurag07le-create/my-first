@@ -28,6 +28,12 @@ jobs:
       # Generate the android/ platform folder (not committed); keeps our lib/ & pubspec.
       - run: flutter create --platforms=android --org ai.pucho --project-name my_first .
       - run: rm -f test/widget_test.dart
+      - name: Ensure INTERNET permission in the release manifest
+        run: |
+          MF=android/app/src/main/AndroidManifest.xml
+          grep -q 'android.permission.INTERNET' "$MF" || \
+            sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' "$MF"
+          grep -n 'INTERNET' "$MF" || true
       - name: Disable Android lint (works around a lint-tool crash)
         run: |
           if [ -f android/app/build.gradle.kts ]; then

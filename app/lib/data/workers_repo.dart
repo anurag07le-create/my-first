@@ -16,11 +16,12 @@ class WorkersRepo {
   Future<void> upsert(Worker w, {WorkerPrivate? priv}) async {
     await sb.from('workers').upsert(w.toMap());
     if (priv != null) {
-      await sb.from('worker_private').upsert({
-        'worker_id': w.id,
-        'alt_mobile': priv.altMobile,
-        'aadhaar': priv.aadhaar,
-      });
+      // Only write fields that are provided, so a blank form field never
+      // wipes a previously stored value.
+      final map = <String, dynamic>{'worker_id': w.id};
+      if (priv.altMobile != null && priv.altMobile!.isNotEmpty) map['alt_mobile'] = priv.altMobile;
+      if (priv.aadhaar != null && priv.aadhaar!.isNotEmpty) map['aadhaar'] = priv.aadhaar;
+      if (map.length > 1) await sb.from('worker_private').upsert(map);
     }
   }
 

@@ -29,8 +29,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   Future<void> _request() async {
     setState(() => _busy = true);
     try {
-      await ref.read(authRepo).requestRole(_role, fullName: _name.text.trim());
-      setState(() => _sent = true);
+      final name = _name.text.trim();
+      await ref.read(authRepo).requestRole(_role, fullName: name.isEmpty ? null : name);
+      if (mounted) setState(() => _sent = true);
     } catch (_) {
       if (mounted) showSnack(context, 'Could not send the request.', error: true);
     } finally {
@@ -52,10 +53,20 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(Gap.lg),
           child: _sent
-              ? EmptyState(
-                  icon: Icons.hourglass_top,
-                  title: 'Request sent',
-                  subtitle: 'The admin will approve your access. Reopen the app after that.',
+              ? Column(
+                  children: [
+                    const VGap(40),
+                    const EmptyState(
+                      icon: Icons.hourglass_top,
+                      title: 'Request sent',
+                      subtitle: 'The admin will approve your access.',
+                    ),
+                    const VGap(Gap.lg),
+                    FilledButton(
+                      onPressed: () => ref.invalidate(profileProvider),
+                      child: const Text('Check again'),
+                    ),
+                  ],
                 )
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,

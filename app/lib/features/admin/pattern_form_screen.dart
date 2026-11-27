@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:my_first/core/ids.dart';
 import 'package:my_first/core/supabase.dart';
 import 'package:my_first/core/tokens.dart';
 import 'package:my_first/features/common/widgets.dart';
@@ -88,7 +89,7 @@ class _PatternFormScreenState extends ConsumerState<PatternFormScreen> {
             (await sb.from('workshops').select('id').limit(1).maybeSingle())?['id'] as String? ?? '';
       }
       final p = RatePattern(
-        id: _existing?.id ?? 'pt${DateTime.now().millisecondsSinceEpoch}',
+        id: _existing?.id ?? newUuid(),
         workshopId: workshopId,
         name: _name.text.trim(),
         rates: rates,
