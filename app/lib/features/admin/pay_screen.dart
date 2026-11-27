@@ -22,41 +22,115 @@ class _PayScreenState extends ConsumerState<PayScreen> {
 
   Future<void> _payAll(String name, List<PayItem> unpaid) async {
     final total = unpaid.fold<num>(0, (a, i) => a + i.due);
+    final workerId = unpaid.first.workerId;
+    final balance = ref.read(advanceBalanceProvider)[workerId] ?? 0;
+    final num cap = balance > 0 ? (balance < total ? balance : total) : 0;
     PayMode mode = PayMode.cash;
+    String adj = 'none'; // none | half | full | custom
+    num custom = 0;
+    num deductFor() {
+      switch (adj) {
+        case 'half':
+          return (cap / 2).round();
+        case 'full':
+          return cap;
+        case 'custom':
+          return custom < 0 ? 0 : (custom > cap ? cap : custom);
+        default:
+          return 0;
+      }
+    }
+
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setS) => AlertDialog(
-          title: Text('Pay ${money(total)} to $name'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Payment mode'),
-              const VGap(Gap.sm),
-              SegmentedButton<PayMode>(
-                segments: const [
-                  ButtonSegment(value: PayMode.cash, label: Text('Cash'), icon: Icon(Icons.payments_outlined)),
-                  ButtonSegment(value: PayMode.upi, label: Text('UPI'), icon: Icon(Icons.qr_code_2)),
+        builder: (ctx, setS) {
+          final deduct = deductFor();
+          return AlertDialog(
+            title: Text('Pay ${money(total)} to $name'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Payment mode'),
+                  const VGap(Gap.sm),
+                  SegmentedButton<PayMode>(
+                    segments: const [
+                      ButtonSegment(value: PayMode.cash, label: Text('Cash'), icon: Icon(Icons.payments_outlined)),
+                      ButtonSegment(value: PayMode.upi, label: Text('UPI'), icon: Icon(Icons.qr_code_2)),
+                    ],
+                    selected: {mode},
+                    onSelectionChanged: (s) => setS(() => mode = s.first),
+                  ),
+                  if (cap > 0) ...[
+                    const VGap(Gap.lg),
+                    const Text('Adjust advance', style: TextStyle(fontWeight: FontWeight.w700)),
+                    const VGap(Gap.xs),
+                    Text('Outstanding advance: ${money(balance)}',
+                        style: TextStyle(color: Theme.of(ctx).colorScheme.onSurfaceVariant)),
+                    const VGap(Gap.sm),
+                    Wrap(
+                      spacing: Gap.sm,
+                      runSpacing: Gap.sm,
+                      children: [
+                        for (final o in const [
+                          ('none', 'None'),
+                          ('half', 'Half'),
+                          ('full', 'Full'),
+                          ('custom', 'Custom'),
+                        ])
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 48),
+                            child: ChoiceChip(
+                              label: Text(o.$2),
+                              selected: adj == o.$1,
+                              onSelected: (_) => setS(() => adj = o.$1),
+                            ),
+                          ),
+                      ],
+                    ),
+                    if (adj == 'custom') ...[
+                      const VGap(Gap.sm),
+                      TextField(
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        decoration: InputDecoration(
+                          labelText: 'Amount to deduct (max ${money(cap)})',
+                          prefixText: '₹ ',
+                        ),
+                        onChanged: (v) => setS(() => custom = num.tryParse(v.trim()) ?? 0),
+                      ),
+                    ],
+                    const VGap(Gap.md),
+                    Text(
+                      'Pays ${money(total - deduct)} cash, ${money(deduct)} to advance.',
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ],
                 ],
-                selected: {mode},
-                onSelectionChanged: (s) => setS(() => mode = s.first),
               ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+              FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Confirm')),
             ],
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Confirm')),
-          ],
-        ),
+          );
+        },
       ),
     );
     if (ok != true || !mounted) return;
+    final deduct = deductFor();
     setState(() => _busy = true);
     try {
       await ref.read(paymentsRepo).markPaid(unpaid, mode: mode);
+      if (deduct > 0) {
+        await ref.read(advancesRepo).repay(workerId, deduct, 'Adjusted from pay');
+      }
       ref.invalidate(duesProvider);
-      if (mounted) showSnack(context, '${money(total)} paid to $name');
+      if (mounted) {
+        showSnack(context,
+            'Paid ${money(total)} to $name${deduct > 0 ? ', ${money(deduct)} kept against advance' : ''}');
+      }
     } catch (e) {
       if (mounted) showSnack(context, 'Payment failed: $e', error: true);
     } finally {
@@ -162,7 +236,7 @@ class _PayScreenState extends ConsumerState<PayScreen> {
   }
 }
 
-class _PersonCard extends StatelessWidget {
+class _PersonCard extends ConsumerWidget {
   final String name;
   final List<PayItem> items;
   final bool busy;
@@ -170,8 +244,9 @@ class _PersonCard extends StatelessWidget {
   const _PersonCard({required this.name, required this.items, required this.busy, required this.onPay});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final num advBal = items.isEmpty ? 0 : (ref.watch(advanceBalanceProvider)[items.first.workerId] ?? 0);
     final unpaid = items.where((i) => i.due > 0).toList();
     final totalDue = unpaid.fold<num>(0, (a, i) => a + i.due);
     final lotCount = items.map((i) => i.lotId).toSet().length;
@@ -198,6 +273,12 @@ class _PersonCard extends StatelessWidget {
                       color: totalDue > 0 ? AppColors.warning : AppColors.success)),
             ],
           ),
+          if (advBal > 0) ...[
+            const VGap(Gap.xs),
+            Text('Advance outstanding: ${money(advBal)}',
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: AppColors.warning, fontWeight: FontWeight.w600)),
+          ],
           const Divider(height: Gap.xl),
           for (final i in items) _ItemRow(item: i),
           if (unpaid.isNotEmpty) ...[

@@ -22,13 +22,14 @@ class ReportsRepo {
     (key: 'payments', title: 'Payments (paid & due)', desc: 'Amount earned, paid and due per person and lot.'),
     (key: 'summary', title: 'Summary by person', desc: 'Per person: lots, pieces, total earned, paid and due.'),
     (key: 'pay_history', title: 'Payment history', desc: 'Every payment made, with date, mode and note. Uses the date range.'),
+    (key: 'performance', title: 'Worker performance', desc: 'Per worker: lots, pieces by stage, shortages, defect rate, earnings'),
     (key: 'people', title: 'People directory', desc: 'Workers with mobile numbers and work types.'),
     (key: 'activity', title: 'Activity log', desc: 'Lot event log (non-financial events). Uses the date range.'),
   ];
 
   /// Report keys grouped for display.
   static const List<({String title, List<String> keys})> groups = [
-    (title: 'Production', keys: ['lots', 'jobs', 'jobs_person', 'shortages', 'activity']),
+    (title: 'Production', keys: ['lots', 'jobs', 'jobs_person', 'shortages', 'performance', 'activity']),
     (title: 'Money', keys: ['rates', 'patterns', 'payments', 'summary', 'pay_history']),
     (title: 'People', keys: ['people']),
   ];
@@ -75,6 +76,8 @@ class ReportsRepo {
         return _payHistory(from, to);
       case 'shortages':
         return _shortages();
+      case 'performance':
+        return _performance();
       case 'people':
         return _people();
       case 'activity':
@@ -304,6 +307,81 @@ class ReportsRepo {
       add(l, 'Ironing & packing', l.q3, l.recvIron, l.reasonIron, l.packerId);
     }
     return out;
+  }
+
+  Future<List<List<String>>> _performance() async {
+    final workers = await _workers();
+    final lines = (await _all('lot_lines')).map(LotLine.fromMap).toList();
+    final dues = await PaymentsRepo().computeDues();
+
+    final lotsBy = <String, Set<String>>{};
+    final stitched = <String, int>{};
+    final qcd = <String, int>{};
+    final trimmed = <String, int>{};
+    final packed = <String, int>{};
+    final shortage = <String, int>{};
+    final handled = <String, int>{};
+    final earned = <String, num>{};
+
+    void touch(String wid, LotLine l) => (lotsBy[wid] ??= <String>{}).add(l.lotId);
+    void inc(Map<String, int> m, String wid, int v) => m[wid] = (m[wid] ?? 0) + v;
+
+    for (final l in lines) {
+      final j = l.jobberId;
+      if (j != null) {
+        touch(j, l);
+        inc(handled, j, l.qty);
+        inc(shortage, j, l.shortStitch);
+        if (l.stage >= 2) inc(stitched, j, l.q2);
+      }
+      final q = l.qcBy;
+      if (q != null) {
+        touch(q, l);
+        if (l.stage >= 3) inc(qcd, q, l.q2);
+      }
+      final t = l.trimmerId;
+      if (t != null) {
+        touch(t, l);
+        inc(handled, t, l.q2);
+        if (l.recvTrim != null && l.recvTrim! < l.q2) inc(shortage, t, l.q2 - l.recvTrim!);
+        if (l.stage >= 4) inc(trimmed, t, l.q3);
+      }
+      final p = l.packerId;
+      if (p != null) {
+        touch(p, l);
+        inc(handled, p, l.q3);
+        if (l.recvIron != null && l.recvIron! < l.q3) inc(shortage, p, l.q3 - l.recvIron!);
+        if (l.stage >= 5) inc(packed, p, l.q4);
+      }
+    }
+    for (final d in dues) {
+      earned[d.workerId] = (earned[d.workerId] ?? 0) + d.amount;
+      (lotsBy[d.workerId] ??= <String>{}).add(d.lotId);
+    }
+
+    final ids = {...lotsBy.keys, ...earned.keys}.where(workers.containsKey).toList()
+      ..sort((a, b) => workers[a]!.fullName.compareTo(workers[b]!.fullName));
+    return [
+      [
+        'Person', 'Role(s)', 'Lots worked', 'Pieces stitched', "Pieces QC'd", 'Pieces trimmed',
+        'Pieces packed', 'Shortage pieces', 'Defect rate %', 'Amount earned',
+      ],
+      for (final id in ids)
+        [
+          workers[id]!.fullName,
+          workers[id]!.types.map((t) => t.label).join(', '),
+          '${lotsBy[id]?.length ?? 0}',
+          '${stitched[id] ?? 0}',
+          '${qcd[id] ?? 0}',
+          '${trimmed[id] ?? 0}',
+          '${packed[id] ?? 0}',
+          '${shortage[id] ?? 0}',
+          (handled[id] ?? 0) > 0
+              ? ((shortage[id] ?? 0) * 100 / handled[id]!).toStringAsFixed(1)
+              : '0.0',
+          _n(earned[id] ?? 0),
+        ],
+    ];
   }
 
   Future<List<List<String>>> _people() async {

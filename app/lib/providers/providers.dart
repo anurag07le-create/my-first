@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../data/advances_repo.dart';
 import '../data/auth_repo.dart';
 import '../data/lots_repo.dart';
 import '../data/patterns_repo.dart';
@@ -6,6 +7,7 @@ import '../data/payments_repo.dart';
 import '../data/storage_repo.dart';
 import '../data/workers_repo.dart';
 import '../models/activity.dart';
+import '../models/advance.dart';
 import '../models/lot.dart';
 import '../models/pattern.dart';
 import '../models/payment.dart';
@@ -19,6 +21,7 @@ final lotsRepo = Provider((_) => LotsRepo());
 final patternsRepo = Provider((_) => PatternsRepo());
 final paymentsRepo = Provider((_) => PaymentsRepo());
 final storageRepo = Provider((_) => StorageRepo());
+final advancesRepo = Provider((_) => AdvancesRepo());
 
 // auth + profile
 final authStateProvider = StreamProvider((ref) => ref.read(authRepo).authChanges);
@@ -45,6 +48,19 @@ final lotActivityProvider = StreamProvider.family<List<ActivityEvent>, String>(
 
 // dues (admin). Invalidate after recording a payment.
 final duesProvider = FutureProvider<List<PayItem>>((ref) => ref.read(paymentsRepo).computeDues());
+
+// advances / loans (admin)
+final advancesProvider = StreamProvider<List<Advance>>((ref) => ref.read(advancesRepo).watch());
+
+/// worker id -> outstanding advance balance (given - repaid).
+final advanceBalanceProvider = Provider<Map<String, num>>((ref) {
+  final list = ref.watch(advancesProvider).valueOrNull ?? const [];
+  final m = <String, num>{};
+  for (final a in list) {
+    m[a.workerId] = (m[a.workerId] ?? 0) + a.signed;
+  }
+  return m;
+});
 
 // id -> worker for name lookups
 final workerMapProvider = Provider<Map<String, Worker>>((ref) {
