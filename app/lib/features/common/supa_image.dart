@@ -50,7 +50,7 @@ class _SupaImageState extends State<SupaImage> {
   Widget build(BuildContext context) {
     final ph = _placeholder(context);
     if (_url == null) return ph;
-    return ClipRRect(
+    final img = ClipRRect(
       borderRadius: BorderRadius.circular(widget.radius),
       child: FutureBuilder<String>(
         future: _url,
@@ -66,6 +66,47 @@ class _SupaImageState extends State<SupaImage> {
             errorWidget: (_, __, ___) => ph,
           );
         },
+      ),
+    );
+    // Tap any photo to view it full-screen (zoomable).
+    return GestureDetector(
+      onTap: () => Navigator.of(context).push(MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => _FullImageView(future: _url!, cacheKey: '${widget.bucket}/${widget.path}'),
+      )),
+      child: img,
+    );
+  }
+}
+
+class _FullImageView extends StatelessWidget {
+  final Future<String> future;
+  final String cacheKey;
+  const _FullImageView({required this.future, required this.cacheKey});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Colors.white, elevation: 0),
+      body: Center(
+        child: FutureBuilder<String>(
+          future: future,
+          builder: (context, snap) {
+            if (!snap.hasData) return const CircularProgressIndicator(color: Colors.white);
+            return InteractiveViewer(
+              minScale: 0.8,
+              maxScale: 4,
+              child: CachedNetworkImage(
+                imageUrl: snap.data!,
+                cacheKey: cacheKey,
+                fit: BoxFit.contain,
+                placeholder: (_, __) => const CircularProgressIndicator(color: Colors.white),
+                errorWidget: (_, __, ___) => const Icon(Icons.broken_image, color: Colors.white54, size: 48),
+              ),
+            );
+          },
+        ),
       ),
     );
   }

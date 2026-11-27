@@ -9,6 +9,7 @@ import '../../core/format.dart';
 import '../../core/tokens.dart';
 import '../../data/reports_repo.dart';
 import '../common/widgets.dart';
+import 'report_view_screen.dart';
 
 class ReportsScreen extends ConsumerStatefulWidget {
   const ReportsScreen({super.key});
@@ -67,6 +68,12 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     } finally {
       if (mounted) setState(() => _busy = null);
     }
+  }
+
+  void _open(ReportInfo r) {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => ReportViewScreen(key: r.key, title: r.title, from: _from, to: _to),
+    ));
   }
 
   Widget _dateField(String label, DateTime? value, bool isFrom) {
@@ -149,6 +156,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     return Padding(
       padding: const EdgeInsets.only(bottom: Gap.md),
       child: AppCard(
+        onTap: () => _open(r),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -164,16 +172,25 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
             const VGap(Gap.xs),
             Text(r.desc, style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
             const VGap(Gap.md),
-            Align(
-              alignment: Alignment.centerRight,
-              child: FilledButton.icon(
-                style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
-                onPressed: _busy != null ? null : () => _share(r.key),
-                icon: busy
-                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Icon(Icons.ios_share),
-                label: Text(busy ? 'Building...' : 'Share CSV'),
-              ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                IconButton(
+                  tooltip: 'Share CSV',
+                  constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                  onPressed: _busy != null ? null : () => _share(r.key),
+                  icon: busy
+                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.ios_share),
+                ),
+                const HGap(Gap.sm),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+                  onPressed: () => _open(r),
+                  icon: const Icon(Icons.table_chart_outlined),
+                  label: const Text('View'),
+                ),
+              ],
             ),
           ],
         ),

@@ -42,8 +42,11 @@ class PaymentsRepo {
       final ll = linesByLot[lot.id] ?? const [];
       GarmentType gt(LotLine x) => groupType[x.groupId] ?? GarmentType.top;
       // worker override rate falls back to the lot rate when not set
-      num wrate(String? wid, String dept, GarmentType t) =>
-          (wid != null ? workerRates[wid]?['${dept}_${t.db}'] : null) ?? lot.rates['${dept}_${t.db}'] ?? 0;
+      num wrate(String? wid, String dept, GarmentType t) {
+        final key = '${dept}_${t.db}';
+        final wr = wid == null ? null : workerRates[wid];
+        return (wr == null ? null : wr[key]) ?? lot.rates[key] ?? 0;
+      }
 
       void add(String key, String kind, String cat, String wid, int pcs, num amt, String? calc) {
         final a = (amt * 100).round() / 100;
