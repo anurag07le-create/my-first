@@ -33,7 +33,8 @@ jobs:
           MF=android/app/src/main/AndroidManifest.xml
           grep -q 'android.permission.INTERNET' "$MF" || \
             sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' "$MF"
-          grep -n 'INTERNET' "$MF" || true
+          sed -i 's/android:label="my_first"/android:label="My First"/' "$MF"
+          grep -nE 'INTERNET|android:label' "$MF" || true
       - name: Disable Android lint (works around a lint-tool crash)
         run: |
           if [ -f android/app/build.gradle.kts ]; then
@@ -43,6 +44,7 @@ jobs:
           fi
       - run: flutter pub get
       - run: flutter gen-l10n || true
+      - run: dart run flutter_launcher_icons || true
       - run: flutter analyze || true
 
       - name: Build release APK

@@ -19,6 +19,9 @@ node_modules/
 .env
 *.local
 
+# Downloaded CI artifacts
+artifact/
+
 # OS
 .DS_Store
 Thumbs.db
