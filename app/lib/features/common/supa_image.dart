@@ -2,9 +2,8 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import '../../data/storage_repo.dart';
 
-/// Shows an image stored in a private Supabase bucket by resolving a signed URL.
-/// The signed URL is resolved once per (bucket, path) so rebuilds don't re-sign
-/// or re-download.
+/// Shows an image stored in a private Supabase bucket by resolving a signed URL
+/// once per (bucket, path). Tap to view full-screen (zoomable).
 class SupaImage extends StatefulWidget {
   final String bucket;
   final String path;
@@ -68,7 +67,6 @@ class _SupaImageState extends State<SupaImage> {
         },
       ),
     );
-    // Tap any photo to view it full-screen (zoomable).
     return GestureDetector(
       onTap: () => Navigator.of(context).push(MaterialPageRoute(
         fullscreenDialog: true,
@@ -77,6 +75,16 @@ class _SupaImageState extends State<SupaImage> {
       child: img,
     );
   }
+
+  Widget _placeholder(BuildContext context) => Container(
+        width: widget.width,
+        height: widget.height,
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(widget.radius),
+        ),
+        child: Icon(Icons.image_outlined, color: Theme.of(context).colorScheme.outline),
+      );
 }
 
 class _FullImageView extends StatelessWidget {
@@ -110,14 +118,4 @@ class _FullImageView extends StatelessWidget {
       ),
     );
   }
-
-  Widget _placeholder(BuildContext context) => Container(
-        width: widget.width,
-        height: widget.height,
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(widget.radius),
-        ),
-        child: Icon(Icons.image_outlined, color: Theme.of(context).colorScheme.outline),
-      );
 }

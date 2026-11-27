@@ -194,7 +194,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
       final i = v.toInt();
       if (i < 0 || i > 13 || i % 3 != 1) return const SizedBox.shrink();
       final d = dayLabels[i];
-      return SideTitleWidget(meta: meta, child: Text('${d.day}/${d.month}', style: labelStyle));
+      return SideTitleWidget(axisSide: meta.axisSide, child: Text('${d.day}/${d.month}', style: labelStyle));
     }
 
     FlTitlesData titles(Widget Function(double, TitleMeta) bottom, {double reserved = 28}) => FlTitlesData(
@@ -207,7 +207,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
               reservedSize: 38,
               getTitlesWidget: (v, meta) {
                 if (v == meta.max || v == meta.min && v != 0) return const SizedBox.shrink();
-                return SideTitleWidget(meta: meta, child: Text(_short(v), style: labelStyle));
+                return SideTitleWidget(axisSide: meta.axisSide, child: Text(_short(v), style: labelStyle));
               },
             ),
           ),
@@ -429,7 +429,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
                     const l = ['Stitch', 'QC', 'Trim', 'Pack'];
                     final i = v.toInt();
                     if (i < 0 || i > 3) return const SizedBox.shrink();
-                    return SideTitleWidget(meta: meta, child: Text(l[i], style: labelStyle.copyWith(fontSize: 11)));
+                    return SideTitleWidget(axisSide: meta.axisSide, child: Text(l[i], style: labelStyle.copyWith(fontSize: 11)));
                   }),
                   barTouchData: BarTouchData(
                     touchTooltipData: BarTouchTooltipData(
