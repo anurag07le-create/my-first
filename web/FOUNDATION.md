@@ -104,6 +104,18 @@ records the outstanding due for each selected item. Advance balance per worker =
 sum of `advanceSigned`. "Adjust advance" (Half/Full/Custom) on the Pay screen
 records a repayment via `repayAdvance`. Workers NEVER see amounts.
 
+## Reports (`@/lib/reports`)
+`REPORTS: ReportInfo[]` ({key,title,desc}), `REPORT_GROUPS` ({title,keys[]}),
+`TIME_BASED: Set<string>` (keys honouring the date range: 'pay_history','activity').
+`reportRows(key, from?, to?) => Promise<string[][]>` (first row = headers).
+`toCsv(rows) => string` (UTF-8 BOM). `downloadCsv(filename, csv)` triggers a
+browser download (web replaces the mobile "Share CSV" with a download).
+
+## Alter number (employee ID)
+`Worker.alterNo` maps to `workers.alter_no`; `Profile.alterNo` maps to
+`profiles.alter_no`. Show it where the mobile app does (people/logins lists,
+"cut by <master> · #alterNo"). Onboarding/requestRole writes `profiles.alter_no`.
+
 ## Stage pipeline (lot_lines.stage)
 0 pending → 1 at jobber (stitching) → 2 in QC → 3 at trimming → 4 at packing →
 5 packed. Workers submit received pieces (`recordReceived`, sets pending_*); only
