@@ -6,12 +6,12 @@ import { stageChipColors, stageLabel } from '@/lib/stages';
 export type Tone = 'neutral' | 'accent' | 'success' | 'warning' | 'danger' | 'info';
 
 const toneClasses: Record<Tone, string> = {
-  neutral: 'bg-surface-2 text-ink-2 ring-1 ring-inset ring-line',
+  neutral: 'bg-surface-2 text-ink-2 ring-1 ring-inset ring-line-strong/60',
   accent: 'bg-primary-soft text-primary',
-  success: 'bg-success-soft text-success',
-  warning: 'bg-warning-soft text-warning',
-  danger: 'bg-danger-soft text-danger',
-  info: 'bg-info-soft text-info',
+  success: 'bg-success-soft text-success-ink',
+  warning: 'bg-warning-soft text-warning-ink',
+  danger: 'bg-danger-soft text-danger-ink',
+  info: 'bg-info-soft text-info-ink',
 };
 
 /** Tonal badge. Prefer `tone`; `fg`/`bg` kept for back-compat (raw colours). */

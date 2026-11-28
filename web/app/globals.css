@@ -6,8 +6,9 @@
 /*  Fonts                                                                  */
 /* ====================================================================== */
 :root {
-  --font-inter: 'Inter', system-ui, -apple-system, sans-serif;
-  --font-jakarta: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+  --font-indic: 'Noto Sans Devanagari', 'Noto Sans Gujarati';
+  --font-inter: 'Inter', var(--font-indic), system-ui, -apple-system, sans-serif;
+  --font-jakarta: 'Plus Jakarta Sans', 'Inter', var(--font-indic), system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
@@ -31,10 +32,12 @@
   --accent-ink: 255 255 255;
   --ring: 91 75 228;
 
-  --success: 16 185 129;  --success-soft: 209 250 229;
-  --warning: 217 119 6;   --warning-soft: 254 243 199;
-  --danger: 225 29 72;    --danger-soft: 255 228 230;
-  --info: 37 99 235;      --info-soft: 219 234 254;
+  --muted: 98 104 124;    /* darkened for 4.5:1+ on light surfaces */
+
+  --success: 16 185 129;  --success-soft: 209 250 229;  --success-ink: 4 108 78;
+  --warning: 217 119 6;   --warning-soft: 254 243 199;  --warning-ink: 146 64 14;
+  --danger: 225 29 72;    --danger-soft: 255 228 230;   --danger-ink: 190 18 60;
+  --info: 37 99 235;      --info-soft: 219 234 254;     --info-ink: 29 78 216;
 }
 
 .dark {
@@ -84,7 +87,7 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-h1, h2, h3, h4, .font-head {
+h1, h2, h3, h4 {
   font-family: var(--font-jakarta), var(--font-inter), system-ui, sans-serif;
   letter-spacing: -0.022em;
 }
@@ -93,11 +96,11 @@ h1, h2, h3, h4, .font-head {
   background: rgb(var(--accent) / 0.22);
 }
 
-/* focus-visible ring for keyboard users on anything focusable */
+/* focus-visible ring for keyboard users on anything focusable (keeps each
+   element's own border-radius — no radius override). */
 :where(a, button, input, select, textarea, [tabindex]):focus-visible {
   outline: none;
   box-shadow: 0 0 0 2px rgb(var(--bg)), 0 0 0 4px rgb(var(--ring) / 0.55);
-  border-radius: 10px;
 }
 
 /* ====================================================================== */

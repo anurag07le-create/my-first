@@ -48,7 +48,7 @@ export function Trend({ value, className }: { value: number; className?: string 
     <span
       className={cn(
         'inline-flex items-center gap-0.5 rounded-pill px-1.5 py-0.5 text-[11px] font-bold num',
-        up ? 'bg-success-soft text-success' : 'bg-danger-soft text-danger',
+        up ? 'bg-success-soft text-success-ink' : 'bg-danger-soft text-danger-ink',
         className,
       )}
     >

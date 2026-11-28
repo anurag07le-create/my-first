@@ -37,13 +37,14 @@ const variants: Record<Variant, string> = {
 };
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { variant = 'primary', size = 'md', busy, icon, iconRight, fullWidth, className, children, disabled, ...rest },
+  { variant = 'primary', size = 'md', busy, icon, iconRight, fullWidth, className, children, disabled, type, ...rest },
   ref,
 ) {
   const spinSize = size === 'lg' ? 20 : size === 'sm' ? 15 : 17;
   return (
     <button
       ref={ref}
+      type={type ?? 'button'}
       disabled={disabled || busy}
       data-busy={busy ? '' : undefined}
       className={cn(

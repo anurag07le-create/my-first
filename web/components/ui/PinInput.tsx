@@ -56,7 +56,7 @@ export function PinInput({
   };
 
   return (
-    <div className="flex gap-2" onPaste={onPaste}>
+    <div className="flex gap-2" onPaste={onPaste} role="group" aria-label={`${length}-digit PIN`}>
       {Array.from({ length }).map((_, i) => (
         <input
           key={i}
@@ -65,7 +65,8 @@ export function PinInput({
           }}
           type="password"
           inputMode="numeric"
-          autoComplete="off"
+          aria-label={`PIN digit ${i + 1} of ${length}`}
+          autoComplete={i === 0 ? 'one-time-code' : 'off'}
           autoFocus={autoFocus && i === 0}
           maxLength={1}
           value={chars[i] ?? ''}

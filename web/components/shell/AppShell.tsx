@@ -78,6 +78,8 @@ export function AppShell({ variant, children }: { variant: 'admin' | 'worker'; c
     const content = (
       <Link
         href={item.href}
+        aria-current={active ? 'page' : undefined}
+        aria-label={collapsed ? t(item.labelKey) : undefined}
         className={cn(
           'group relative flex w-full items-center rounded-md py-2 font-head text-sm font-semibold transition-colors',
           collapsed ? 'justify-center px-0' : 'gap-3 px-3',
@@ -133,7 +135,7 @@ export function AppShell({ variant, children }: { variant: 'admin' | 'worker'; c
           )}
         </div>
 
-        <nav className="scroll-thin flex-1 overflow-y-auto px-3 py-4">
+        <nav aria-label="Main" className="scroll-thin flex-1 overflow-y-auto overflow-x-visible px-3 py-4">
           {groups.map((g, gi) => (
             <div key={gi} className={cn(gi > 0 && 'mt-5')}>
               {!collapsed && g.labelKey && <div className="overline mb-1.5 px-3">{t(g.labelKey)}</div>}
@@ -149,13 +151,15 @@ export function AppShell({ variant, children }: { variant: 'admin' | 'worker'; c
         <div className="border-t border-line p-3">
           <button
             onClick={toggleRail}
+            aria-expanded={!collapsed}
+            aria-label={collapsed ? t('Expand') : t('Collapse')}
             className={cn(
-              'flex w-full items-center rounded-md py-2 text-sm font-semibold text-muted transition hover:bg-surface-2 hover:text-ink',
+              'flex min-h-[40px] w-full items-center rounded-md py-2 text-sm font-semibold text-muted transition hover:bg-surface-2 hover:text-ink',
               collapsed ? 'justify-center' : 'gap-3 px-3',
             )}
           >
             {collapsed ? <IconExpand size={19} /> : <IconCollapse size={19} />}
-            {!collapsed && <span>Collapse</span>}
+            {!collapsed && <span>{t('Collapse')}</span>}
           </button>
         </div>
       </aside>

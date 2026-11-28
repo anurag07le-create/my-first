@@ -28,7 +28,7 @@ export function StatTile({
       {icon && (
         <div
           className="mb-3 inline-flex h-9 w-9 items-center justify-center rounded-md"
-          style={{ color, backgroundColor: 'rgb(var(--accent-soft))' }}
+          style={{ color, backgroundColor: `color-mix(in srgb, ${color} 14%, transparent)` }}
         >
           {icon}
         </div>

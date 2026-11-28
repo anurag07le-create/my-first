@@ -23,7 +23,8 @@ export function stageLabel(s: number): string {
 
 /** Colour pair (fg,bg hex) for a stage chip — matches Stage.chipColors. */
 export function stageChipColors(s: number): { fg: string; bg: string } {
-  if (s >= 5) return { fg: '#059669', bg: '#D1FAE5' }; // success
-  if (s === 0) return { fg: '#B45309', bg: '#FEF3C7' }; // warning
-  return { fg: '#2563EB', bg: '#DBEAFE' }; // info
+  // fg darkened for 4.5:1+ contrast on the soft backgrounds.
+  if (s >= 5) return { fg: '#047857', bg: '#D1FAE5' }; // success
+  if (s === 0) return { fg: '#92400E', bg: '#FEF3C7' }; // warning
+  return { fg: '#1D4ED8', bg: '#DBEAFE' }; // info
 }

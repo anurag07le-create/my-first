@@ -40,10 +40,10 @@ const config: Config = {
           fg: 'rgb(var(--accent-ink) / <alpha-value>)',
         },
         // semantics
-        success: { DEFAULT: 'rgb(var(--success) / <alpha-value>)', soft: 'rgb(var(--success-soft) / <alpha-value>)', bg: 'rgb(var(--success-soft) / <alpha-value>)' },
-        warning: { DEFAULT: 'rgb(var(--warning) / <alpha-value>)', soft: 'rgb(var(--warning-soft) / <alpha-value>)', bg: 'rgb(var(--warning-soft) / <alpha-value>)' },
-        danger: { DEFAULT: 'rgb(var(--danger) / <alpha-value>)', soft: 'rgb(var(--danger-soft) / <alpha-value>)', bg: 'rgb(var(--danger-soft) / <alpha-value>)' },
-        info: { DEFAULT: 'rgb(var(--info) / <alpha-value>)', soft: 'rgb(var(--info-soft) / <alpha-value>)', bg: 'rgb(var(--info-soft) / <alpha-value>)' },
+        success: { DEFAULT: 'rgb(var(--success) / <alpha-value>)', soft: 'rgb(var(--success-soft) / <alpha-value>)', bg: 'rgb(var(--success-soft) / <alpha-value>)', ink: 'rgb(var(--success-ink) / <alpha-value>)' },
+        warning: { DEFAULT: 'rgb(var(--warning) / <alpha-value>)', soft: 'rgb(var(--warning-soft) / <alpha-value>)', bg: 'rgb(var(--warning-soft) / <alpha-value>)', ink: 'rgb(var(--warning-ink) / <alpha-value>)' },
+        danger: { DEFAULT: 'rgb(var(--danger) / <alpha-value>)', soft: 'rgb(var(--danger-soft) / <alpha-value>)', bg: 'rgb(var(--danger-soft) / <alpha-value>)', ink: 'rgb(var(--danger-ink) / <alpha-value>)' },
+        info: { DEFAULT: 'rgb(var(--info) / <alpha-value>)', soft: 'rgb(var(--info-soft) / <alpha-value>)', bg: 'rgb(var(--info-soft) / <alpha-value>)', ink: 'rgb(var(--info-ink) / <alpha-value>)' },
         ring: 'rgb(var(--ring) / <alpha-value>)',
       },
       fontFamily: {
@@ -74,6 +74,7 @@ const config: Config = {
       backgroundImage: {
         'accent-sheen': 'linear-gradient(180deg, rgb(255 255 255 / 0.14), rgb(255 255 255 / 0) 60%)',
         'grid-dots': 'radial-gradient(rgb(var(--line-strong) / 0.5) 1px, transparent 1px)',
+        'brand-gradient': 'linear-gradient(150deg, #7c6cff, #5b4be4 55%, #3a2fb8)',
       },
       backgroundSize: {
         'dots-sm': '22px 22px',

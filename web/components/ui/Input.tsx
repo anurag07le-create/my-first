@@ -1,12 +1,12 @@
 'use client';
 
-import { forwardRef } from 'react';
+import { forwardRef, useId } from 'react';
 import { cn } from '@/lib/cn';
 
 const base =
   'w-full rounded-md bg-surface-2 text-ink placeholder:text-muted/80 border border-line ' +
   'px-3.5 h-11 outline-none transition-[border-color,box-shadow,background] duration-150 ' +
-  'focus:border-primary/70 focus:bg-surface focus:ring-4 focus:ring-primary/12';
+  'focus:border-primary/70 focus:bg-surface focus:ring-4 focus:ring-primary/15';
 
 interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   label?: string;
@@ -20,7 +20,8 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
   { label, error, icon, hint, trailing, className, id, ...rest },
   ref,
 ) {
-  const inputId = id || rest.name;
+  const auto = useId();
+  const inputId = id || rest.name || auto;
   return (
     <div className="w-full">
       {label && (
@@ -35,6 +36,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
         <input
           ref={ref}
           id={inputId}
+          aria-invalid={error ? true : undefined}
           className={cn(
             base,
             icon && 'pl-10',
@@ -64,7 +66,8 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(function 
   { label, error, className, id, ...rest },
   ref,
 ) {
-  const inputId = id || rest.name;
+  const auto = useId();
+  const inputId = id || rest.name || auto;
   return (
     <div className="w-full">
       {label && (
@@ -76,7 +79,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(function 
         ref={ref}
         id={inputId}
         className={cn(
-          'w-full rounded-md bg-surface-2 text-ink placeholder:text-muted/80 border border-line px-3.5 py-3 outline-none transition-[border-color,box-shadow,background] duration-150 focus:border-primary/70 focus:bg-surface focus:ring-4 focus:ring-primary/12 min-h-[92px] resize-y',
+          'w-full rounded-md bg-surface-2 text-ink placeholder:text-muted/80 border border-line px-3.5 py-3 outline-none transition-[border-color,box-shadow,background] duration-150 focus:border-primary/70 focus:bg-surface focus:ring-4 focus:ring-primary/15 min-h-[92px] resize-y',
           error && 'border-danger/60',
           className,
         )}

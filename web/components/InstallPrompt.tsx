@@ -70,7 +70,7 @@ export function InstallPrompt() {
 
   return (
     <div className="fixed inset-x-0 bottom-0 z-[90] flex justify-center p-4 lg:inset-x-auto lg:bottom-6 lg:right-6 lg:justify-end">
-      <div className="pointer-events-auto flex w-full max-w-sm items-center gap-3 rounded-xl border border-line bg-surface p-3 shadow-soft-lg animate-fade-in">
+      <div className="pointer-events-auto flex w-full max-w-sm items-center gap-3 rounded-xl border border-line bg-surface p-3 shadow-lg animate-fade-up">
         <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[12px] bg-brand-gradient">
           <IconShirt size={22} className="text-white" />
         </div>

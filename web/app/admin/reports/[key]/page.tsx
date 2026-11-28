@@ -88,7 +88,7 @@ function ReportView() {
       ) : (
         <>
           <p className="mb-2 text-xs font-semibold text-muted">{`${n} ${n === 1 ? 'row' : 'rows'}`}</p>
-          <div className="max-h-[calc(100vh-14rem)] overflow-auto scroll-thin rounded-lg border border-line bg-surface shadow-soft">
+          <div className="max-h-[calc(100vh-14rem)] overflow-auto scroll-thin rounded-lg border border-line bg-surface shadow-sm">
             <table className="w-max min-w-full border-collapse text-sm">
               <thead className="sticky top-0 z-10">
                 <tr className="bg-[#EFEDFC] dark:bg-surface-2">

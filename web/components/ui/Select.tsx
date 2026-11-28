@@ -1,6 +1,6 @@
 'use client';
 
-import { forwardRef } from 'react';
+import { forwardRef, useId } from 'react';
 import { cn } from '@/lib/cn';
 import { IconChevronDown } from '@/components/icons';
 
@@ -20,7 +20,8 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
   { label, error, options, placeholder, className, id, ...rest },
   ref,
 ) {
-  const inputId = id || rest.name;
+  const auto = useId();
+  const inputId = id || rest.name || auto;
   return (
     <div className="w-full">
       {label && (
@@ -34,7 +35,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
           id={inputId}
           className={cn(
             'w-full h-11 appearance-none rounded-md bg-surface-2 text-ink border border-line px-3.5 pr-10 outline-none transition-[border-color,box-shadow,background] duration-150',
-            'focus:border-primary/70 focus:bg-surface focus:ring-4 focus:ring-primary/12',
+            'focus:border-primary/70 focus:bg-surface focus:ring-4 focus:ring-primary/15',
             error && 'border-danger/60',
             className,
           )}

@@ -24,7 +24,7 @@ export function LanguageSwitcher({ compact }: { compact?: boolean }) {
             key={l.code}
             onClick={() => change(l.code)}
             className={`rounded-[8px] px-2.5 py-1 text-xs font-bold transition ${
-              lang === l.code ? 'bg-surface text-primary shadow-soft' : 'text-muted hover:text-ink'
+              lang === l.code ? 'bg-surface text-primary shadow-sm' : 'text-muted hover:text-ink'
             }`}
           >
             {l.label}

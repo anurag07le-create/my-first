@@ -51,7 +51,7 @@ export function DataTable<T>({
                 <th
                   key={c.key}
                   className={cn(
-                    'sticky top-0 z-[1] bg-surface-2/60 px-4 py-2.5 text-overline',
+                    'bg-surface-2 px-4 py-2.5 overline',
                     align(c.align),
                     c.hideOnMobile && 'hidden md:table-cell',
                     c.className,
@@ -67,9 +67,21 @@ export function DataTable<T>({
               <tr
                 key={keyFn(row, i)}
                 onClick={onRowClick ? () => onRowClick(row) : undefined}
+                onKeyDown={
+                  onRowClick
+                    ? (e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          onRowClick(row);
+                        }
+                      }
+                    : undefined
+                }
+                tabIndex={onRowClick ? 0 : undefined}
+                role={onRowClick ? 'button' : undefined}
                 className={cn(
                   'border-b border-line/60 last:border-0 transition-colors',
-                  onRowClick && 'cursor-pointer hover:bg-surface-2/70',
+                  onRowClick && 'cursor-pointer hover:bg-surface-2/70 focus-visible:bg-surface-2',
                 )}
               >
                 {columns.map((c) => (
@@ -94,7 +106,19 @@ export function DataTable<T>({
       {mobileCard && (
         <div className="flex flex-col gap-3 lg:hidden">
           {rows.map((row, i) => (
-            <div key={keyFn(row, i)} onClick={onRowClick ? () => onRowClick(row) : undefined}>
+            <div
+              key={keyFn(row, i)}
+              onClick={onRowClick ? () => onRowClick(row) : undefined}
+              onKeyDown={
+                onRowClick
+                  ? (e) => {
+                      if (e.key === 'Enter') onRowClick(row);
+                    }
+                  : undefined
+              }
+              tabIndex={onRowClick ? 0 : undefined}
+              role={onRowClick ? 'button' : undefined}
+            >
               {mobileCard(row)}
             </div>
           ))}
