@@ -206,8 +206,7 @@ class _JobCard extends ConsumerWidget {
 
   Future<void> _enter(BuildContext context, WidgetRef ref) async {
     final repo = ref.read(lotsRepo);
-    final storage = ref.read(storageRepo);
-    final result = await showModalBottomSheet<(int, String?, Uint8List)>(
+    final result = await showModalBottomSheet<(int, String?)>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
@@ -215,9 +214,7 @@ class _JobCard extends ConsumerWidget {
     );
     if (result == null) return;
     try {
-      final path = await storage.upload(
-          StorageRepo.lotBucket, result.$3, 'lines/${job.line.id}-${job.line.stage}.jpg');
-      await repo.recordReceived(job.line, result.$1, result.$2, job.label, photoPath: path);
+      await repo.recordReceived(job.line, result.$1, result.$2, job.label);
       if (context.mounted) showSnack(context, tr(context, 'Submitted for approval'));
     } catch (e) {
       if (context.mounted) showSnack(context, '$e', error: true);
@@ -237,7 +234,6 @@ class _ReceiveSheetState extends State<_ReceiveSheet> {
   late final TextEditingController _qty = TextEditingController(text: '${widget.max}');
   final TextEditingController _reason = TextEditingController();
   String? _err;
-  Uint8List? _bytes;
 
   @override
   void dispose() {
@@ -258,12 +254,7 @@ class _ReceiveSheetState extends State<_ReceiveSheet> {
       setState(() => _err = l.reasonIfFewer);
       return;
     }
-    final photo = _bytes;
-    if (photo == null) {
-      setState(() => _err = 'Please add a photo of the work.');
-      return;
-    }
-    Navigator.pop(context, (n, n < widget.max ? reason : null, photo));
+    Navigator.pop(context, (n, n < widget.max ? reason : null));
   }
 
   @override
@@ -301,15 +292,6 @@ class _ReceiveSheetState extends State<_ReceiveSheet> {
                 onChanged: (_) => setState(() => _err = null),
               ),
             ],
-            const VGap(Gap.md),
-            PhotoField(
-              label: 'Photo of the work',
-              required: true,
-              onChanged: (b) => setState(() {
-                _bytes = b;
-                _err = null;
-              }),
-            ),
             if (_err != null) ...[
               const VGap(Gap.sm),
               Text(_err!, style: const TextStyle(color: AppColors.danger)),

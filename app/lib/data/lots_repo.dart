@@ -147,11 +147,11 @@ class LotsRepo {
   }
 
   /// Worker/admin SUBMITS received pieces for admin approval (no stage change).
-  Future<void> recordReceived(LotLine x, int qty, String? reason, String label, {required String photoPath}) async {
+  Future<void> recordReceived(LotLine x, int qty, String? reason, String label, {String photoPath = ''}) async {
     final res = await sb.from('lot_lines').update({
       'pending_qty': qty,
       'pending_reason': reason,
-      'pending_photo': photoPath,
+      'pending_photo': photoPath.isEmpty ? null : photoPath,
       'pending_by': uid,
       'pending_at': _now(),
     }).eq('id', x.id).eq('stage', x.stage).select('id');

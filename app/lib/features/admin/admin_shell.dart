@@ -33,7 +33,7 @@ class _AdminShellState extends ConsumerState<AdminShell> {
         destinations: [
           NavigationDestination(icon: Icon(Icons.dashboard_outlined), selectedIcon: Icon(Icons.dashboard), label: tr(context, 'Home')),
           NavigationDestination(icon: Icon(Icons.inventory_2_outlined), selectedIcon: Icon(Icons.inventory_2), label: tr(context, 'Lots')),
-          NavigationDestination(icon: Icon(Icons.people_outline), selectedIcon: Icon(Icons.people), label: tr(context, 'People')),
+          NavigationDestination(icon: Icon(Icons.people_outline), selectedIcon: Icon(Icons.people), label: tr(context, 'Team')),
           NavigationDestination(icon: Icon(Icons.payments_outlined), selectedIcon: Icon(Icons.payments), label: tr(context, 'Pay')),
           NavigationDestination(icon: Icon(Icons.more_horiz), label: tr(context, 'More')),
         ],

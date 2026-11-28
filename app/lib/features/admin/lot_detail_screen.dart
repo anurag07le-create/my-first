@@ -126,16 +126,20 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
         ),
         const VGap(Gap.md),
         ..._stageContent(lot, lines, groups),
-        SectionTitle(tr(context, 'Rates')),
-        _RatesCard(key: ValueKey('rates-${lot.id}'), lot: lot, onSave: (r) => _run(() => ref.read(lotsRepo).setRates(lot.id, r), ok: tr(context, 'Rates saved'))),
-        SectionTitle(tr(context, 'Lot slip')),
-        _slip(lot, lines, groups),
-        SectionTitle(tr(context, 'Billing & closing')),
-        _billing(lot, lines),
-        SectionTitle(tr(context, 'Activity')),
-        _activity(),
-        const VGap(Gap.xl),
-        _deleteButton(lot),
+        // Lot-management sections live on the Cutting (overview) tab only,
+        // so rates/billing/activity don't repeat under every stage tab.
+        if (_tab == _Tab.cutting) ...[
+          SectionTitle(tr(context, 'Rates')),
+          _RatesCard(key: ValueKey('rates-${lot.id}'), lot: lot, onSave: (r) => _run(() => ref.read(lotsRepo).setRates(lot.id, r), ok: tr(context, 'Rates saved'))),
+          SectionTitle(tr(context, 'Lot slip')),
+          _slip(lot, lines, groups),
+          SectionTitle(tr(context, 'Billing & closing')),
+          _billing(lot, lines),
+          SectionTitle(tr(context, 'Activity')),
+          _activity(),
+          const VGap(Gap.xl),
+          _deleteButton(lot),
+        ],
         const VGap(Gap.xl),
       ],
     );
@@ -335,16 +339,13 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
     required LotLine x,
     required String label,
   }) {
-    final storage = ref.read(storageRepo);
     final repo = ref.read(lotsRepo);
     return _ReceiveSection(
       key: key,
       buttonText: buttonText,
       max: max,
-      onSubmit: (q, r, bytes) => _run(() async {
-        final path = await storage.upload(StorageRepo.lotBucket, bytes, 'lines/${x.id}-${x.stage}.jpg');
-        await repo.recordReceived(x, q, r, label, photoPath: path);
-      }, ok: tr(context, 'Submitted for approval')),
+      onSubmit: (q, r) => _run(() => repo.recordReceived(x, q, r, label),
+          ok: tr(context, 'Submitted for approval')),
     );
   }
 
@@ -939,7 +940,7 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
 class _ReceiveSection extends StatefulWidget {
   final String buttonText;
   final int max;
-  final Future<void> Function(int qty, String? reason, Uint8List photo) onSubmit;
+  final Future<void> Function(int qty, String? reason) onSubmit;
   const _ReceiveSection({super.key, required this.buttonText, required this.max, required this.onSubmit});
 
   @override
@@ -951,8 +952,6 @@ class _ReceiveSectionState extends State<_ReceiveSection> {
   late final TextEditingController _qty = TextEditingController(text: '${widget.max}');
   final _reason = TextEditingController();
   String? _error;
-  String? _photoError;
-  Uint8List? _recvBytes;
   bool _busy = false;
 
   @override
@@ -973,17 +972,11 @@ class _ReceiveSectionState extends State<_ReceiveSection> {
       setState(() => _error = tr(context, 'Please give a reason for the missing pieces'));
       return;
     }
-    final bytes = _recvBytes;
-    if (bytes == null) {
-      setState(() => _photoError = tr(context, 'Please add a photo of the work'));
-      return;
-    }
     setState(() {
       _error = null;
-      _photoError = null;
       _busy = true;
     });
-    await widget.onSubmit(q, q < widget.max ? reason : null, bytes);
+    await widget.onSubmit(q, q < widget.max ? reason : null);
     if (mounted) setState(() => _busy = false);
   }
 
@@ -1023,20 +1016,6 @@ class _ReceiveSectionState extends State<_ReceiveSection> {
             decoration: InputDecoration(labelText: tr(context, 'Reason for fewer pieces'), border: const OutlineInputBorder()),
           ),
         ],
-        const VGap(Gap.sm),
-        PhotoField(
-          label: tr(context, 'Photo of the work'),
-          required: true,
-          onChanged: (b) => setState(() {
-            _recvBytes = b;
-            _photoError = null;
-          }),
-        ),
-        if (_photoError != null)
-          Padding(
-            padding: const EdgeInsets.only(top: Gap.xs),
-            child: Text(_photoError!, style: TextStyle(color: Theme.of(context).colorScheme.error, fontSize: 12)),
-          ),
         const VGap(Gap.sm),
         Row(
           children: [

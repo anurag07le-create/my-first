@@ -49,7 +49,7 @@ class PeopleScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final workers = ref.watch(workersProvider);
     return Scaffold(
-      appBar: AppBar(title: Text(tr(context, 'People'))),
+      appBar: AppBar(title: Text(tr(context, 'Team'))),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => Navigator.push(
             context, MaterialPageRoute(builder: (_) => const WorkerFormScreen())),
