@@ -58,8 +58,10 @@ export function PayDialog({
   async function confirm() {
     if (!unpaid.length) return;
     setBusy(true);
+    let paid = false;
     try {
       await markPaid(unpaid, { mode, note: note.trim() || null });
+      paid = true; // payment rows are written — never let a retry double-pay
       if (deduct > 0) await repayAdvance(unpaid[0].workerId, deduct, 'Adjusted from pay');
       toast.show(
         `Paid ${money(total)} to ${name}${deduct > 0 ? `, ${money(deduct)} kept against advance` : ''}`,
@@ -67,7 +69,15 @@ export function PayDialog({
       onDone();
       onClose();
     } catch (e: any) {
-      toast.show(`${t('Payment failed')}: ${e?.message ?? e}`, { error: true });
+      if (paid) {
+        // Payment recorded; only the advance adjustment failed. Close + refresh so
+        // the stale selection can't be re-submitted and pay twice.
+        toast.show(`Paid ${money(total)} to ${name}, but the advance adjustment failed: ${e?.message ?? e}`, { error: true });
+        onDone();
+        onClose();
+      } else {
+        toast.show(`${t('Payment failed')}: ${e?.message ?? e}`, { error: true });
+      }
     } finally {
       setBusy(false);
     }

@@ -20,42 +20,50 @@ import { paySpec } from '../_lib';
 export default function WorkerPayPage() {
   const t = useT();
   const { profile } = useAuth();
-  const spec = paySpec(profile?.role);
+  const roles = profile?.roles ?? (profile?.role ? [profile.role] : []);
+  const specs = useMemo(
+    () => roles.map(paySpec).filter(Boolean) as { key: string; pieces: (x: LotLine) => number }[],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [roles.join(',')],
+  );
+  const hasSpecs = specs.length > 0;
   const lines = useRealtimeList<LotLine>({
     table: 'lot_lines',
     parse: parseLotLine,
-    enabled: spec != null,
+    enabled: hasSpecs,
   });
 
   const { pieces, jobs } = useMemo(() => {
     let pieces = 0;
     let jobs = 0;
-    if (!spec) return { pieces, jobs };
+    if (!hasSpecs) return { pieces, jobs };
     const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
     for (const x of lines.data) {
-      const raw = x.ts?.[spec.key];
-      const d = raw ? new Date(String(raw)).getTime() : NaN;
-      if (!Number.isNaN(d) && d > cutoff) {
-        pieces += spec.pieces(x);
-        jobs++;
+      for (const spec of specs) {
+        const raw = x.ts?.[spec.key];
+        const d = raw ? new Date(String(raw)).getTime() : NaN;
+        if (!Number.isNaN(d) && d > cutoff) {
+          pieces += spec.pieces(x);
+          jobs++;
+        }
       }
     }
     return { pieces, jobs };
-  }, [spec, lines.data]);
+  }, [hasSpecs, specs, lines.data]);
 
-  if (spec && lines.loading) return <LoadingView />;
-  if (spec && lines.error) return <ErrorView message={lines.error} onRetry={lines.reload} />;
+  if (hasSpecs && lines.loading) return <LoadingView />;
+  if (hasSpecs && lines.error) return <ErrorView message={lines.error} onRetry={lines.reload} />;
 
   return (
     <div className="mx-auto w-full max-w-2xl">
       <PageHeader title={t('My pay')} />
       <div className="flex flex-col gap-4">
-        {spec && (
+        {hasSpecs && (
           <StatTile
             icon={<IconCheck size={24} />}
             label={`${t("Your section's recent output: last 7 days")} (${jobs} ${t('jobs')})`}
             value={String(pieces)}
-            color="#16A34A"
+            color="rgb(var(--success))"
           />
         )}
         <Card className="flex items-center gap-3">

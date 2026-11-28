@@ -30,7 +30,7 @@ export interface NavGroup {
 
 /** Grouped admin navigation for the desktop sidebar. */
 export const adminGroups: NavGroup[] = [
-  { labelKey: 'Overview', items: [{ href: '/admin', labelKey: 'Home', icon: IconHome }] },
+  { labelKey: '', items: [{ href: '/admin', labelKey: 'Home', icon: IconHome }] },
   {
     labelKey: 'Production',
     items: [

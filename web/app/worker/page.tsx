@@ -5,7 +5,7 @@ import { useAuth } from '@/components/providers/AuthProvider';
 import { useT } from '@/lib/i18n/context';
 import { useLots } from '@/lib/hooks/data';
 import { useRealtimeList } from '@/lib/hooks/useRealtime';
-import { parseLotGroup, parseLotLine, appRoleLabel, lotIsClosed, garmentLabel } from '@/lib/types';
+import { parseLotGroup, parseLotLine, appRoleLabel, lotIsClosed, garmentLabel, workerStages } from '@/lib/types';
 import type { Lot, LotGroup, LotLine } from '@/lib/types';
 import { lotLabel, dateOnly } from '@/lib/format';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -16,7 +16,7 @@ import { IconCheck, IconClock, IconShirt } from '@/components/icons';
 import { Button } from '@/components/ui/Button';
 import { useToast } from '@/components/ui/Toast';
 import { qcApprove } from '@/lib/db/lots';
-import { workerActionStage, piecesAt, doneLabel } from './_lib';
+import { piecesAt, doneLabel } from './_lib';
 import { ReceiveDialog } from './_ReceiveDialog';
 
 interface Job {
@@ -30,28 +30,29 @@ export default function WorkerHomePage() {
   const t = useT();
   const { profile } = useAuth();
   const role = profile?.role ?? null;
-  const stage = workerActionStage(role);
+  const stages = useMemo(() => (profile ? workerStages(profile) : []), [profile]);
+  const hasStages = stages.length > 0;
   const lots = useLots();
   const lines = useRealtimeList<LotLine>({
     table: 'lot_lines',
     parse: parseLotLine,
     order: { column: 'idx', ascending: true },
-    enabled: stage != null,
+    enabled: hasStages,
   });
   const groups = useRealtimeList<LotGroup>({
     table: 'lot_groups',
     parse: parseLotGroup,
-    enabled: stage != null,
+    enabled: hasStages,
   });
   const [receiving, setReceiving] = useState<Job | null>(null);
 
   const jobs = useMemo<Job[]>(() => {
-    if (stage == null) return [];
+    if (!hasStages) return [];
     const lotMap = new Map(lots.data.map((l) => [l.id, l]));
     const gm = new Map(groups.data.map((g) => [g.id, g]));
     const out: Job[] = [];
     for (const x of lines.data) {
-      if (x.stage !== stage) continue;
+      if (!stages.includes(x.stage)) continue;
       const lot = lotMap.get(x.lotId);
       if (!lot || lotIsClosed(lot)) continue;
       const g = gm.get(x.groupId);
@@ -60,16 +61,16 @@ export default function WorkerHomePage() {
     }
     out.sort((a, b) => b.lot.lotNo - a.lot.lotNo || a.line.idx - b.line.idx);
     return out;
-  }, [stage, lots.data, lines.data, groups.data, t]);
+  }, [hasStages, stages, lots.data, lines.data, groups.data, t]);
 
   const subtitle = [role ? t(appRoleLabel[role]) : '', profile?.fullName ?? ''].filter(Boolean).join(' · ');
 
-  if (lots.loading || (stage != null && (lines.loading || groups.loading))) return <LoadingView />;
+  if (lots.loading || (hasStages && (lines.loading || groups.loading))) return <LoadingView />;
   if (lots.error) return <ErrorView message={lots.error} onRetry={lots.reload} />;
-  if (stage != null && lines.error) return <ErrorView message={lines.error} onRetry={lines.reload} />;
+  if (hasStages && lines.error) return <ErrorView message={lines.error} onRetry={lines.reload} />;
 
   // Cutting (and any role with no actionable stage): recent lots, read-only.
-  if (stage == null) {
+  if (!hasStages) {
     return (
       <div className="mx-auto w-full max-w-3xl">
         <PageHeader title={t('My work')} subtitle={subtitle} />

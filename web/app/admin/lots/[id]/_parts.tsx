@@ -143,6 +143,9 @@ export function ReceiveDialog({
       let path = '';
       if (photo) path = await uploadFile(BUCKETS.lot, photo, `${lotId}/${newUuid()}.jpg`);
       await onSubmit(q, q < max ? r : null, path);
+    } catch (e: any) {
+      // Surface upload/submit failures instead of leaving the dialog spinning.
+      setError(e?.message ?? t('Something went wrong'));
     } finally {
       setBusy(false);
     }
