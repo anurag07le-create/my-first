@@ -79,7 +79,7 @@ export function AppShell({ variant, children }: { variant: 'admin' | 'worker'; c
       <Link
         href={item.href}
         className={cn(
-          'group relative flex items-center rounded-md py-2 font-head text-sm font-semibold transition-colors',
+          'group relative flex w-full items-center rounded-md py-2 font-head text-sm font-semibold transition-colors',
           collapsed ? 'justify-center px-0' : 'gap-3 px-3',
           active ? 'text-primary' : 'text-ink-2 hover:bg-surface-2 hover:text-ink',
         )}
@@ -104,7 +104,7 @@ export function AppShell({ variant, children }: { variant: 'admin' | 'worker'; c
       </Link>
     );
     return collapsed ? (
-      <Tooltip label={t(item.labelKey)} side="right">
+      <Tooltip label={t(item.labelKey)} side="right" className="flex w-full">
         {content}
       </Tooltip>
     ) : (

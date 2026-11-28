@@ -73,7 +73,7 @@ export function PinInput({
           onKeyDown={(e) => onKey(i, e)}
           onFocus={(e) => e.target.select()}
           className={cn(
-            'h-14 flex-1 rounded-md border bg-surface-2 text-center text-xl font-bold num text-ink outline-none transition-[border-color,box-shadow,background] duration-150',
+            'h-14 min-w-0 flex-1 rounded-md border bg-surface-2 text-center text-xl font-bold num text-ink outline-none transition-[border-color,box-shadow,background] duration-150',
             'focus:border-primary focus:bg-surface focus:ring-4 focus:ring-primary/15',
             error ? 'border-danger/60' : 'border-line',
           )}
