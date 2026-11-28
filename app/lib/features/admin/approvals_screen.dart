@@ -99,7 +99,7 @@ class _PendingCard extends ConsumerWidget {
               child: FilledButton.icon(
                 style: const ButtonStyle(minimumSize: WidgetStatePropertyAll(Size(48, 48))),
                 onPressed: () =>
-                    _act(context, () => repo.approvePending(line, title), tr(context, 'Submission approved')),
+                    _act(context, ref, () => repo.approvePending(line, title), tr(context, 'Submission approved')),
                 icon: const Icon(Icons.check),
                 label: Text(tr(context, 'Approve')),
               ),
@@ -109,7 +109,7 @@ class _PendingCard extends ConsumerWidget {
               child: OutlinedButton.icon(
                 style: const ButtonStyle(minimumSize: WidgetStatePropertyAll(Size(48, 48))),
                 onPressed: () =>
-                    _act(context, () => repo.rejectPending(line, title), tr(context, 'Submission rejected')),
+                    _act(context, ref, () => repo.rejectPending(line, title), tr(context, 'Submission rejected')),
                 icon: const Icon(Icons.close),
                 label: Text(tr(context, 'Reject')),
               ),
@@ -120,9 +120,10 @@ class _PendingCard extends ConsumerWidget {
     );
   }
 
-  Future<void> _act(BuildContext context, Future<void> Function() fn, String ok) async {
+  Future<void> _act(BuildContext context, WidgetRef ref, Future<void> Function() fn, String ok) async {
     try {
       await fn();
+      ref.invalidate(duesProvider);
       if (context.mounted) showSnack(context, ok);
     } catch (e) {
       if (context.mounted) showSnack(context, '$e', error: true);

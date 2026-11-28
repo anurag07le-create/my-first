@@ -470,8 +470,12 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
           title: '${g.colour} ${g.type.label} , ${x.size}  ·  ${x.q2} pcs',
           stage: x.stage,
           subtitle: x.jobberId != null ? 'Jobber: ${_name(x.jobberId)}' : null,
+          line: x,
           actions: [
-            _bigButton('QC approved', () => _run(() => repo.qcApprove(x, label), ok: tr(context, 'QC approved'))),
+            if (x.isPending)
+              _pendingBox(x, label)
+            else
+              _bigButton('QC approved', () => _run(() => repo.qcApprove(x, label), ok: tr(context, 'QC approved'))),
           ],
         ));
       }

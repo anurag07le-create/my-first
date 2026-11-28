@@ -10,7 +10,7 @@ import '../../data/storage_repo.dart';
 import '../../models/enums.dart';
 import '../../models/lot.dart';
 import '../../providers/providers.dart';
-import '../common/photo_field.dart';
+import '../common/supa_image.dart';
 import '../common/widgets.dart';
 
 /// Stage a role acts on (null = none, e.g. cutting).
@@ -163,6 +163,14 @@ class _JobCard extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (job.lot.photoUrl.isNotEmpty) ...[
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: SupaImage(
+                  bucket: StorageRepo.lotBucket, path: job.lot.photoUrl, height: 130, width: double.infinity),
+            ),
+            const VGap(Gap.sm),
+          ],
           Text(job.label, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
           const VGap(Gap.xs),
           Text('$pcs ${l.pieces}',
@@ -192,9 +200,9 @@ class _JobCard extends ConsumerWidget {
               height: 52,
               child: FilledButton.icon(
                 icon: Icon(isQc ? Icons.verified_outlined : Icons.done_all),
-                label: Text(isQc ? 'QC approve' : l.markDoneEnterPieces,
+                label: Text(isQc ? tr(context, 'Send QC for approval') : l.markDoneEnterPieces,
                     style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-                onPressed: () => isQc ? _approve(context, ref) : _enter(context, ref),
+                onPressed: () => isQc ? _submitQc(context, ref) : _enter(context, ref),
               ),
             ),
         ],
@@ -202,10 +210,12 @@ class _JobCard extends ConsumerWidget {
     );
   }
 
-  Future<void> _approve(BuildContext context, WidgetRef ref) async {
+  Future<void> _submitQc(BuildContext context, WidgetRef ref) async {
+    final repo = ref.read(lotsRepo);
     try {
-      await ref.read(lotsRepo).qcApprove(job.line, job.label);
-      if (context.mounted) showSnack(context, 'Approved');
+      final wid = await repo.ensureMyWorker();
+      await repo.recordReceived(job.line, _piecesAt(job.line), null, job.label, workerId: wid);
+      if (context.mounted) showSnack(context, tr(context, 'Submitted for approval'));
     } catch (e) {
       if (context.mounted) showSnack(context, '$e', error: true);
     }
@@ -221,7 +231,8 @@ class _JobCard extends ConsumerWidget {
     );
     if (result == null) return;
     try {
-      await repo.recordReceived(job.line, result.$1, result.$2, job.label);
+      final wid = await repo.ensureMyWorker();
+      await repo.recordReceived(job.line, result.$1, result.$2, job.label, workerId: wid);
       if (context.mounted) showSnack(context, tr(context, 'Submitted for approval'));
     } catch (e) {
       if (context.mounted) showSnack(context, '$e', error: true);

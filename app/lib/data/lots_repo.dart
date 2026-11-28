@@ -147,14 +147,31 @@ class LotsRepo {
   }
 
   /// Worker/admin SUBMITS received pieces for admin approval (no stage change).
-  Future<void> recordReceived(LotLine x, int qty, String? reason, String label, {String photoPath = ''}) async {
-    final res = await sb.from('lot_lines').update({
+  /// The caller's own payable worker id (find-or-create, linked by login), so
+  /// work a worker submits is attributed to them and shows up in Pay.
+  Future<String?> ensureMyWorker() async {
+    final res = await sb.rpc('ensure_my_worker');
+    final s = '${res ?? ''}';
+    return s.isEmpty ? null : s;
+  }
+
+  /// Worker/admin SUBMITS received pieces for admin approval (no stage change).
+  /// When [workerId] is given (a worker submitting via the worker app), that
+  /// person is stamped as the worker for this stage so Pay credits them.
+  Future<void> recordReceived(LotLine x, int qty, String? reason, String label,
+      {String photoPath = '', String? workerId}) async {
+    final upd = <String, dynamic>{
       'pending_qty': qty,
       'pending_reason': reason,
       'pending_photo': photoPath.isEmpty ? null : photoPath,
       'pending_by': uid,
       'pending_at': _now(),
-    }).eq('id', x.id).eq('stage', x.stage).select('id');
+    };
+    if (workerId != null) {
+      final field = const {1: 'jobber_id', 2: 'qc_by', 3: 'trimmer_id', 4: 'packer_id'}[x.stage];
+      if (field != null) upd[field] = workerId;
+    }
+    final res = await sb.from('lot_lines').update(upd).eq('id', x.id).eq('stage', x.stage).select('id');
     if ((res as List).isEmpty) throw Exception('This job already moved on — pull down to refresh.');
     await logEvent(x.lotId, 'Submitted for approval: $label, $qty');
   }
@@ -171,6 +188,10 @@ class LotsRepo {
       upd.addAll({'recv_stitch': qty, 'reason_stitch': reason, 'stage': 2});
       ts['2'] = _now();
       ev = 'Stitching approved';
+    } else if (x.stage == 2) {
+      upd.addAll({'stage': 3});
+      ts['3'] = _now();
+      ev = 'QC approved';
     } else if (x.stage == 3) {
       upd.addAll({'recv_trim': qty, 'reason_trim': reason, 'stage': 4});
       ts['4'] = _now();
