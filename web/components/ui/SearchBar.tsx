@@ -2,6 +2,7 @@
 
 import { cn } from '@/lib/cn';
 import { IconSearch, IconClose } from '@/components/icons';
+import { useT } from '@/lib/i18n/context';
 
 export function SearchBar({
   value,
@@ -16,6 +17,7 @@ export function SearchBar({
   className?: string;
   kbd?: boolean;
 }) {
+  const t = useT();
   return (
     <div className={cn('group relative', className)}>
       <IconSearch
@@ -31,8 +33,8 @@ export function SearchBar({
       {value ? (
         <button
           onClick={() => onChange('')}
-          className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted hover:bg-surface-3 hover:text-ink"
-          aria-label="Clear"
+          className="absolute right-0.5 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-md text-muted hover:bg-surface-3 hover:text-ink"
+          aria-label={t('Clear')}
         >
           <IconClose size={16} />
         </button>

@@ -5,14 +5,16 @@ import { useT } from '@/lib/i18n/context';
 import { Button } from '@/components/ui/Button';
 
 export function Spinner({ size = 24, className }: { size?: number; className?: string }) {
+  const t = useT();
   return (
     <svg
+      role="img"
       className={cn('animate-spin', className)}
       width={size}
       height={size}
       viewBox="0 0 24 24"
       fill="none"
-      aria-label="Loading"
+      aria-label={t('Loading')}
     >
       <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" opacity="0.25" />
       <path d="M22 12a10 10 0 0 1-10 10" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
@@ -22,7 +24,7 @@ export function Spinner({ size = 24, className }: { size?: number; className?: s
 
 export function LoadingView({ className }: { className?: string }) {
   return (
-    <div className={cn('flex items-center justify-center py-16 text-primary', className)}>
+    <div role="status" aria-live="polite" className={cn('flex items-center justify-center py-16 text-primary', className)}>
       <Spinner size={32} />
     </div>
   );

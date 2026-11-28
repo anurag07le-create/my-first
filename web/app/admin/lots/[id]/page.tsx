@@ -140,11 +140,13 @@ export default function LotDetailPage() {
   const pendingCount = (tb: Tab) =>
     tb === 'stitching'
       ? lines.filter((x) => x.stage === Stage.stitching && x.isPending).length
-      : tb === 'trimming'
-        ? lines.filter((x) => x.stage === Stage.trimming && x.isPending).length
-        : tb === 'packing'
-          ? lines.filter((x) => x.stage === Stage.ironing && x.isPending).length
-          : 0;
+      : tb === 'qc'
+        ? lines.filter((x) => x.stage === Stage.qc && x.isPending).length
+        : tb === 'trimming'
+          ? lines.filter((x) => x.stage === Stage.trimming && x.isPending).length
+          : tb === 'packing'
+            ? lines.filter((x) => x.stage === Stage.ironing && x.isPending).length
+            : 0;
 
   // ---------------------------------------------------------- line actions
   const pendingBox = (r: Row) => (
@@ -193,6 +195,9 @@ export default function LotDetailPage() {
       return null;
     }
     if (tab === 'qc') {
+      // A worker-submitted QC waits for approval; approve/reject clears the
+      // pending and advances. Otherwise the admin can QC the line directly.
+      if (x.isPending) return pendingBox(r);
       return (
         <Button size="sm" fullWidth busy={busyKey === x.id} onClick={() => run(() => qcApprove(x, lb), t('QC approved'), x.id)}>
           {t('QC approved')}

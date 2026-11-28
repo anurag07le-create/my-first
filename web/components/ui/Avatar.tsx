@@ -56,6 +56,8 @@ export function Avatar({
     <div
       className={cn('flex items-center justify-center rounded-full font-head font-bold', PALETTE[hash(name ?? '') % PALETTE.length], wrap, className)}
       style={{ width: size, height: size, fontSize: size * 0.38 }}
+      role="img"
+      aria-label={name || undefined}
     >
       {initials || '?'}
     </div>

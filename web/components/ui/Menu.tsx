@@ -36,7 +36,12 @@ export function DropdownMenu({
     const onDoc = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     };
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setOpen(false);
+      // trigger is rendered first in DOM order, ahead of the menu panel
+      ref.current?.querySelector<HTMLElement>('button,[href],[tabindex]:not([tabindex="-1"])')?.focus();
+    };
     document.addEventListener('mousedown', onDoc);
     document.addEventListener('keydown', onKey);
     return () => {
@@ -51,6 +56,7 @@ export function DropdownMenu({
       <AnimatePresence>
         {open && (
           <motion.div
+            role="menu"
             initial={{ opacity: 0, y: side === 'bottom' ? -6 : 6, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: side === 'bottom' ? -6 : 6, scale: 0.98 }}
@@ -65,12 +71,13 @@ export function DropdownMenu({
             {items.map((it, i) => (
               <button
                 key={i}
+                role="menuitem"
                 onClick={() => {
                   setOpen(false);
                   it.onClick?.();
                 }}
                 className={cn(
-                  'flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-sm font-medium transition',
+                  'flex min-h-[44px] w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left lg:min-h-0 text-sm font-medium transition',
                   it.danger ? 'text-danger hover:bg-danger-soft' : 'text-ink-2 hover:bg-surface-2 hover:text-ink',
                   it.active && 'bg-primary-soft text-primary',
                 )}

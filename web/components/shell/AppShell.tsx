@@ -195,9 +195,9 @@ export function AppShell({ variant, children }: { variant: 'admin' | 'worker'; c
           </div>
           <div className="flex items-center gap-1">
             {variant === 'admin' && (
-              <Link href="/admin/approvals" className="relative inline-flex h-9 w-9 items-center justify-center rounded-md text-ink-2" aria-label={t('Approvals')}>
+              <Link href="/admin/approvals" className="relative inline-flex h-11 w-11 items-center justify-center rounded-md text-ink-2" aria-label={t('Approvals')}>
                 <IconApprovals size={20} />
-                {approvalsCount > 0 && <span className="absolute right-0.5 top-0.5"><CountBadge count={approvalsCount} /></span>}
+                {approvalsCount > 0 && <span className="absolute right-1 top-1"><CountBadge count={approvalsCount} /></span>}
               </Link>
             )}
             <LanguageSwitcher compact />
