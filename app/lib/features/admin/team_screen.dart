@@ -160,6 +160,54 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
     );
   }
 
+  List<AppRole> _rolesOf(Map<String, dynamic> p) {
+    final list = (p['roles'] as List?)?.map((e) => AppRole.fromDb('$e')).whereType<AppRole>().toList() ??
+        const <AppRole>[];
+    if (list.isNotEmpty) return list;
+    final r = AppRole.fromDb(p['role'] as String?);
+    return r == null ? const [] : [r];
+  }
+
+  String _rolesLabel(Map<String, dynamic> p) {
+    final roles = _rolesOf(p);
+    return roles.isEmpty ? '${p['role'] ?? ''}' : roles.map((r) => r.label).join(' · ');
+  }
+
+  Future<void> _editRoles(Map<String, dynamic> p) async {
+    final sel = _rolesOf(p).toSet();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => AlertDialog(
+          title: Text(tr(context, 'Access')),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(_name(p), style: const TextStyle(fontWeight: FontWeight.w700)),
+              const VGap(Gap.sm),
+              Text(tr(context, 'Give this person one or more accesses.'),
+                  style: TextStyle(color: Theme.of(ctx).colorScheme.onSurfaceVariant, fontSize: 13)),
+              const VGap(Gap.sm),
+              Wrap(spacing: Gap.sm, runSpacing: Gap.sm, children: [
+                for (final r in AppRole.values)
+                  FilterChip(
+                    label: Text(r.label),
+                    selected: sel.contains(r),
+                    onSelected: (s) => setS(() => s ? sel.add(r) : sel.remove(r)),
+                  ),
+              ]),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr(context, 'Cancel'))),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr(context, 'Save'))),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    await _run(() => ref.read(authRepo).adminSetRoles('${p['id']}', sel.toList()), tr(context, 'Saved'));
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -210,10 +258,11 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
                                 onPressed: _busy
                                     ? null
                                     : () => _run(
-                                          () async => await sb.from('profiles').update({
-                                            'role': p['role_requested'],
-                                            'status': 'active',
-                                          }).eq('id', p['id']),
+                                          () async {
+                                            final r = AppRole.fromDb(p['role_requested'] as String?);
+                                            await ref.read(authRepo).adminSetRoles(
+                                                '${p['id']}', r == null ? const [] : [r]);
+                                          },
                                           tr(context, 'Approved'),
                                         ),
                                 child: Text(tr(context, 'Approve')),
@@ -254,7 +303,7 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(_name(p), style: const TextStyle(fontWeight: FontWeight.w700)),
-                              Text(AppRole.fromDb(p['role'] as String?)?.label ?? '${p['role']}',
+                              Text(_rolesLabel(p),
                                   style: TextStyle(color: scheme.onSurfaceVariant)),
                               SelectableText(
                                 'ID: ${p['id']}',
@@ -267,19 +316,23 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
                           ),
                         ),
                         if (p['id'] != uid)
-                          TextButton(
-                            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                            onPressed: _busy ? null : () => _resetFor(p),
-                            child: Text(tr(context, 'Reset PIN')),
-                          ),
-                        if (p['id'] != uid)
-                          TextButton(
-                            style: TextButton.styleFrom(
-                              minimumSize: const Size(48, 48),
-                              foregroundColor: AppColors.danger,
-                            ),
-                            onPressed: _busy ? null : () => _confirmRemove(p),
-                            child: Text(tr(context, 'Remove')),
+                          PopupMenuButton<String>(
+                            onSelected: _busy
+                                ? null
+                                : (v) {
+                                    if (v == 'roles') _editRoles(p);
+                                    if (v == 'pin') _resetFor(p);
+                                    if (v == 'remove') _confirmRemove(p);
+                                  },
+                            itemBuilder: (_) => [
+                              PopupMenuItem(value: 'roles', child: Text(tr(context, 'Access'))),
+                              PopupMenuItem(value: 'pin', child: Text(tr(context, 'Reset PIN'))),
+                              PopupMenuItem(
+                                value: 'remove',
+                                child: Text(tr(context, 'Remove'),
+                                    style: const TextStyle(color: AppColors.danger)),
+                              ),
+                            ],
                           ),
                       ],
                     ),
@@ -325,7 +378,7 @@ class _AddLoginDialogState extends ConsumerState<_AddLoginDialog> {
   final _name = TextEditingController();
   final _email = TextEditingController();
   final _mobile = TextEditingController();
-  AppRole? _role;
+  final Set<AppRole> _roles = {};
   bool _busy = false;
 
   @override
@@ -348,20 +401,24 @@ class _AddLoginDialogState extends ConsumerState<_AddLoginDialog> {
       showSnack(context, tr(context, 'Enter a valid email'), error: true);
       return;
     }
-    if (_role == null) {
+    if (_roles.isEmpty) {
       showSnack(context, tr(context, 'Choose a role'), error: true);
       return;
     }
     final tempPin = (100000 + Random().nextInt(900000)).toString();
     setState(() => _busy = true);
     try {
-      await ref.read(authRepo).adminCreateUser(
+      final primary = _roles.contains(AppRole.admin) ? AppRole.admin : _roles.first;
+      final id = await ref.read(authRepo).adminCreateUser(
             email: email,
             pin: tempPin,
-            role: _role!,
+            role: primary,
             name: name,
             mobile: mobile.isEmpty ? null : mobile,
           );
+      if (_roles.length > 1 && id.isNotEmpty) {
+        await ref.read(authRepo).adminSetRoles(id, _roles.toList());
+      }
       if (mounted) Navigator.pop(context, (name, tempPin));
     } catch (e) {
       if (!mounted) return;
@@ -398,14 +455,24 @@ class _AddLoginDialogState extends ConsumerState<_AddLoginDialog> {
               decoration: InputDecoration(labelText: tr(context, 'Mobile (optional)'), border: OutlineInputBorder()),
             ),
             const VGap(Gap.sm),
-            DropdownButtonFormField<AppRole>(
-              initialValue: _role,
-              isExpanded: true,
-              decoration: InputDecoration(labelText: tr(context, 'Role'), border: OutlineInputBorder()),
-              items: [
-                for (final r in AppRole.values) DropdownMenuItem(value: r, child: Text(r.label)),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(tr(context, 'Access (pick one or more)'),
+                  style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13)),
+            ),
+            const VGap(Gap.xs),
+            Wrap(
+              spacing: Gap.sm,
+              runSpacing: Gap.sm,
+              children: [
+                for (final r in AppRole.values)
+                  FilterChip(
+                    label: Text(r.label),
+                    selected: _roles.contains(r),
+                    onSelected: _busy ? null : (s) => setState(() => s ? _roles.add(r) : _roles.remove(r)),
+                  ),
               ],
-              onChanged: _busy ? null : (r) => setState(() => _role = r),
             ),
           ],
         ),

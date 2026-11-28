@@ -9,6 +9,7 @@ class Worker {
   final String photoUrl; // required
   final List<WorkType> types;
   final String? email;
+  final String? alterNo; // unique employee ID to identify the worker
   final bool isActive;
 
   const Worker({
@@ -20,6 +21,7 @@ class Worker {
     required this.photoUrl,
     this.types = const [],
     this.email,
+    this.alterNo,
     this.isActive = true,
   });
 
@@ -37,6 +39,7 @@ class Worker {
             .whereType<WorkType>()
             .toList(),
         email: m['email'] as String?,
+        alterNo: m['alter_no'] as String?,
         isActive: (m['is_active'] as bool?) ?? true,
       );
 
@@ -49,6 +52,7 @@ class Worker {
         'photo_url': photoUrl,
         'types': types.map((t) => t.db).toList(),
         'email': email,
+        'alter_no': alterNo,
         'is_active': isActive,
       };
 
@@ -58,6 +62,7 @@ class Worker {
     String? photoUrl,
     List<WorkType>? types,
     String? email,
+    String? alterNo,
     bool? isActive,
   }) =>
       Worker(
@@ -69,6 +74,7 @@ class Worker {
         photoUrl: photoUrl ?? this.photoUrl,
         types: types ?? this.types,
         email: email ?? this.email,
+        alterNo: alterNo ?? this.alterNo,
         isActive: isActive ?? this.isActive,
       );
 }

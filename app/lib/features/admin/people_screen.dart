@@ -122,6 +122,10 @@ class _WorkerCard extends StatelessWidget {
                         style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
                     SelectableText(w.mobile,
                         style: TextStyle(color: scheme.onSurfaceVariant)),
+                    if ((w.alterNo ?? '').isNotEmpty)
+                      Text('${tr(context, 'Alter number')}: ${w.alterNo}',
+                          style: const TextStyle(
+                              color: AppColors.primary, fontSize: 12, fontWeight: FontWeight.w700)),
                   ],
                 ),
               ),

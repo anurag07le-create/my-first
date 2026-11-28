@@ -85,6 +85,14 @@ class AuthRepo {
     return '${res ?? ''}';
   }
 
+  /// Admin sets a person's full set of accesses (roles). Primary role mirrors.
+  Future<void> adminSetRoles(String userId, List<AppRole> roles) async {
+    await sb.rpc('admin_set_roles', params: {
+      'p_user_id': userId,
+      'p_roles': roles.map((r) => r.db).toList(),
+    });
+  }
+
   /// Admin resets a user's PIN to a fresh temporary one (returned to show).
   Future<String> adminResetPin(String userId) async {
     final res = await sb.rpc('admin_reset_pin', params: {'p_user_id': userId});

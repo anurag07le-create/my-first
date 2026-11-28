@@ -22,6 +22,10 @@ int? workerActionStage(AppRole? r) => switch (r) {
       _ => null,
     };
 
+/// All actionable stages for a set of roles (stitch/qc/trim/pack; cutting -> none).
+Set<int> workerStages(List<AppRole> roles) =>
+    roles.map(workerActionStage).whereType<int>().toSet();
+
 /// Pieces currently at the line for its stage.
 int _piecesAt(LotLine x) => switch (x.stage) {
       1 => x.qty,
@@ -50,14 +54,14 @@ class WorkerHomeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = L.of(context);
     final profile = ref.watch(profileProvider).valueOrNull;
-    final role = profile?.role;
-    final stage = workerActionStage(role);
+    final roles = profile?.roles ?? const <AppRole>[];
+    final stages = workerStages(roles);
     final lotsAsync = ref.watch(lotsProvider);
 
     final title = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(role?.label ?? l.myWork),
+        Text(roles.isEmpty ? l.myWork : roles.map((r) => r.label).join(' · ')),
         if ((profile?.fullName ?? '').isNotEmpty)
           Text(profile!.fullName, style: Theme.of(context).textTheme.bodySmall),
       ],
@@ -69,13 +73,17 @@ class WorkerHomeScreen extends ConsumerWidget {
         loading: () => const LoadingView(),
         error: (e, _) => ErrorView(message: '$e', onRetry: () => ref.invalidate(lotsProvider)),
         data: (lots) {
-          if (stage == null) return _CuttingView(lots: lots);
+          if (stages.isEmpty) {
+            return roles.contains(AppRole.cutting)
+                ? _CuttingView(lots: lots)
+                : EmptyState(icon: Icons.check_circle_outline, title: l.nothingWaiting);
+          }
           final jobs = <_Job>[];
           for (final lot in lots.where((x) => !x.isClosed)) {
             final lines = ref.watch(lotLinesProvider(lot.id)).valueOrNull ?? const <LotLine>[];
             final groups = ref.watch(lotGroupsProvider(lot.id)).valueOrNull ?? const <LotGroup>[];
             final gm = {for (final g in groups) g.id: g};
-            for (final x in lines.where((x) => x.stage == stage)) {
+            for (final x in lines.where((x) => stages.contains(x.stage))) {
               jobs.add(_Job(lot, x, gm[x.groupId]));
             }
           }
@@ -92,7 +100,7 @@ class WorkerHomeScreen extends ConsumerWidget {
                 )
               else
                 for (final j in jobs) ...[
-                  _JobCard(job: j, role: role!),
+                  _JobCard(job: j),
                   const VGap(Gap.md),
                 ],
             ],
@@ -144,14 +152,13 @@ class _CuttingView extends StatelessWidget {
 
 class _JobCard extends ConsumerWidget {
   final _Job job;
-  final AppRole role;
-  const _JobCard({required this.job, required this.role});
+  const _JobCard({required this.job});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = L.of(context);
     final pcs = _piecesAt(job.line);
-    final isQc = role == AppRole.qc;
+    final isQc = job.line.stage == 2;
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

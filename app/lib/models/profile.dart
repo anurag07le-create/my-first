@@ -4,7 +4,8 @@ class Profile {
   final String id;
   final String? workshopId;
   final String fullName;
-  final AppRole? role;
+  final AppRole? role; // primary role (used for shell routing)
+  final List<AppRole> roles; // full set of accesses a person holds
   final String language; // en | hi | gu
   final String status; // pending | active | removed
   final String? photoUrl;
@@ -16,6 +17,7 @@ class Profile {
     this.workshopId,
     this.fullName = '',
     this.role,
+    this.roles = const [],
     this.language = 'en',
     this.status = 'pending',
     this.photoUrl,
@@ -23,20 +25,30 @@ class Profile {
     this.mustResetPin = false,
   });
 
-  bool get isAdmin => role == AppRole.admin;
-  bool get approved => role != null && status != 'removed';
+  bool get isAdmin => role == AppRole.admin || roles.contains(AppRole.admin);
+  bool get approved => (role != null || roles.isNotEmpty) && status != 'removed';
 
-  factory Profile.fromMap(Map<String, dynamic> m) => Profile(
-        id: m['id'] as String,
-        workshopId: m['workshop_id'] as String?,
-        fullName: (m['full_name'] as String?) ?? '',
-        role: AppRole.fromDb(m['role'] as String?),
-        language: (m['language'] as String?) ?? 'en',
-        status: (m['status'] as String?) ?? 'pending',
-        photoUrl: m['photo_url'] as String?,
-        mobile: m['mobile'] as String?,
-        mustResetPin: (m['must_reset_pin'] as bool?) ?? false,
-      );
+  factory Profile.fromMap(Map<String, dynamic> m) {
+    final single = AppRole.fromDb(m['role'] as String?);
+    final parsed = (m['roles'] as List?)
+            ?.map((e) => AppRole.fromDb('$e'))
+            .whereType<AppRole>()
+            .toList() ??
+        <AppRole>[];
+    final roles = parsed.isNotEmpty ? parsed : (single != null ? [single] : <AppRole>[]);
+    return Profile(
+      id: m['id'] as String,
+      workshopId: m['workshop_id'] as String?,
+      fullName: (m['full_name'] as String?) ?? '',
+      role: single ?? (roles.isNotEmpty ? roles.first : null),
+      roles: roles,
+      language: (m['language'] as String?) ?? 'en',
+      status: (m['status'] as String?) ?? 'pending',
+      photoUrl: m['photo_url'] as String?,
+      mobile: m['mobile'] as String?,
+      mustResetPin: (m['must_reset_pin'] as bool?) ?? false,
+    );
+  }
 
   Map<String, dynamic> toMap() => {
         'id': id,
@@ -51,6 +63,7 @@ class Profile {
     String? workshopId,
     String? fullName,
     AppRole? role,
+    List<AppRole>? roles,
     String? language,
     String? status,
   }) =>
@@ -59,6 +72,7 @@ class Profile {
         workshopId: workshopId ?? this.workshopId,
         fullName: fullName ?? this.fullName,
         role: role ?? this.role,
+        roles: roles ?? this.roles,
         language: language ?? this.language,
         status: status ?? this.status,
       );

@@ -69,6 +69,8 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
 
   String _name(String? id) =>
       id == null ? '' : (ref.read(workerMapProvider)[id]?.fullName ?? '');
+  String _alterNo(String? id) =>
+      id == null ? '' : (ref.read(workerMapProvider)[id]?.alterNo ?? '');
 
   @override
   Widget build(BuildContext context) {
@@ -150,6 +152,7 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
     final total = lines.fold<int>(0, (a, x) => a + x.effectiveQty);
     final packed = lines.where((x) => x.stage == Stage.packed).fold<int>(0, (a, x) => a + x.currentQty);
     final master = _name(lot.masterId);
+    final masterNo = _alterNo(lot.masterId);
     final theme = Theme.of(context);
     return AppCard(
       padding: const EdgeInsets.all(Gap.md),
@@ -185,7 +188,8 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
           ),
           if (master.isNotEmpty) ...[
             const VGap(Gap.xs),
-            Text('cut by $master', style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
+            Text('cut by $master${masterNo.isNotEmpty ? '  ·  #$masterNo' : ''}',
+                style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
           ],
           const VGap(Gap.md),
           Text('$packed of $total pieces packed', style: theme.textTheme.bodyMedium),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:my_first/l10n/app_localizations.dart';
 import '../../core/tokens.dart';
+import '../../models/enums.dart';
 import '../../models/lot.dart';
 import '../../providers/providers.dart';
 import '../common/widgets.dart';
@@ -23,21 +24,24 @@ class WorkerPayScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = L.of(context);
-    final role = ref.watch(profileProvider).valueOrNull?.role;
-    final spec = _spec(role?.db);
+    final roles = ref.watch(profileProvider).valueOrNull?.roles ?? const <AppRole>[];
+    final specs =
+        roles.map((r) => _spec(r.db)).whereType<(String, int Function(LotLine))>().toList();
     final lots = ref.watch(lotsProvider).valueOrNull ?? const [];
 
     var pieces = 0;
     var jobs = 0;
-    if (spec != null) {
+    if (specs.isNotEmpty) {
       final cutoff = DateTime.now().subtract(const Duration(days: 7));
       for (final lot in lots) {
         final lines = ref.watch(lotLinesProvider(lot.id)).valueOrNull ?? const <LotLine>[];
         for (final x in lines) {
-          final t = DateTime.tryParse('${x.ts[spec.$1] ?? ''}');
-          if (t != null && t.isAfter(cutoff)) {
-            pieces += spec.$2(x);
-            jobs++;
+          for (final spec in specs) {
+            final t = DateTime.tryParse('${x.ts[spec.$1] ?? ''}');
+            if (t != null && t.isAfter(cutoff)) {
+              pieces += spec.$2(x);
+              jobs++;
+            }
           }
         }
       }
@@ -48,7 +52,7 @@ class WorkerPayScreen extends ConsumerWidget {
       body: ListView(
         padding: const EdgeInsets.all(Gap.lg),
         children: [
-          if (spec != null) ...[
+          if (specs.isNotEmpty) ...[
             StatTile(
               icon: Icons.check_circle_outline,
               label: "Your section's recent output: last 7 days ($jobs jobs)",

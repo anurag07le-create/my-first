@@ -83,7 +83,7 @@ class _WorkerFormScreenState extends ConsumerState<WorkerFormScreen> {
             ..clear()
             ..addAll(w.types);
         }
-        _alt.text = priv?.altMobile ?? '';
+        _alt.text = w?.alterNo ?? '';
         _aadhaar.text = _digits(priv?.aadhaar ?? '');
         for (final c in _rates.values) {
           c.clear();
@@ -140,6 +140,7 @@ class _WorkerFormScreenState extends ConsumerState<WorkerFormScreen> {
       }
 
       final types = WorkType.values.where(_types.contains).toList();
+      final alterNo = _alt.text.trim().isEmpty ? null : _alt.text.trim();
       final Worker worker;
       if (_existing != null) {
         worker = _existing!.copyWith(
@@ -147,6 +148,7 @@ class _WorkerFormScreenState extends ConsumerState<WorkerFormScreen> {
           mobile: _mobile.text.trim(),
           photoUrl: photoPath,
           types: types,
+          alterNo: alterNo,
         );
       } else {
         var wsId = ref.read(workersProvider).valueOrNull?.firstOrNull?.workshopId ?? '';
@@ -162,10 +164,10 @@ class _WorkerFormScreenState extends ConsumerState<WorkerFormScreen> {
           mobile: _mobile.text.trim(),
           photoUrl: photoPath,
           types: types,
+          alterNo: alterNo,
         );
       }
 
-      final alt = _alt.text.trim();
       final aad = _digits(_aadhaar.text);
       final rates = <String, num>{};
       _rates.forEach((k, c) {
@@ -174,7 +176,6 @@ class _WorkerFormScreenState extends ConsumerState<WorkerFormScreen> {
       });
       final priv = WorkerPrivate(
         workerId: id,
-        altMobile: _needsPrivate && alt.isNotEmpty ? alt : null,
         aadhaar: _needsPrivate && aad.isNotEmpty ? aad : null,
         rates: rates,
       );
@@ -254,6 +255,16 @@ class _WorkerFormScreenState extends ConsumerState<WorkerFormScreen> {
                       validator: (v) =>
                           _digits(v ?? '').length < 7 ? tr(context, 'Enter a valid mobile number') : null,
                     ),
+                    const VGap(Gap.md),
+                    TextFormField(
+                      controller: _alt,
+                      textCapitalization: TextCapitalization.characters,
+                      textInputAction: TextInputAction.next,
+                      decoration: InputDecoration(
+                        labelText: tr(context, 'Alter number'),
+                        helperText: tr(context, 'Unique ID to identify this worker'),
+                      ),
+                    ),
                     SectionTitle(tr(context, 'Work types *')),
                     Wrap(
                       spacing: Gap.sm,
@@ -278,13 +289,6 @@ class _WorkerFormScreenState extends ConsumerState<WorkerFormScreen> {
                       ),
                     if (_needsPrivate) ...[
                       SectionTitle(tr(context, 'Private details')),
-                      TextFormField(
-                        controller: _alt,
-                        keyboardType: TextInputType.phone,
-                        textInputAction: TextInputAction.next,
-                        decoration: InputDecoration(labelText: tr(context, 'Alternate mobile')),
-                      ),
-                      const VGap(Gap.md),
                       TextFormField(
                         controller: _aadhaar,
                         keyboardType: TextInputType.number,
