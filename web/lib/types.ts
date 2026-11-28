@@ -94,6 +94,7 @@ export interface Profile {
   photoUrl: string | null;
   mobile: string | null;
   altMobile: string | null;
+  alterNo: string | null; // profiles.alter_no (unique employee ID)
   mustResetPin: boolean;
 }
 export function parseProfile(m: Record<string, any>): Profile {
@@ -108,6 +109,7 @@ export function parseProfile(m: Record<string, any>): Profile {
     photoUrl: m.photo_url ?? null,
     mobile: m.mobile ?? null,
     altMobile: m.alt_mobile ?? null,
+    alterNo: m.alter_no ?? null,
     mustResetPin: m.must_reset_pin ?? false,
   };
 }
@@ -125,6 +127,7 @@ export interface Worker {
   types: WorkType[];
   email: string | null;
   isActive: boolean;
+  alterNo: string | null; // unique employee ID (workers.alter_no)
 }
 export function parseWorker(m: Record<string, any>): Worker {
   return {
@@ -137,6 +140,7 @@ export function parseWorker(m: Record<string, any>): Worker {
     types: ((m.types as unknown[]) ?? []).map((e) => workTypeFromDb(`${e}`)).filter(Boolean) as WorkType[],
     email: m.email ?? null,
     isActive: m.is_active ?? true,
+    alterNo: m.alter_no ?? null,
   };
 }
 export function workerToRow(w: Worker): Record<string, any> {
@@ -150,6 +154,7 @@ export function workerToRow(w: Worker): Record<string, any> {
     types: w.types,
     email: w.email,
     is_active: w.isActive,
+    alter_no: w.alterNo,
   };
 }
 

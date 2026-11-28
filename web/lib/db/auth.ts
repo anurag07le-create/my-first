@@ -53,7 +53,7 @@ export async function setLanguage(lang: string): Promise<void> {
 /** Worker asks for a section; admin approves (sets the real role). */
 export async function requestRole(
   role: AppRole,
-  opts: { fullName?: string; photoPath?: string; mobile?: string; altMobile?: string } = {},
+  opts: { fullName?: string; photoPath?: string; mobile?: string; alterNo?: string } = {},
 ): Promise<void> {
   const { data: userData } = await sb.auth.getUser();
   const id = userData.user?.id;
@@ -62,7 +62,7 @@ export async function requestRole(
   if (opts.fullName != null) upd.full_name = opts.fullName;
   if (opts.photoPath != null) upd.photo_url = opts.photoPath;
   if (opts.mobile != null) upd.mobile = opts.mobile;
-  if (opts.altMobile) upd.alt_mobile = opts.altMobile;
+  if (opts.alterNo) upd.alter_no = opts.alterNo;
   const { error } = await sb.from('profiles').update(upd).eq('id', id);
   if (error) throw error;
 }

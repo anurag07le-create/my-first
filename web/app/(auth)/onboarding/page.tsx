@@ -44,7 +44,7 @@ export default function OnboardingPage() {
         fullName: name.trim(),
         photoPath,
         mobile: mobile.trim(),
-        altMobile: alt.trim(),
+        alterNo: alt.trim(),
       });
       setSent(true);
     } catch (e: any) {
