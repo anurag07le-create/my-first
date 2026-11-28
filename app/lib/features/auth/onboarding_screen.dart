@@ -23,7 +23,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   final _alt = TextEditingController();
   AppRole _role = AppRole.stitching;
   Uint8List? _photo;
-  bool _hasAlt = false;
   bool _busy = false;
   bool _sent = false;
 
@@ -57,7 +56,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           fullName: name,
           photoPath: photoPath,
           mobile: _mobile.text.trim(),
-          altMobile: _hasAlt ? _alt.text.trim() : null);
+          alterNo: _alt.text.trim());
       if (mounted) setState(() => _sent = true);
     } catch (e) {
       if (mounted) showSnack(context, 'Could not send the request: $e', error: true);
@@ -104,22 +103,15 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                       decoration: const InputDecoration(labelText: 'Mobile number'),
                     ),
-                    CheckboxListTile(
-                      contentPadding: EdgeInsets.zero,
-                      controlAffinity: ListTileControlAffinity.leading,
-                      value: _hasAlt,
-                      onChanged: (v) => setState(() => _hasAlt = v ?? false),
-                      title: const Text('I have an alternate number'),
-                    ),
-                    if (_hasAlt) ...[
-                      TextField(
-                        controller: _alt,
-                        keyboardType: TextInputType.phone,
-                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                        decoration: const InputDecoration(labelText: 'Alternate number'),
+                    const VGap(Gap.md),
+                    TextField(
+                      controller: _alt,
+                      textCapitalization: TextCapitalization.characters,
+                      decoration: const InputDecoration(
+                        labelText: 'Alter number',
+                        helperText: 'Your unique employee ID',
                       ),
-                      const VGap(Gap.md),
-                    ],
+                    ),
                     const VGap(Gap.md),
                     DropdownButtonFormField<AppRole>(
                       initialValue: _role,

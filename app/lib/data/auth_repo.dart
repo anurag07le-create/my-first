@@ -54,7 +54,7 @@ class AuthRepo {
   }
 
   /// Worker asks for a section; admin approves (sets the real role).
-  Future<void> requestRole(AppRole role, {String? fullName, String? photoPath, String? mobile, String? altMobile}) async {
+  Future<void> requestRole(AppRole role, {String? fullName, String? photoPath, String? mobile, String? alterNo}) async {
     final id = uid;
     if (id == null) return;
     await sb.from('profiles').update({
@@ -62,7 +62,7 @@ class AuthRepo {
       if (fullName != null) 'full_name': fullName,
       if (photoPath != null) 'photo_url': photoPath,
       if (mobile != null) 'mobile': mobile,
-      if (altMobile != null && altMobile.isNotEmpty) 'alt_mobile': altMobile,
+      if (alterNo != null && alterNo.isNotEmpty) 'alter_no': alterNo,
     }).eq('id', id);
   }
 

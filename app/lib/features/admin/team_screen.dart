@@ -249,6 +249,10 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
                           'Wants: ${AppRole.fromDb(p['role_requested'] as String?)?.label ?? p['role_requested']}',
                           style: TextStyle(color: scheme.onSurfaceVariant),
                         ),
+                        if ((p['alter_no'] as String?)?.isNotEmpty ?? false)
+                          Text('${tr(context, 'Alter number')}: ${p['alter_no']}',
+                              style: const TextStyle(
+                                  color: AppColors.primary, fontSize: 12, fontWeight: FontWeight.w700)),
                         const VGap(Gap.sm),
                         Row(
                           children: [
@@ -305,6 +309,10 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
                               Text(_name(p), style: const TextStyle(fontWeight: FontWeight.w700)),
                               Text(_rolesLabel(p),
                                   style: TextStyle(color: scheme.onSurfaceVariant)),
+                              if ((p['alter_no'] as String?)?.isNotEmpty ?? false)
+                                Text('${tr(context, 'Alter number')}: ${p['alter_no']}',
+                                    style: const TextStyle(
+                                        color: AppColors.primary, fontSize: 12, fontWeight: FontWeight.w700)),
                               SelectableText(
                                 'ID: ${p['id']}',
                                 style: Theme.of(context)
