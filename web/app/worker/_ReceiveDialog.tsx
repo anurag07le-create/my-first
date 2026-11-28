@@ -61,13 +61,10 @@ export function ReceiveDialog({
       setErr(t('Please give a reason for the missing pieces'));
       return;
     }
-    if (!photo) {
-      setPhotoErr(t('Please add a photo of the work'));
-      return;
-    }
     setBusy(true);
     try {
-      const path = await uploadFile(BUCKETS.lot, photo, `${job.line.lotId}/${newUuid()}.jpg`);
+      // Work photo is optional on submit (matches the current mobile app).
+      const path = photo ? await uploadFile(BUCKETS.lot, photo, `${job.line.lotId}/${newUuid()}.jpg`) : '';
       await recordReceived(job.line, n, n < max ? reason.trim() : null, job.label, path);
       toast.show(t('Submitted for approval'));
       onDone();
@@ -120,7 +117,6 @@ export function ReceiveDialog({
         )}
         <PhotoField
           label={t('Photo of the work')}
-          required
           error={photoErr}
           onPicked={(b) => {
             setPhoto(b);
