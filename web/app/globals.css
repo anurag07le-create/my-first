@@ -1,0 +1,76 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ---- fonts (loaded via <link> in layout) ---- */
+:root {
+  --font-inter: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-jakarta: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+}
+
+/* ---- theme-aware surface tokens (ported from theme.dart) ---- */
+:root {
+  --bg: 245 246 251;        /* #F5F6FB */
+  --surface: 255 255 255;   /* white   */
+  --surface-2: 241 242 249; /* #F1F2F9 */
+  --field: 241 242 249;     /* #F1F2F9 */
+  --line: 226 228 238;      /* soft divider */
+  --ink: 24 26 40;          /* near-black text */
+  --muted: 100 104 124;     /* onSurfaceVariant */
+}
+
+.dark {
+  --bg: 14 16 32;           /* #0E1020 */
+  --surface: 25 27 46;      /* #191B2E */
+  --surface-2: 35 38 59;    /* #23263B */
+  --field: 35 38 59;        /* #23263B */
+  --line: 46 50 76;
+  --ink: 237 238 245;
+  --muted: 150 155 176;
+}
+
+* {
+  border-color: rgb(var(--line));
+}
+
+html,
+body {
+  padding: 0;
+  margin: 0;
+}
+
+body {
+  background-color: rgb(var(--bg));
+  color: rgb(var(--ink));
+  font-family: var(--font-inter), system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* headings use Plus Jakarta Sans with tight tracking (theme.dart) */
+h1, h2, h3, h4, .font-head {
+  font-family: var(--font-jakarta), var(--font-inter), system-ui, sans-serif;
+  letter-spacing: -0.02em;
+}
+
+/* thin, unobtrusive scrollbars for the desktop app shell */
+.scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--line)) transparent;
+}
+.scroll-thin::-webkit-scrollbar { width: 8px; height: 8px; }
+.scroll-thin::-webkit-scrollbar-thumb {
+  background: rgb(var(--line));
+  border-radius: 999px;
+}
+
+/* numbers that should never wrap/truncate oddly in tables */
+.tabular { font-variant-numeric: tabular-nums; }
+
+/* hide number input spinners (PIN / qty fields) */
+input[type='number']::-webkit-outer-spin-button,
+input[type='number']::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type='number'] { -moz-appearance: textfield; }
