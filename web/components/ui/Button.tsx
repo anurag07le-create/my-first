@@ -4,43 +4,52 @@ import { forwardRef } from 'react';
 import { cn } from '@/lib/cn';
 import { Spinner } from '@/components/ui/Spinner';
 
-type Variant = 'primary' | 'gradient' | 'outline' | 'ghost' | 'danger';
-type Size = 'sm' | 'md' | 'lg';
+type Variant = 'primary' | 'gradient' | 'secondary' | 'outline' | 'ghost' | 'soft' | 'danger';
+type Size = 'sm' | 'md' | 'lg' | 'icon' | 'icon-sm';
 
 interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: Variant;
   size?: Size;
   busy?: boolean;
   icon?: React.ReactNode;
+  iconRight?: React.ReactNode;
   fullWidth?: boolean;
 }
 
 const sizes: Record<Size, string> = {
-  sm: 'h-9 px-3.5 text-sm rounded-md gap-1.5',
-  md: 'h-11 px-5 text-[15px] rounded-md gap-2',
-  lg: 'h-[54px] px-6 text-base rounded-md gap-2',
+  sm: 'h-9 px-3.5 text-[13px] rounded-sm gap-1.5',
+  md: 'h-11 px-[18px] text-sm rounded-md gap-2',
+  lg: 'h-[52px] px-6 text-[15px] rounded-md gap-2',
+  icon: 'h-11 w-11 rounded-md',
+  'icon-sm': 'h-9 w-9 rounded-sm',
 };
 
 const variants: Record<Variant, string> = {
-  primary: 'bg-primary text-white hover:bg-primary-deep shadow-brand/40 active:scale-[0.99]',
+  primary:
+    'bg-primary text-primary-fg shadow-sm hover:bg-primary-deep hover:shadow-glow',
   gradient:
-    'bg-brand-gradient text-white shadow-brand hover:brightness-105 active:scale-[0.99]',
-  outline: 'border border-line bg-surface text-ink hover:bg-surface-2',
-  ghost: 'text-primary hover:bg-primary/10',
-  danger: 'bg-danger text-white hover:brightness-110 active:scale-[0.99]',
+    'relative bg-primary text-primary-fg shadow-sm hover:shadow-glow before:absolute before:inset-0 before:rounded-[inherit] before:bg-accent-sheen before:opacity-80 hover:before:opacity-100',
+  secondary: 'bg-surface text-ink border border-line hover:bg-surface-2 hover:border-line-strong shadow-xs',
+  outline: 'border border-line text-ink hover:bg-surface-2 hover:border-line-strong',
+  ghost: 'text-ink-2 hover:bg-surface-2 hover:text-ink',
+  soft: 'bg-primary-soft text-primary hover:brightness-[0.97]',
+  danger: 'bg-danger text-white shadow-sm hover:brightness-110',
 };
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { variant = 'primary', size = 'md', busy, icon, fullWidth, className, children, disabled, ...rest },
+  { variant = 'primary', size = 'md', busy, icon, iconRight, fullWidth, className, children, disabled, ...rest },
   ref,
 ) {
+  const spinSize = size === 'lg' ? 20 : size === 'sm' ? 15 : 17;
   return (
     <button
       ref={ref}
       disabled={disabled || busy}
+      data-busy={busy ? '' : undefined}
       className={cn(
-        'inline-flex items-center justify-center font-head font-bold transition-all',
-        'disabled:opacity-55 disabled:pointer-events-none select-none',
+        'relative inline-flex select-none items-center justify-center overflow-hidden whitespace-nowrap font-head font-bold',
+        'transition-[background,box-shadow,transform,color,border-color] duration-150 ease-emphasized',
+        'active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50',
         sizes[size],
         variants[variant],
         fullWidth && 'w-full',
@@ -49,11 +58,12 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       {...rest}
     >
       {busy ? (
-        <Spinner size={size === 'lg' ? 22 : 18} className="text-current" />
+        <Spinner size={spinSize} className="relative text-current" />
       ) : (
         <>
-          {icon}
-          {children}
+          {icon && <span className="relative inline-flex shrink-0">{icon}</span>}
+          {children != null && <span className="relative">{children}</span>}
+          {iconRight && <span className="relative inline-flex shrink-0">{iconRight}</span>}
         </>
       )}
     </button>

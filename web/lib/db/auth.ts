@@ -39,7 +39,8 @@ export async function loadProfile(): Promise<Profile | null> {
   const { data: userData } = await sb.auth.getUser();
   const id = userData.user?.id;
   if (!id) return null;
-  const { data } = await sb.from('profiles').select('*').eq('id', id).maybeSingle();
+  const { data, error } = await sb.from('profiles').select('*').eq('id', id).maybeSingle();
+  if (error) throw error;
   return data ? parseProfile(data) : null;
 }
 
@@ -47,7 +48,8 @@ export async function setLanguage(lang: string): Promise<void> {
   const { data: userData } = await sb.auth.getUser();
   const id = userData.user?.id;
   if (!id) return;
-  await sb.from('profiles').update({ language: lang }).eq('id', id);
+  const { error } = await sb.from('profiles').update({ language: lang }).eq('id', id);
+  if (error) throw error;
 }
 
 /** Worker asks for a section; admin approves (sets the real role). */
@@ -95,7 +97,8 @@ export async function adminResetPin(userId: string): Promise<string> {
 
 /** Clear the must-reset flag after the user sets their own PIN. */
 export async function clearMustReset(): Promise<void> {
-  await sb.rpc('clear_must_reset');
+  const { error } = await sb.rpc('clear_must_reset');
+  if (error) throw error;
 }
 
 export async function signOut(): Promise<void> {

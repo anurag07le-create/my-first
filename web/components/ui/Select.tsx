@@ -2,6 +2,7 @@
 
 import { forwardRef } from 'react';
 import { cn } from '@/lib/cn';
+import { IconChevronDown } from '@/components/icons';
 
 interface Opt {
   value: string;
@@ -23,7 +24,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
   return (
     <div className="w-full">
       {label && (
-        <label htmlFor={inputId} className="mb-1.5 block text-sm font-semibold text-ink">
+        <label htmlFor={inputId} className="mb-1.5 block text-[13px] font-semibold text-ink-2">
           {label}
         </label>
       )}
@@ -32,9 +33,9 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
           ref={ref}
           id={inputId}
           className={cn(
-            'w-full appearance-none rounded-md bg-field text-ink border border-transparent px-4 py-3 pr-10 outline-none transition',
-            'focus:border-primary focus:ring-2 focus:ring-primary/30',
-            error && 'border-danger',
+            'w-full h-11 appearance-none rounded-md bg-surface-2 text-ink border border-line px-3.5 pr-10 outline-none transition-[border-color,box-shadow,background] duration-150',
+            'focus:border-primary/70 focus:bg-surface focus:ring-4 focus:ring-primary/12',
+            error && 'border-danger/60',
             className,
           )}
           {...rest}
@@ -46,17 +47,12 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
             </option>
           ))}
         </select>
-        <svg
-          className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-muted"
-          width="18"
-          height="18"
-          viewBox="0 0 24 24"
-          fill="none"
-        >
-          <path d="M6 9l6 6 6-6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
+        <IconChevronDown
+          size={18}
+          className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted"
+        />
       </div>
-      {error && <p className="mt-1 text-sm font-medium text-danger">{error}</p>}
+      {error && <p className="mt-1.5 text-[13px] font-medium text-danger">{error}</p>}
     </div>
   );
 });

@@ -1,46 +1,47 @@
 'use client';
 
 import { cn } from '@/lib/cn';
+import { IconSearch, IconClose } from '@/components/icons';
 
 export function SearchBar({
   value,
   onChange,
   placeholder,
   className,
+  kbd,
 }: {
   value: string;
   onChange: (v: string) => void;
   placeholder?: string;
   className?: string;
+  kbd?: boolean;
 }) {
   return (
-    <div className={cn('relative', className)}>
-      <svg
-        className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted"
-        width="18"
-        height="18"
-        viewBox="0 0 24 24"
-        fill="none"
-      >
-        <circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth="2" />
-        <path d="M20 20l-3-3" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-      </svg>
+    <div className={cn('group relative', className)}>
+      <IconSearch
+        size={17}
+        className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted transition group-focus-within:text-primary"
+      />
       <input
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="w-full rounded-md bg-field py-3 pl-11 pr-4 text-ink placeholder:text-muted outline-none border border-transparent transition focus:border-primary focus:ring-2 focus:ring-primary/30"
+        className="h-11 w-full rounded-md border border-line bg-surface-2 pl-10 pr-10 text-ink placeholder:text-muted/80 outline-none transition-[border-color,box-shadow,background] duration-150 focus:border-primary/70 focus:bg-surface focus:ring-4 focus:ring-primary/12"
       />
-      {value && (
+      {value ? (
         <button
           onClick={() => onChange('')}
-          className="absolute right-3 top-1/2 -translate-y-1/2 text-muted hover:text-ink"
+          className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted hover:bg-surface-3 hover:text-ink"
           aria-label="Clear"
         >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-            <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-          </svg>
+          <IconClose size={16} />
         </button>
+      ) : (
+        kbd && (
+          <kbd className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded border border-line bg-surface px-1.5 py-0.5 text-[11px] font-semibold text-muted num sm:block">
+            ⌘K
+          </kbd>
+        )
       )}
     </div>
   );

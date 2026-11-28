@@ -29,22 +29,38 @@ export function useRealtimeList<T>(opts: ListOpts<T>) {
   whereRef.current = where;
   const parseRef = useRef(parse);
   parseRef.current = parse;
+  // Monotonic request token: only the newest fetch may write state, so a late
+  // response for an old `eq.value` can't overwrite newer data.
+  const reqRef = useRef(0);
 
   const fetchNow = useCallback(async () => {
+    const token = ++reqRef.current;
     try {
-      let q = sb.from(table).select('*');
-      if (eq) q = q.eq(eq.column, eq.value);
-      if (order) q = q.order(order.column, { ascending: order.ascending ?? true });
-      const { data: rows, error: err } = await q;
-      if (err) throw err;
-      let list = (rows ?? []).map(parseRef.current);
+      // Page with .range() so PostgREST's 1000-row cap can't truncate the list.
+      const PAGE = 1000;
+      const rows: Record<string, any>[] = [];
+      for (let from = 0; ; from += PAGE) {
+        let q = sb.from(table).select('*');
+        if (eq) q = q.eq(eq.column, eq.value);
+        if (order) q = q.order(order.column, { ascending: order.ascending ?? true });
+        // stable tie-break so pages never overlap/skip rows
+        if (!order || order.column !== 'id') q = q.order('id', { ascending: true });
+        const { data: page, error: err } = await q.range(from, from + PAGE - 1);
+        if (err) throw err;
+        const got = (page ?? []) as Record<string, any>[];
+        rows.push(...got);
+        if (got.length < PAGE) break;
+      }
+      if (token !== reqRef.current) return;
+      let list = rows.map(parseRef.current);
       if (whereRef.current) list = list.filter(whereRef.current);
       setData(list);
       setError(null);
     } catch (e: any) {
+      if (token !== reqRef.current) return;
       setError(e?.message ?? 'Could not load data.');
     } finally {
-      setLoading(false);
+      if (token === reqRef.current) setLoading(false);
     }
   }, [table, eq?.column, eq?.value, order?.column, order?.ascending]); // eslint-disable-line
 
@@ -67,7 +83,10 @@ export function useRealtimeList<T>(opts: ListOpts<T>) {
           if (alive) fetchNow();
         },
       )
-      .subscribe();
+      .subscribe((status) => {
+        // Refetch once subscribed so events in the pre-subscribe gap aren't missed.
+        if (status === 'SUBSCRIBED' && alive) fetchNow();
+      });
 
     return () => {
       alive = false;

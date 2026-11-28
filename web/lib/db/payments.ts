@@ -1,5 +1,6 @@
 import { sb } from '@/lib/supabase/client';
 import { workshopId } from '@/lib/db/workshop';
+import { fetchAll } from '@/lib/db/fetchAll';
 import {
   asRates,
   garmentFromDb,
@@ -23,21 +24,19 @@ const GARMENTS: GarmentType[] = ['top', 'pant'];
  * Ported verbatim from app/lib/data/payments_repo.dart so numbers match.
  */
 export async function computeDues(): Promise<PayItem[]> {
-  const [lotsR, linesR, groupsR, workersR, payR, wpR] = await Promise.all([
-    sb.from('lots').select('*'),
-    sb.from('lot_lines').select('*'),
-    sb.from('lot_groups').select('*'),
-    sb.from('workers').select('id,full_name'),
-    sb.from('payments').select('lot_id,pay_key,amount'),
-    sb.from('worker_private').select('worker_id, rates'),
+  // Any failed read must abort: a missing payments/rates read would look like
+  // "nothing owed / nothing paid" and risk a double payment.
+  const [lotRows, lineRows, groupRows, workerRows, payRows, wpRows] = await Promise.all([
+    fetchAll('lots', '*', { column: 'id' }),
+    fetchAll('lot_lines', '*', { column: 'id' }),
+    fetchAll('lot_groups', '*', { column: 'id' }),
+    fetchAll('workers', 'id,full_name', { column: 'id' }),
+    fetchAll('payments', 'id,lot_id,pay_key,amount', { column: 'id' }),
+    fetchAll('worker_private', 'worker_id, rates', { column: 'worker_id' }),
   ]);
 
-  const lots: Lot[] = (lotsR.data ?? []).map(parseLot);
-  const lines: LotLine[] = (linesR.data ?? []).map(parseLotLine);
-  const groupRows = groupsR.data ?? [];
-  const workerRows = workersR.data ?? [];
-  const payRows = payR.data ?? [];
-  const wpRows = wpR.data ?? [];
+  const lots: Lot[] = lotRows.map(parseLot);
+  const lines: LotLine[] = lineRows.map(parseLotLine);
 
   const workerRates: Record<string, Record<string, number>> = {};
   for (const w of wpRows) workerRates[w.worker_id as string] = asRates(w.rates);
@@ -184,6 +183,7 @@ export async function markPaid(
 }
 
 export async function paymentHistory(): Promise<Payment[]> {
-  const { data } = await sb.from('payments').select('*').order('paid_at', { ascending: false });
+  const { data, error } = await sb.from('payments').select('*').order('paid_at', { ascending: false });
+  if (error) throw error;
   return (data ?? []).map(parsePayment);
 }

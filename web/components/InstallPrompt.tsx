@@ -28,7 +28,11 @@ export function InstallPrompt() {
       // @ts-expect-error iOS Safari
       window.navigator.standalone === true;
     if (standalone) return;
-    if (localStorage.getItem(DISMISS_KEY) === '1') return;
+    try {
+      if (localStorage.getItem(DISMISS_KEY) === '1') return;
+    } catch {
+      /* private mode / blocked storage */
+    }
 
     const onPrompt = (e: Event) => {
       e.preventDefault();

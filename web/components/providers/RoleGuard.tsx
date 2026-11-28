@@ -8,18 +8,34 @@ import { LoadingView } from '@/components/ui/Spinner';
 
 /** Gates an area by role, mirroring AuthGate. Renders children only when allowed. */
 export function RoleGuard({ requireAdmin, children }: { requireAdmin: boolean; children: React.ReactNode }) {
-  const { session, profile, loading } = useAuth();
+  const { session, profile, loading, error, reloadProfile } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
     if (loading) return;
     if (!session) return router.replace('/login');
+    // Profile query failed: don't mistake it for "no profile" (would route to onboarding).
+    if (!profile && error) return;
     if (!profile || profile.role == null) return router.replace('/onboarding');
     if (profile.mustResetPin) return router.replace('/set-pin');
     const admin = isAdmin(profile);
     if (requireAdmin && !admin) return router.replace('/worker');
     if (!requireAdmin && admin) return router.replace('/admin');
-  }, [loading, session, profile, requireAdmin, router]);
+  }, [loading, session, profile, error, requireAdmin, router]);
+
+  if (!loading && session && !profile && error) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 p-6 text-center">
+        <p className="text-sm text-muted">{error}</p>
+        <button
+          onClick={() => reloadProfile()}
+          className="rounded-md bg-primary px-4 py-2 text-sm font-bold text-white hover:bg-primary-deep"
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
 
   const ok =
     !loading &&

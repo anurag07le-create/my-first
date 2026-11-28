@@ -15,13 +15,16 @@
     "@supabase/supabase-js": "^2.45.4",
     "browser-image-compression": "^2.0.2",
     "clsx": "^2.1.1",
+    "framer-motion": "^14.14.0",
     "jspdf": "^2.5.2",
     "jspdf-autotable": "^3.8.3",
+    "lucide-react": "^1.82.0",
     "next": "14.2.15",
     "react": "18.3.1",
     "react-dom": "18.3.1",
     "recharts": "^2.12.7",
-    "tailwind-merge": "^2.5.4"
+    "tailwind-merge": "^2.5.4",
+    "tailwindcss-animate": "^1.0.7"
   },
   "devDependencies": {
     "@types/node": "^20.16.11",

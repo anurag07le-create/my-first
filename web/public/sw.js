@@ -1,5 +1,5 @@
 /* My First — minimal PWA service worker: offline app shell + static caching. */
-const CACHE = 'my-first-v1';
+const CACHE = 'my-first-v2';
 const SHELL = ['/', '/offline', '/manifest.webmanifest', '/icons/icon-192.png'];
 
 self.addEventListener('install', (event) => {
@@ -24,13 +24,18 @@ self.addEventListener('fetch', (event) => {
   // Never cache Supabase API / auth / realtime traffic.
   if (url.hostname.endsWith('supabase.co')) return;
 
+  // Never cache Next.js RSC / flight data requests.
+  if (url.searchParams.has('_rsc') || request.headers.get('RSC') === '1' || request.headers.has('Next-Router-State-Tree')) return;
+
   // Navigations: network-first, fall back to cached shell / offline page.
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request)
         .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(request, copy)).catch(() => {});
+          if (res.ok && res.type === 'basic') {
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put(request, copy)).catch(() => {});
+          }
           return res;
         })
         .catch(async () => (await caches.match(request)) || (await caches.match('/offline')) || caches.match('/')),
@@ -44,8 +49,10 @@ self.addEventListener('fetch', (event) => {
       caches.match(request).then((cached) => {
         const fetched = fetch(request)
           .then((res) => {
-            const copy = res.clone();
-            caches.open(CACHE).then((c) => c.put(request, copy)).catch(() => {});
+            if (res.ok && res.type === 'basic') {
+              const copy = res.clone();
+              caches.open(CACHE).then((c) => c.put(request, copy)).catch(() => {});
+            }
             return res;
           })
           .catch(() => cached);

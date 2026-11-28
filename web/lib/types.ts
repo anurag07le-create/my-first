@@ -87,7 +87,8 @@ export interface Profile {
   id: string;
   workshopId: string | null;
   fullName: string;
-  role: AppRole | null;
+  role: AppRole | null; // primary role (used for shell routing)
+  roles: AppRole[]; // full set of accesses a person holds (patch-013)
   roleRequested: AppRole | null;
   language: string; // en | hi | gu
   status: string; // pending | active | removed
@@ -98,11 +99,17 @@ export interface Profile {
   mustResetPin: boolean;
 }
 export function parseProfile(m: Record<string, any>): Profile {
+  const single = appRoleFromDb(m.role);
+  const parsed = Array.isArray(m.roles)
+    ? (m.roles.map((e: unknown) => appRoleFromDb(`${e}`)).filter(Boolean) as AppRole[])
+    : [];
+  const roles: AppRole[] = parsed.length ? parsed : single ? [single] : [];
   return {
     id: m.id,
     workshopId: m.workshop_id ?? null,
     fullName: m.full_name ?? '',
-    role: appRoleFromDb(m.role),
+    role: single ?? roles[0] ?? null,
+    roles,
     roleRequested: appRoleFromDb(m.role_requested),
     language: m.language ?? 'en',
     status: m.status ?? 'pending',
@@ -113,8 +120,38 @@ export function parseProfile(m: Record<string, any>): Profile {
     mustResetPin: m.must_reset_pin ?? false,
   };
 }
-export const isAdmin = (p?: Profile | null) => p?.role === 'admin';
-export const isApproved = (p?: Profile | null) => !!p && p.role != null && p.status !== 'removed';
+export const isAdmin = (p?: Profile | null) =>
+  !!p && (p.role === 'admin' || p.roles.includes('admin'));
+export const isApproved = (p?: Profile | null) =>
+  !!p && (p.role != null || p.roles.length > 0) && p.status !== 'removed';
+
+/** Stage a role acts on (null = none, e.g. cutting). Mirrors Dart workerActionStage. */
+export function workerActionStage(r?: AppRole | null): number | null {
+  switch (r) {
+    case 'stitching':
+      return 1;
+    case 'qc':
+      return 2;
+    case 'trimming':
+      return 3;
+    case 'packing':
+      return 4;
+    default:
+      return null;
+  }
+}
+
+/** All actionable stages across a person's roles (cutting -> none). */
+export function workerStages(p?: Profile | null): number[] {
+  if (!p) return [];
+  const roles = p.roles.length ? p.roles : p.role ? [p.role] : [];
+  const set = new Set<number>();
+  for (const r of roles) {
+    const s = workerActionStage(r);
+    if (s != null) set.add(s);
+  }
+  return [...set].sort((a, b) => a - b);
+}
 
 // ---------------------------------- Worker ----------------------------------
 export interface Worker {

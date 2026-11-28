@@ -23,14 +23,23 @@ export function LocaleProvider({ children }: { children: React.ReactNode }) {
   const [lang, setLangState] = useState<Lang>('en');
 
   useEffect(() => {
-    const saved = (typeof window !== 'undefined' && localStorage.getItem(STORAGE_KEY)) as Lang | null;
+    let saved: Lang | null = null;
+    try {
+      saved = localStorage.getItem(STORAGE_KEY) as Lang | null;
+    } catch {
+      /* private mode / blocked storage */
+    }
     if (saved && ['en', 'hi', 'gu'].includes(saved)) setLangState(saved);
   }, []);
 
   const setLang = (l: Lang) => {
     setLangState(l);
     if (typeof window !== 'undefined') {
-      localStorage.setItem(STORAGE_KEY, l);
+      try {
+        localStorage.setItem(STORAGE_KEY, l);
+      } catch {
+        /* private mode / blocked storage */
+      }
       document.documentElement.lang = l;
     }
   };

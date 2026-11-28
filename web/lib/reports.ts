@@ -1,5 +1,6 @@
 import { sb } from '@/lib/supabase/client';
 import { computeDues } from '@/lib/db/payments';
+import { fetchAll } from '@/lib/db/fetchAll';
 import { dateOnly, dateShort, lotLabel, numStr } from '@/lib/format';
 import { stageLabel } from '@/lib/stages';
 import {
@@ -12,7 +13,9 @@ import {
   parsePattern,
   parsePayment,
   parseWorker,
+  payItemDue,
   payModeLabel,
+  workTypeLabel,
   type Lot,
   type LotGroup,
   type LotLine,
@@ -53,8 +56,8 @@ export const REPORT_GROUPS: { title: string; keys: string[] }[] = [
 export const TIME_BASED = new Set(['pay_history', 'activity']);
 
 async function all(table: string, cols = '*'): Promise<Record<string, any>[]> {
-  const { data } = await sb.from(table).select(cols);
-  return (data ?? []) as Record<string, any>[];
+  // Paged + throws on error so a failed/truncated read never yields a short report.
+  return fetchAll(table, cols);
 }
 
 /** Inclusive date-range check on local calendar days. */
@@ -234,7 +237,7 @@ async function payments(): Promise<string[][]> {
       `${i.pieces}`,
       numStr(i.amount),
       numStr(i.paid),
-      numStr(Math.max(0, Math.round((i.amount - i.paid) * 100) / 100)),
+      numStr(payItemDue(i)),
     ]),
   ];
 }
@@ -248,7 +251,7 @@ async function summary(): Promise<string[][]> {
     ['Person', 'Lots', 'Pieces', 'Total', 'Paid', 'Due'],
     ...names.map((n) => {
       const arr = by[n];
-      const due = arr.reduce((a, i) => a + Math.max(0, i.amount - i.paid), 0);
+      const due = arr.reduce((a, i) => a + payItemDue(i), 0);
       return [
         n,
         `${new Set(arr.map((i) => i.lotId)).size}`,
@@ -351,7 +354,7 @@ async function performance(): Promise<string[][]> {
     ['Person', 'Role(s)', 'Lots worked', 'Pieces stitched', "Pieces QC'd", 'Pieces trimmed', 'Pieces packed', 'Shortage pieces', 'Defect rate %', 'Amount earned'],
     ...ids.map((id) => [
       workers[id].fullName,
-      workers[id].types.map((t) => (t as string)).join(', '),
+      workers[id].types.map((t) => workTypeLabel[t]).join(', '),
       `${lotsBy[id]?.size ?? 0}`,
       `${stitched[id] ?? 0}`,
       `${qcd[id] ?? 0}`,
@@ -366,14 +369,26 @@ async function performance(): Promise<string[][]> {
 
 async function people(): Promise<string[][]> {
   const ws = Object.values(await workersMap()).sort((a, b) => a.fullName.localeCompare(b.fullName));
-  return [['Name', 'Mobile', 'Types'], ...ws.map((w) => [w.fullName, w.mobile, w.types.map((t) => t as string).join(', ')])];
+  return [['Name', 'Mobile', 'Types'], ...ws.map((w) => [w.fullName, w.mobile, w.types.map((t) => workTypeLabel[t]).join(', ')])];
 }
 
 async function activity(from?: Date | null, to?: Date | null): Promise<string[][]> {
   const lotsById: Record<string, Lot> = {};
   for (const l of await lotList()) lotsById[l.id] = l;
-  const { data } = await sb.from('activity_log').select('*').eq('is_fin', false).order('created_at', { ascending: false });
-  const rows = (data ?? []).filter((e: any) => inRange(asDate(e.created_at), from, to));
+  const data: Record<string, any>[] = [];
+  for (let off = 0; ; off += 1000) {
+    const { data: page, error } = await sb
+      .from('activity_log')
+      .select('*')
+      .eq('is_fin', false)
+      .order('created_at', { ascending: false })
+      .order('id')
+      .range(off, off + 999);
+    if (error) throw error;
+    data.push(...(page ?? []));
+    if ((page ?? []).length < 1000) break;
+  }
+  const rows = data.filter((e: any) => inRange(asDate(e.created_at), from, to));
   return [
     ['Date', 'Lot', 'Event'],
     ...rows.map((e: any) => [

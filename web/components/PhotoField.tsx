@@ -39,6 +39,15 @@ export function PhotoField({
       const dataUrl = await imageCompression.getDataUrlFromFile(compressed);
       setLocalPreview(dataUrl);
       onPicked(compressed, dataUrl);
+    } catch {
+      // Fall back to the raw file if compression fails.
+      try {
+        const dataUrl = await imageCompression.getDataUrlFromFile(file);
+        setLocalPreview(dataUrl);
+        onPicked(file, dataUrl);
+      } catch {
+        /* ignore — user can retry */
+      }
     } finally {
       setBusy(false);
     }
@@ -80,7 +89,6 @@ export function PhotoField({
         ref={inputRef}
         type="file"
         accept="image/*"
-        capture="environment"
         className="hidden"
         onChange={(e) => {
           const f = e.target.files?.[0];

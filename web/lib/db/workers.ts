@@ -10,7 +10,8 @@ import {
 /** Ported from app/lib/data/workers_repo.dart. */
 
 export async function allWorkers(): Promise<Worker[]> {
-  const { data } = await sb.from('workers').select('*').order('full_name');
+  const { data, error } = await sb.from('workers').select('*').order('full_name');
+  if (error) throw error;
   return (data ?? []).map(parseWorker);
 }
 

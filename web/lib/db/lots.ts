@@ -21,18 +21,25 @@ export async function lotById(id: string): Promise<Lot> {
 }
 
 export async function lotGroups(lotId: string): Promise<LotGroup[]> {
-  const { data } = await sb.from('lot_groups').select('*').eq('lot_id', lotId).order('idx');
+  const { data, error } = await sb.from('lot_groups').select('*').eq('lot_id', lotId).order('idx');
+  if (error) throw error;
   return (data ?? []).map(parseLotGroup);
 }
 
 export async function logEvent(lotId: string | null, event: string, fin = false): Promise<void> {
-  await sb.from('activity_log').insert({
-    workshop_id: await workshopId(),
-    lot_id: lotId,
-    actor_id: await currentUid(),
-    event,
-    is_fin: fin,
-  });
+  // Best-effort audit trail: a failed log write must never fail (or mask) the
+  // main mutation that already succeeded, so errors are swallowed on purpose.
+  try {
+    await sb.from('activity_log').insert({
+      workshop_id: await workshopId(),
+      lot_id: lotId,
+      actor_id: await currentUid(),
+      event,
+      is_fin: fin,
+    });
+  } catch {
+    /* intentionally ignored */
+  }
 }
 
 /** Create a lot with its groups and lines. Throws 23505 on dup challan/design. */
@@ -85,7 +92,8 @@ async function applyPatternRates(lot: Lot): Promise<void> {
   const rates: Record<string, number> = {};
   const add = async (pid: string | null, garment: string) => {
     if (!pid) return;
-    const { data } = await sb.from('patterns').select('rates').eq('id', pid).maybeSingle();
+    const { data, error } = await sb.from('patterns').select('rates').eq('id', pid).maybeSingle();
+    if (error) throw error;
     const r = (data?.rates as Record<string, number>) ?? {};
     for (const dept of ['cut', 'stitch', 'trim', 'iron']) {
       const v = r[`${dept}_${garment}`];
@@ -95,7 +103,8 @@ async function applyPatternRates(lot: Lot): Promise<void> {
   await add(lot.patternTop, 'top');
   await add(lot.patternPant, 'pant');
   if (Object.keys(rates).length) {
-    await sb.from('lots').update({ rates }).eq('id', lot.id);
+    const { error } = await sb.from('lots').update({ rates }).eq('id', lot.id);
+    if (error) throw error;
   }
 }
 
@@ -108,12 +117,13 @@ export async function setRates(lotId: string, rates: Record<string, number>): Pr
 // ---- stage transitions (pass the current line so ts merges correctly) ----
 export async function assignStitch(x: LotLine, workerId: string, label: string): Promise<void> {
   const ts = { ...x.ts, j: nowIso() };
-  const { data } = await sb
+  const { data, error } = await sb
     .from('lot_lines')
     .update({ jobber_id: workerId, stage: 1, ts })
     .eq('id', x.id)
     .eq('stage', x.stage)
     .select('id');
+  if (error) throw error;
   if (!data || data.length === 0) throw new Error('This job already changed — refresh.');
   await logEvent(x.lotId, `Stitching assigned: ${label}`);
 }
@@ -121,10 +131,11 @@ export async function assignStitch(x: LotLine, workerId: string, label: string):
 export async function changeJobber(x: LotLine, label: string): Promise<void> {
   const ts = { ...x.ts };
   delete ts.j;
-  await sb
+  const { error } = await sb
     .from('lot_lines')
     .update({ jobber_id: null, stage: 0, recv_stitch: null, reason_stitch: null, ts })
     .eq('id', x.id);
+  if (error) throw error;
   await logEvent(x.lotId, `Jobber removed: ${label}`);
 }
 
@@ -136,7 +147,7 @@ export async function recordReceived(
   label: string,
   photoPath = '',
 ): Promise<void> {
-  const { data } = await sb
+  const { data, error } = await sb
     .from('lot_lines')
     .update({
       pending_qty: qty,
@@ -148,6 +159,7 @@ export async function recordReceived(
     .eq('id', x.id)
     .eq('stage', x.stage)
     .select('id');
+  if (error) throw error;
   if (!data || data.length === 0) throw new Error('This job already moved on — refresh.');
   await logEvent(x.lotId, `Submitted for approval: ${label}, ${qty}`);
 }
@@ -182,14 +194,15 @@ export async function approvePending(x: LotLine, label: string): Promise<void> {
     pending_by: null,
     pending_at: null,
   });
-  await sb.from('lot_lines').update(upd).eq('id', x.id);
+  const { error } = await sb.from('lot_lines').update(upd).eq('id', x.id);
+  if (error) throw error;
   const short = reason != null && reason !== '' ? ` (${reason})` : '';
   await logEvent(x.lotId, `${ev}: ${label}, ${qty}${short}`);
 }
 
 /** Admin rejects a pending submission: clears it, line stays for resubmit. */
 export async function rejectPending(x: LotLine, label: string): Promise<void> {
-  await sb
+  const { error } = await sb
     .from('lot_lines')
     .update({
       pending_qty: null,
@@ -199,17 +212,19 @@ export async function rejectPending(x: LotLine, label: string): Promise<void> {
       pending_at: null,
     })
     .eq('id', x.id);
+  if (error) throw error;
   await logEvent(x.lotId, `Submission rejected: ${label}`);
 }
 
 export async function qcApprove(x: LotLine, label: string): Promise<void> {
   const ts = { ...x.ts, '3': nowIso() };
-  const { data } = await sb
+  const { data, error } = await sb
     .from('lot_lines')
     .update({ stage: 3, ts })
     .eq('id', x.id)
     .eq('stage', 2)
     .select('id');
+  if (error) throw error;
   if (!data || data.length === 0) throw new Error('This job already moved on — refresh.');
   await logEvent(x.lotId, `QC approved: ${label}`);
 }
@@ -223,7 +238,8 @@ export async function assignWorker(
 ): Promise<void> {
   const key = field === 'trimmer_id' ? 'tj' : 'ij';
   const ts = { ...x.ts, [key]: nowIso() };
-  await sb.from('lot_lines').update({ [field]: workerId, ts }).eq('id', x.id);
+  const { error } = await sb.from('lot_lines').update({ [field]: workerId, ts }).eq('id', x.id);
+  if (error) throw error;
   const noun = field === 'trimmer_id' ? 'Trimmer' : 'Packer';
   await logEvent(x.lotId, `${noun} assigned: ${label}`);
 }
@@ -236,22 +252,29 @@ export async function changeWorker(
   const key = field === 'trimmer_id' ? 'tj' : 'ij';
   const ts = { ...x.ts };
   delete ts[key];
-  await sb.from('lot_lines').update({ [field]: null, ts }).eq('id', x.id);
+  const { error } = await sb.from('lot_lines').update({ [field]: null, ts }).eq('id', x.id);
+  if (error) throw error;
   const noun = field === 'trimmer_id' ? 'Trimmer' : 'Packer';
   await logEvent(x.lotId, `${noun} removed: ${label}`);
 }
 
 export async function saveInvoice(lotId: string, inv: string): Promise<void> {
-  await sb.from('lots').update({ invoice_no: inv, invoiced_at: nowIso() }).eq('id', lotId);
+  const { error } = await sb
+    .from('lots')
+    .update({ invoice_no: inv, invoiced_at: nowIso() })
+    .eq('id', lotId);
+  if (error) throw error;
   await logEvent(lotId, `Invoice saved: ${inv}`);
 }
 
 export async function closeLot(lotId: string): Promise<void> {
-  await sb.from('lots').update({ closed_at: nowIso() }).eq('id', lotId);
+  const { error } = await sb.from('lots').update({ closed_at: nowIso() }).eq('id', lotId);
+  if (error) throw error;
   await logEvent(lotId, 'Lot closed');
 }
 
 export async function deleteLot(lotId: string): Promise<void> {
+  const { error } = await sb.from('lots').delete().eq('id', lotId);
+  if (error) throw error;
   await logEvent(lotId, 'Lot deleted');
-  await sb.from('lots').delete().eq('id', lotId);
 }
