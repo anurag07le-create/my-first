@@ -5,10 +5,8 @@ import { useT } from '@/lib/i18n/context';
 import { Dialog } from '@/components/ui/Dialog';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { PhotoField } from '@/components/PhotoField';
 import { useToast } from '@/components/ui/Toast';
-import { recordReceived } from '@/lib/db/lots';
-import { uploadFile, BUCKETS, newUuid } from '@/lib/db/storage';
+import { recordReceived, ensureMyWorker } from '@/lib/db/lots';
 import type { LotLine } from '@/lib/types';
 
 interface JobLike {
@@ -16,7 +14,11 @@ interface JobLike {
   label: string;
 }
 
-/** Worker submits received pieces (+reason if fewer, + mandatory work photo) for admin approval. */
+/**
+ * Worker submits received pieces (+ reason if fewer) for admin approval.
+ * No work photo on submit (matches the mobile app). The submitter is stamped as
+ * the stage's worker (via ensure_my_worker) so Pay credits them.
+ */
 export function ReceiveDialog({
   job,
   max,
@@ -32,18 +34,14 @@ export function ReceiveDialog({
   const toast = useToast();
   const [qty, setQty] = useState('');
   const [reason, setReason] = useState('');
-  const [photo, setPhoto] = useState<Blob | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [photoErr, setPhotoErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (job) {
       setQty(String(max));
       setReason('');
-      setPhoto(null);
       setErr(null);
-      setPhotoErr(null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [job?.line.id]);
@@ -63,14 +61,13 @@ export function ReceiveDialog({
     }
     setBusy(true);
     try {
-      // Work photo is optional on submit (matches the current mobile app).
-      const path = photo ? await uploadFile(BUCKETS.lot, photo, `${job.line.lotId}/${newUuid()}.jpg`) : '';
-      await recordReceived(job.line, n, n < max ? reason.trim() : null, job.label, path);
+      const wid = await ensureMyWorker();
+      await recordReceived(job.line, n, n < max ? reason.trim() : null, job.label, '', wid);
       toast.show(t('Submitted for approval'));
       onDone();
       onClose();
     } catch (e: any) {
-      toast.show(e?.message ?? String(e), { error: true });
+      setErr(e?.message ?? String(e));
     } finally {
       setBusy(false);
     }
@@ -81,9 +78,10 @@ export function ReceiveDialog({
       open
       onClose={busy ? () => {} : onClose}
       title={job.label}
+      size="sm"
       footer={
         <div className="grid grid-cols-2 gap-3">
-          <Button variant="outline" size="lg" onClick={onClose} disabled={busy}>
+          <Button variant="secondary" size="lg" onClick={onClose} disabled={busy}>
             {t('Cancel')}
           </Button>
           <Button size="lg" busy={busy} onClick={submit}>
@@ -98,7 +96,7 @@ export function ReceiveDialog({
           inputMode="numeric"
           value={qty}
           autoFocus
-          className="text-2xl font-bold"
+          className="text-2xl font-bold num"
           onChange={(e) => {
             setQty(e.target.value.replace(/\D/g, ''));
             setErr(null);
@@ -115,14 +113,6 @@ export function ReceiveDialog({
             }}
           />
         )}
-        <PhotoField
-          label={t('Photo of the work')}
-          error={photoErr}
-          onPicked={(b) => {
-            setPhoto(b);
-            setPhotoErr(null);
-          }}
-        />
       </div>
     </Dialog>
   );

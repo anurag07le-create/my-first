@@ -139,29 +139,53 @@ export async function changeJobber(x: LotLine, label: string): Promise<void> {
   await logEvent(x.lotId, `Jobber removed: ${label}`);
 }
 
-/** Worker/admin SUBMITS received pieces for admin approval (no stage change). */
+/**
+ * SUBMITS received pieces for admin approval (no stage change). When a WORKER
+ * submits from the worker UI, pass their payable `workerId` (from
+ * ensureMyWorker) so they are stamped as the actor for this stage and Pay
+ * credits them. When the ADMIN records from the lot screen, omit workerId so the
+ * already-assigned worker is kept.
+ */
 export async function recordReceived(
   x: LotLine,
   qty: number,
   reason: string | null,
   label: string,
   photoPath = '',
+  workerId?: string | null,
 ): Promise<void> {
+  const upd: Record<string, any> = {
+    pending_qty: qty,
+    pending_reason: reason,
+    pending_photo: photoPath === '' ? null : photoPath,
+    pending_by: await currentUid(),
+    pending_at: nowIso(),
+  };
+  if (workerId) {
+    const field = ({ 1: 'jobber_id', 2: 'qc_by', 3: 'trimmer_id', 4: 'packer_id' } as Record<number, string>)[x.stage];
+    if (field) upd[field] = workerId;
+  }
   const { data, error } = await sb
     .from('lot_lines')
-    .update({
-      pending_qty: qty,
-      pending_reason: reason,
-      pending_photo: photoPath === '' ? null : photoPath,
-      pending_by: await currentUid(),
-      pending_at: nowIso(),
-    })
+    .update(upd)
     .eq('id', x.id)
     .eq('stage', x.stage)
     .select('id');
   if (error) throw error;
   if (!data || data.length === 0) throw new Error('This job already moved on — refresh.');
   await logEvent(x.lotId, `Submitted for approval: ${label}, ${qty}`);
+}
+
+/**
+ * Find-or-create the logged-in worker's payable `workers` row (linked by
+ * user_id) via the ensure_my_worker RPC, returning its id. Used by the worker UI
+ * to attribute submitted work for Pay.
+ */
+export async function ensureMyWorker(): Promise<string | null> {
+  const { data, error } = await sb.rpc('ensure_my_worker');
+  if (error) throw error;
+  const s = `${data ?? ''}`;
+  return s === '' ? null : s;
 }
 
 /** Admin approves a pending submission: applies the pieces and advances. */
@@ -176,6 +200,11 @@ export async function approvePending(x: LotLine, label: string): Promise<void> {
     Object.assign(upd, { recv_stitch: qty, reason_stitch: reason, stage: 2 });
     ts['2'] = nowIso();
     ev = 'Stitching approved';
+  } else if (x.stage === 2) {
+    // QC submission → advance to trimming (no piece change at QC).
+    Object.assign(upd, { stage: 3 });
+    ts['3'] = nowIso();
+    ev = 'QC approved';
   } else if (x.stage === 3) {
     Object.assign(upd, { recv_trim: qty, reason_trim: reason, stage: 4 });
     ts['4'] = nowIso();

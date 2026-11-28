@@ -131,7 +131,7 @@ export default function LotDetailPage() {
   const closed = lotIsClosed(lot);
   const label = lotLabel(lot.lotNo);
   const masterName = nameOf(lot.masterId);
-  const masterNo = ''; // alter no. is not part of the web Worker model
+  const masterNo = (lot.masterId && workerMap[lot.masterId]?.alterNo) || '';
   const total = lines.reduce((a, x) => a + x.effectiveQty, 0);
   const packed = lines.filter((x) => x.stage === Stage.packed).reduce((a, x) => a + x.currentQty, 0);
   const lineLabel = (g: LotGroup, x: LotLine) => `${g.colour} ${garmentLabel[g.type]} , ${x.size}`;

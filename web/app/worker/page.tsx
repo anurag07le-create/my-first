@@ -15,7 +15,9 @@ import { LoadingView, ErrorView } from '@/components/ui/Spinner';
 import { IconCheck, IconClock, IconShirt } from '@/components/icons';
 import { Button } from '@/components/ui/Button';
 import { useToast } from '@/components/ui/Toast';
-import { qcApprove } from '@/lib/db/lots';
+import { SupaImage } from '@/components/SupaImage';
+import { BUCKETS } from '@/lib/db/storage';
+import { ensureMyWorker, recordReceived } from '@/lib/db/lots';
 import { piecesAt, doneLabel } from './_lib';
 import { ReceiveDialog } from './_ReceiveDialog';
 
@@ -114,7 +116,7 @@ export default function WorkerHomePage() {
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
           {jobs.map((j) => (
-            <JobCard key={j.line.id} job={j} onEnter={() => setReceiving(j)} />
+            <JobCard key={j.line.id} job={j} onEnter={() => setReceiving(j)} onDone={() => lines.reload()} />
           ))}
         </div>
       )}
@@ -128,18 +130,21 @@ export default function WorkerHomePage() {
   );
 }
 
-function JobCard({ job, onEnter }: { job: Job; onEnter: () => void }) {
+function JobCard({ job, onEnter, onDone }: { job: Job; onEnter: () => void; onDone: () => void }) {
   const t = useT();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const isQc = job.line.stage === 2;
   const pcs = piecesAt(job.line);
 
-  const approve = async () => {
+  // QC: submit a pending at the QC stage (stamping this worker) for admin approval.
+  const submitQc = async () => {
     setBusy(true);
     try {
-      await qcApprove(job.line, job.label);
-      toast.show(t('QC approved'));
+      const wid = await ensureMyWorker();
+      await recordReceived(job.line, pcs, null, job.label, '', wid);
+      toast.show(t('Submitted for approval'));
+      onDone();
     } catch (e: any) {
       toast.show(e?.message ?? String(e), { error: true });
     } finally {
@@ -148,19 +153,28 @@ function JobCard({ job, onEnter }: { job: Job; onEnter: () => void }) {
   };
 
   return (
-    <Card className="flex flex-col gap-3">
+    <Card className="flex flex-col gap-3 p-4">
+      {job.lot.photoUrl && (
+        <SupaImage
+          bucket={BUCKETS.lot}
+          path={job.lot.photoUrl}
+          rounded="rounded-md"
+          fit="cover"
+          className="h-32 w-full"
+        />
+      )}
       <div className="font-head text-base font-bold text-ink">{job.label}</div>
-      <div className="font-head text-3xl font-extrabold text-ink tabular">
+      <div className="num text-3xl font-extrabold text-ink">
         {pcs} <span className="text-base font-bold text-muted">{t('pieces')}</span>
       </div>
       {job.line.isPending ? (
-        <div className="flex items-center justify-center gap-2 rounded-md bg-warning-bg px-3 py-3.5 text-center text-sm font-bold text-warning">
+        <div className="flex items-center justify-center gap-2 rounded-md bg-warning-soft px-3 py-3.5 text-center text-sm font-bold text-warning-ink">
           <IconClock size={18} />
           <span>{t('Submitted — waiting for approval')}</span>
         </div>
       ) : isQc ? (
-        <Button size="lg" fullWidth busy={busy} icon={<IconCheck size={20} />} onClick={approve}>
-          {t('QC approve')}
+        <Button size="lg" fullWidth busy={busy} icon={<IconCheck size={20} />} onClick={submitQc}>
+          {t('Send QC for approval')}
         </Button>
       ) : (
         <Button size="lg" fullWidth icon={<IconCheck size={20} />} onClick={onEnter}>

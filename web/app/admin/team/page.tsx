@@ -79,11 +79,14 @@ export default function TeamPage() {
       render: (w) => (
         <div className="flex items-center gap-3">
           <Avatar path={w.photoUrl} name={w.fullName} size={40} />
-          <span className="font-semibold">{w.fullName}</span>
+          <div className="min-w-0">
+            <div className="font-semibold">{w.fullName}</div>
+            {w.alterNo && <div className="num text-xs text-muted">#{w.alterNo}</div>}
+          </div>
         </div>
       ),
     },
-    { key: 'mobile', header: t('Mobile'), render: (w) => <span className="tabular-nums">{w.mobile}</span> },
+    { key: 'mobile', header: t('Mobile'), render: (w) => <span className="num">{w.mobile}</span> },
     { key: 'types', header: t('Work types'), render: types },
     { key: 'act', header: '', align: 'right', render: actions },
   ];
@@ -94,7 +97,10 @@ export default function TeamPage() {
         <Avatar path={w.photoUrl} name={w.fullName} size={44} />
         <div className="min-w-0">
           <div className="truncate font-head font-bold text-ink">{w.fullName}</div>
-          <div className="text-sm text-muted">{w.mobile}</div>
+          <div className="text-sm text-muted">
+            <span className="num">{w.mobile}</span>
+            {w.alterNo && <span className="num"> · #{w.alterNo}</span>}
+          </div>
         </div>
       </div>
       {w.types.length > 0 && <div className="mt-3">{types(w)}</div>}
