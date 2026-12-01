@@ -315,65 +315,99 @@ class _InchargeView extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final lots = ref.watch(lotsProvider).valueOrNull ?? const [];
-    final jobs = _collect(ref, lots, _stages);
-    if (jobs.isEmpty) {
+    final lots = ref.watch(lotsProvider).valueOrNull ?? const <Lot>[];
+    final items = <Widget>[];
+    // Grouped like the admin's section: lot header, then by colour/garment.
+    for (final lot in lots.where((l) => !l.isClosed)) {
+      final lines = ref.watch(lotLinesProvider(lot.id)).valueOrNull ?? const <LotLine>[];
+      final relevant = lines.where((x) => _stages.contains(x.stage)).toList();
+      if (relevant.isEmpty) continue;
+      final groups = ref.watch(lotGroupsProvider(lot.id)).valueOrNull ?? const <LotGroup>[];
+      items.add(_LotHeaderCard(lot: lot));
+      for (final g in groups) {
+        final gl = relevant.where((x) => x.groupId == g.id).toList();
+        if (gl.isEmpty) continue;
+        items.add(Padding(
+          padding: const EdgeInsets.only(top: Gap.sm, bottom: Gap.xs),
+          child: Text('${g.colour} ${g.type.label}',
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+        ));
+        for (final x in gl) {
+          items.add(_InchargeLine(lot: lot, line: x, group: g, role: role));
+          items.add(const VGap(Gap.sm));
+        }
+      }
+      items.add(const VGap(Gap.lg));
+    }
+    if (items.isEmpty) {
       return EmptyState(icon: Icons.assignment_outlined, title: tr(context, 'Nothing to assign or approve'));
     }
-    return ListView(
-      padding: const EdgeInsets.all(Gap.lg),
-      children: [
-        for (final j in jobs) ...[_InchargeCard(job: j, role: role), const VGap(Gap.md)],
-      ],
+    return ListView(padding: const EdgeInsets.all(Gap.lg), children: items);
+  }
+}
+
+/// Lot header (photo + number + challan + colours) above a manager's lines.
+class _LotHeaderCard extends StatelessWidget {
+  final Lot lot;
+  const _LotHeaderCard({required this.lot});
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return AppCard(
+      padding: const EdgeInsets.all(Gap.md),
+      child: Row(children: [
+        if (lot.photoUrl.isNotEmpty) ...[
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: SupaImage(bucket: StorageRepo.lotBucket, path: lot.photoUrl, width: 60, height: 60),
+          ),
+          const HGap(Gap.md),
+        ],
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Lot ${lotLabel(lot.lotNo)}',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+            Text(
+              [
+                if (lot.challanNo.isNotEmpty) 'Challan ${lot.challanNo}',
+                if (lot.colours.isNotEmpty) lot.colours.join(', '),
+              ].join(' · '),
+              style: TextStyle(color: scheme.onSurfaceVariant),
+            ),
+          ]),
+        ),
+      ]),
     );
   }
 }
 
-class _InchargeCard extends ConsumerWidget {
-  final _Job job;
+class _InchargeLine extends ConsumerWidget {
+  final Lot lot;
+  final LotLine line;
+  final LotGroup group;
   final AppRole role;
-  const _InchargeCard({required this.job, required this.role});
+  const _InchargeLine({required this.lot, required this.line, required this.group, required this.role});
 
   WorkType _type() {
     if (role == AppRole.stitch_incharge) {
-      return job.group?.type == GarmentType.pant ? WorkType.pant : WorkType.top;
+      return group.type == GarmentType.pant ? WorkType.pant : WorkType.top;
     }
     return role == AppRole.trim_incharge ? WorkType.trim : WorkType.iron;
   }
 
+  String _field() => role == AppRole.trim_incharge ? 'trimmer_id' : 'packer_id';
+  String _label() => '${group.colour} ${group.type.label} , ${line.size}';
+
   String? _assignedId() {
-    if (role == AppRole.stitch_incharge) return job.line.stage >= 1 ? job.line.jobberId : null;
-    return role == AppRole.trim_incharge ? job.line.trimmerId : job.line.packerId;
+    if (role == AppRole.stitch_incharge) return line.stage >= 1 ? line.jobberId : null;
+    return role == AppRole.trim_incharge ? line.trimmerId : line.packerId;
   }
 
-  Future<void> _assign(BuildContext context, WidgetRef ref, String workerId) async {
-    final repo = ref.read(lotsRepo);
+  Future<void> _do(BuildContext context, WidgetRef ref, Future<void> Function() fn, String ok) async {
     try {
-      if (role == AppRole.stitch_incharge) {
-        await repo.assignStitch(job.line, workerId, job.label);
-      } else {
-        await repo.assignWorker(
-            job.line, role == AppRole.trim_incharge ? 'trimmer_id' : 'packer_id', workerId, job.label);
-      }
+      await fn();
       ref.invalidate(duesProvider);
-      if (context.mounted) showSnack(context, tr(context, 'Assigned'));
-    } catch (e) {
-      if (context.mounted) showSnack(context, '$e', error: true);
-    }
-  }
-
-  Future<void> _decide(BuildContext context, WidgetRef ref, bool approve) async {
-    final repo = ref.read(lotsRepo);
-    try {
-      if (approve) {
-        await repo.approvePending(job.line, job.label);
-      } else {
-        await repo.rejectPending(job.line, job.label);
-      }
-      ref.invalidate(duesProvider);
-      if (context.mounted) {
-        showSnack(context, tr(context, approve ? 'Submission approved' : 'Submission rejected'));
-      }
+      if (context.mounted) showSnack(context, ok);
     } catch (e) {
       if (context.mounted) showSnack(context, '$e', error: true);
     }
@@ -382,6 +416,7 @@ class _InchargeCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
+    final repo = ref.read(lotsRepo);
     final workers = (ref.watch(workersProvider).valueOrNull ?? const <Worker>[])
         .where((w) => w.isActive && w.types.contains(_type()))
         .toList();
@@ -389,9 +424,9 @@ class _InchargeCard extends ConsumerWidget {
     final assignedId = _assignedId();
 
     Widget control;
-    if (job.line.isPending) {
-      final reason = (job.line.pendingReason ?? '').isNotEmpty ? ' · ${job.line.pendingReason}' : '';
-      final who = allNames[_assignedId()]?.fullName ?? '';
+    if (line.isPending) {
+      final reason = (line.pendingReason ?? '').isNotEmpty ? ' · ${line.pendingReason}' : '';
+      final who = allNames[assignedId]?.fullName ?? '';
       control = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Container(
           padding: const EdgeInsets.all(Gap.sm),
@@ -401,7 +436,7 @@ class _InchargeCard extends ConsumerWidget {
             if (who.isNotEmpty)
               Text('${tr(context, 'Submitted by')} $who',
                   style: const TextStyle(color: AppColors.warning, fontWeight: FontWeight.w700, fontSize: 12)),
-            Text('${job.line.pendingQty} ${tr(context, 'pcs')}$reason',
+            Text('${line.pendingQty} ${tr(context, 'pcs')}$reason',
                 style: const TextStyle(fontWeight: FontWeight.w600)),
           ]),
         ),
@@ -410,7 +445,8 @@ class _InchargeCard extends ConsumerWidget {
           Expanded(
             child: FilledButton.icon(
               style: const ButtonStyle(minimumSize: WidgetStatePropertyAll(Size(48, 48))),
-              onPressed: () => _decide(context, ref, true),
+              onPressed: () =>
+                  _do(context, ref, () => repo.approvePending(line, _label()), tr(context, 'Submission approved')),
               icon: const Icon(Icons.check),
               label: Text(tr(context, 'Approve')),
             ),
@@ -419,7 +455,8 @@ class _InchargeCard extends ConsumerWidget {
           Expanded(
             child: OutlinedButton.icon(
               style: const ButtonStyle(minimumSize: WidgetStatePropertyAll(Size(48, 48))),
-              onPressed: () => _decide(context, ref, false),
+              onPressed: () =>
+                  _do(context, ref, () => repo.rejectPending(line, _label()), tr(context, 'Submission rejected')),
               icon: const Icon(Icons.close),
               label: Text(tr(context, 'Reject')),
             ),
@@ -435,7 +472,12 @@ class _InchargeCard extends ConsumerWidget {
               decoration: InputDecoration(labelText: tr(context, 'Assign jobber'), border: const OutlineInputBorder()),
               items: [for (final w in workers) DropdownMenuItem(value: w.id, child: Text(w.fullName))],
               onChanged: (v) {
-                if (v != null) _assign(context, ref, v);
+                if (v == null) return;
+                if (role == AppRole.stitch_incharge) {
+                  _do(context, ref, () => repo.assignStitch(line, v, _label()), tr(context, 'Assigned'));
+                } else {
+                  _do(context, ref, () => repo.assignWorker(line, _field(), v, _label()), tr(context, 'Assigned'));
+                }
               },
             );
     } else {
@@ -447,6 +489,12 @@ class _InchargeCard extends ConsumerWidget {
               '${tr(context, 'Assigned to')} ${allNames[assignedId]?.fullName ?? '—'} · ${tr(context, 'waiting')}',
               style: TextStyle(color: scheme.onSurfaceVariant)),
         ),
+        TextButton(
+          onPressed: () => role == AppRole.stitch_incharge
+              ? _do(context, ref, () => repo.changeJobber(line, _label()), tr(context, 'Removed'))
+              : _do(context, ref, () => repo.changeWorker(line, _field(), _label()), tr(context, 'Removed')),
+          child: Text(tr(context, 'Change')),
+        ),
       ]);
     }
 
@@ -454,24 +502,9 @@ class _InchargeCard extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(children: [
-            if (job.lot.photoUrl.isNotEmpty) ...[
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child:
-                    SupaImage(bucket: StorageRepo.lotBucket, path: job.lot.photoUrl, width: 54, height: 54),
-              ),
-              const HGap(Gap.md),
-            ],
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(job.label, style: const TextStyle(fontWeight: FontWeight.w700)),
-                Text('${_piecesAt(job.line)} ${tr(context, 'pcs')}',
-                    style: TextStyle(color: scheme.onSurfaceVariant)),
-              ]),
-            ),
-          ]),
-          const VGap(Gap.md),
+          Text('${line.size}  ·  ${_piecesAt(line)} ${tr(context, 'pcs')}',
+              style: const TextStyle(fontWeight: FontWeight.w700)),
+          const VGap(Gap.sm),
           control,
         ],
       ),
