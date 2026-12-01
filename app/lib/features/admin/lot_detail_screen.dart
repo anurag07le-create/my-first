@@ -370,10 +370,23 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
             const Icon(Icons.hourglass_top, color: AppColors.warning, size: 18),
             const HGap(Gap.sm),
             Expanded(
-              child: Text(
-                '${tr(context, 'Submitted for approval')}: ${x.pendingQty} ${tr(context, 'pcs')}$reason',
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
+              child: Builder(builder: (_) {
+                final who = _name(switch (x.stage) {
+                  1 => x.jobberId,
+                  2 => x.qcBy,
+                  3 => x.trimmerId,
+                  4 => x.packerId,
+                  _ => null,
+                });
+                return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  if (who.isNotEmpty)
+                    Text('${tr(context, 'Submitted by')} $who',
+                        style: const TextStyle(
+                            color: AppColors.warning, fontWeight: FontWeight.w700, fontSize: 12)),
+                  Text('${x.pendingQty} ${tr(context, 'pcs')}$reason',
+                      style: const TextStyle(fontWeight: FontWeight.w600)),
+                ]);
+              }),
             ),
           ]),
         ),

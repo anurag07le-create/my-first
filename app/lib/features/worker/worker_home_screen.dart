@@ -391,13 +391,19 @@ class _InchargeCard extends ConsumerWidget {
     Widget control;
     if (job.line.isPending) {
       final reason = (job.line.pendingReason ?? '').isNotEmpty ? ' · ${job.line.pendingReason}' : '';
+      final who = allNames[_assignedId()]?.fullName ?? '';
       control = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Container(
           padding: const EdgeInsets.all(Gap.sm),
           decoration: BoxDecoration(
               color: AppColors.warning.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(10)),
-          child: Text('${tr(context, 'Submitted for approval')}: ${job.line.pendingQty} ${tr(context, 'pcs')}$reason',
-              style: const TextStyle(fontWeight: FontWeight.w600)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (who.isNotEmpty)
+              Text('${tr(context, 'Submitted by')} $who',
+                  style: const TextStyle(color: AppColors.warning, fontWeight: FontWeight.w700, fontSize: 12)),
+            Text('${job.line.pendingQty} ${tr(context, 'pcs')}$reason',
+                style: const TextStyle(fontWeight: FontWeight.w600)),
+          ]),
         ),
         const VGap(Gap.sm),
         Row(children: [
