@@ -15,15 +15,23 @@ enum AppRole {
   /// Human label (English; localise at the UI layer where needed).
   String get label => switch (this) {
         AppRole.admin => 'Admin',
-        AppRole.cutting => 'Cutting (create lots)',
-        AppRole.stitching => 'Stitching',
-        AppRole.qc => 'Quality check',
-        AppRole.trimming => 'Thread trimming',
-        AppRole.packing => 'Ironing & packing',
-        AppRole.stitch_incharge => 'Stitching incharge',
-        AppRole.trim_incharge => 'Trimming incharge',
-        AppRole.pack_incharge => 'Packing incharge',
+        AppRole.cutting => 'Cutting manager (create lots)',
+        AppRole.qc => 'QC manager',
+        AppRole.stitch_incharge => 'Stitching manager',
+        AppRole.trim_incharge => 'Trimming manager',
+        AppRole.pack_incharge => 'Packing manager',
+        AppRole.stitching => 'Stitching worker',
+        AppRole.trimming => 'Trimming worker',
+        AppRole.packing => 'Packing worker',
       };
+
+  /// Managers assign work and approve; they never see money.
+  bool get isManager =>
+      this == AppRole.cutting ||
+      this == AppRole.qc ||
+      this == AppRole.stitch_incharge ||
+      this == AppRole.trim_incharge ||
+      this == AppRole.pack_incharge;
 
   /// A jobber role does the hand-work at this stage (submits pieces).
   int? get jobberStage => switch (this) {

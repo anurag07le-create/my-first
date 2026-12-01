@@ -187,14 +187,10 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
               Text(tr(context, 'Give this person one or more accesses.'),
                   style: TextStyle(color: Theme.of(ctx).colorScheme.onSurfaceVariant, fontSize: 13)),
               const VGap(Gap.sm),
-              Wrap(spacing: Gap.sm, runSpacing: Gap.sm, children: [
-                for (final r in AppRole.values)
-                  FilterChip(
-                    label: Text(r.label),
-                    selected: sel.contains(r),
-                    onSelected: (s) => setS(() => s ? sel.add(r) : sel.remove(r)),
-                  ),
-              ]),
+              _RolePicker(
+                selected: sel,
+                onToggle: (r, s) => setS(() => s ? sel.add(r) : sel.remove(r)),
+              ),
             ]),
           ),
           actions: [
@@ -470,17 +466,10 @@ class _AddLoginDialogState extends ConsumerState<_AddLoginDialog> {
                       color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13)),
             ),
             const VGap(Gap.xs),
-            Wrap(
-              spacing: Gap.sm,
-              runSpacing: Gap.sm,
-              children: [
-                for (final r in AppRole.values)
-                  FilterChip(
-                    label: Text(r.label),
-                    selected: _roles.contains(r),
-                    onSelected: _busy ? null : (s) => setState(() => s ? _roles.add(r) : _roles.remove(r)),
-                  ),
-              ],
+            _RolePicker(
+              selected: _roles,
+              enabled: !_busy,
+              onToggle: (r, s) => setState(() => s ? _roles.add(r) : _roles.remove(r)),
             ),
           ],
         ),
@@ -498,6 +487,51 @@ class _AddLoginDialogState extends ConsumerState<_AddLoginDialog> {
               ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2))
               : Text(tr(context, 'Create')),
         ),
+      ],
+    );
+  }
+}
+
+/// Role chips grouped as Managers (assign, no money) / Workers (do work, paid) / Admin.
+class _RolePicker extends StatelessWidget {
+  final Set<AppRole> selected;
+  final void Function(AppRole role, bool on) onToggle;
+  final bool enabled;
+  const _RolePicker({required this.selected, required this.onToggle, this.enabled = true});
+
+  static const _groups = <(String, List<AppRole>)>[
+    ('Managers — assign work, no money', [
+      AppRole.cutting,
+      AppRole.stitch_incharge,
+      AppRole.qc,
+      AppRole.trim_incharge,
+      AppRole.pack_incharge,
+    ]),
+    ('Workers — do the work, get paid', [AppRole.stitching, AppRole.trimming, AppRole.packing]),
+    ('Admin — everything', [AppRole.admin]),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final g in _groups) ...[
+          Text(tr(context, g.$1),
+              style: TextStyle(color: scheme.primary, fontWeight: FontWeight.w700, fontSize: 12)),
+          const VGap(Gap.xs),
+          Wrap(spacing: Gap.sm, runSpacing: Gap.sm, children: [
+            for (final r in g.$2)
+              FilterChip(
+                label: Text(r.label),
+                selected: selected.contains(r),
+                onSelected: enabled ? (s) => onToggle(r, s) : null,
+              ),
+          ]),
+          const VGap(Gap.md),
+        ],
       ],
     );
   }

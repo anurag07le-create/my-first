@@ -130,8 +130,35 @@ class LotsRepo {
     await logEvent(lotId, 'Rates updated', fin: true);
   }
 
+  /// Distinct lots a worker is currently active on (assigned + still at their
+  /// work stage: stitching=1, trimming=3, packing=4). Used to cap active lots.
+  Future<Set<String>> workerActiveLots(String workerId) async {
+    final rows = await sb
+        .from('lot_lines')
+        .select('lot_id, stage, jobber_id, trimmer_id, packer_id')
+        .or('jobber_id.eq.$workerId,trimmer_id.eq.$workerId,packer_id.eq.$workerId');
+    final lots = <String>{};
+    for (final r in rows as List) {
+      final stage = (r['stage'] as num).toInt();
+      final active = (r['jobber_id'] == workerId && stage == 1) ||
+          (r['trimmer_id'] == workerId && stage == 3) ||
+          (r['packer_id'] == workerId && stage == 4);
+      if (active) lots.add(r['lot_id'] as String);
+    }
+    return lots;
+  }
+
+  /// A worker may hold at most 2 active lots at a time.
+  Future<void> _capActiveLots(String workerId, String lotId) async {
+    final active = await workerActiveLots(workerId);
+    if (active.length >= 2 && !active.contains(lotId)) {
+      throw Exception('This worker already has 2 active lots. Finish one before assigning another.');
+    }
+  }
+
   // ---- stage transitions (pass the current line so ts merges correctly) ----
   Future<void> assignStitch(LotLine x, String workerId, String label) async {
+    await _capActiveLots(workerId, x.lotId);
     final ts = {...x.ts, 'j': _now()};
     final res = await sb.from('lot_lines').update({'jobber_id': workerId, 'stage': 1, 'ts': ts}).eq('id', x.id).eq('stage', x.stage).select('id');
     if ((res as List).isEmpty) throw Exception('This job already changed — pull down to refresh.');
@@ -228,6 +255,7 @@ class LotsRepo {
 
   /// field: 'trimmer_id' or 'packer_id'
   Future<void> assignWorker(LotLine x, String field, String workerId, String label) async {
+    await _capActiveLots(workerId, x.lotId);
     final key = field == 'trimmer_id' ? 'tj' : 'ij';
     final ts = {...x.ts, key: _now()};
     await sb.from('lot_lines').update({field: workerId, 'ts': ts}).eq('id', x.id);
