@@ -370,6 +370,7 @@ export const translations: Record<string, Record<string, string>> = {
     'Admin — everything': 'एडमिन — सब कुछ',
     'This worker already has 2 active lots. Finish one before assigning another.':
       'इस कारीगर के पास पहले से 2 चालू लॉट हैं। दूसरा सौंपने से पहले एक पूरा करें।',
+    'Change': 'बदलें',
   },
   gu: {
     'Home': 'હોમ',
@@ -737,5 +738,6 @@ export const translations: Record<string, Record<string, string>> = {
     'Admin — everything': 'એડમિન — બધું',
     'This worker already has 2 active lots. Finish one before assigning another.':
       'આ કારીગર પાસે પહેલેથી 2 ચાલુ લૉટ છે. બીજો સોંપતા પહેલા એક પૂરો કરો.',
+    'Change': 'બદલો',
   },
 };

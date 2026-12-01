@@ -37,6 +37,8 @@ import {
   assignWorker,
   approvePending,
   rejectPending,
+  changeJobber,
+  changeWorker,
 } from '@/lib/db/lots';
 import { piecesAt } from './_lib';
 import { ReceiveDialog } from './_ReceiveDialog';
@@ -247,20 +249,80 @@ function QcCard({ job, onDone }: { job: Job; onDone: () => void }) {
 }
 
 // --------------------------------------------------------------- incharge tab
+/** Manager (incharge) department view — grouped like the admin's lot section,
+ *  scoped to this manager's stage: lot header → colour/garment → line cards. */
 function InchargeView({ role, jobs, reload }: { role: AppRole; jobs: Job[]; reload: () => void }) {
   const t = useT();
   if (jobs.length === 0)
     return <EmptyState icon={<IconCheck size={48} />} title={t('Nothing to assign or approve')} />;
+
+  // jobs arrive sorted by lot (desc) then idx — group by lot, then by group.
+  const order: Lot[] = [];
+  const byLot = new Map<string, { lot: Lot; groups: Map<string, { group?: LotGroup; items: Job[] }> }>();
+  for (const j of jobs) {
+    let e = byLot.get(j.lot.id);
+    if (!e) {
+      e = { lot: j.lot, groups: new Map() };
+      byLot.set(j.lot.id, e);
+      order.push(j.lot);
+    }
+    const gid = j.group?.id ?? '_';
+    let g = e.groups.get(gid);
+    if (!g) {
+      g = { group: j.group, items: [] };
+      e.groups.set(gid, g);
+    }
+    g.items.push(j);
+  }
+
   return (
-    <div className="grid gap-3 md:grid-cols-2">
-      {jobs.map((j) => (
-        <InchargeCard key={j.line.id} job={j} role={role} onDone={reload} />
-      ))}
+    <div className="flex flex-col gap-7">
+      {order.map((lot) => {
+        const e = byLot.get(lot.id)!;
+        return (
+          <div key={lot.id} className="flex flex-col gap-2.5">
+            <LotHeaderCard lot={lot} />
+            {[...e.groups.values()].map((g, gi) => (
+              <div key={gi} className="flex flex-col gap-2">
+                {g.group && (
+                  <div className="px-1 pt-1 font-head text-sm font-bold text-ink">
+                    {g.group.colour} {t(garmentLabel[g.group.type])}
+                  </div>
+                )}
+                {g.items.map((j) => (
+                  <InchargeLine key={j.line.id} job={j} role={role} onDone={reload} />
+                ))}
+              </div>
+            ))}
+          </div>
+        );
+      })}
     </div>
   );
 }
 
-function InchargeCard({ job, role, onDone }: { job: Job; role: AppRole; onDone: () => void }) {
+function LotHeaderCard({ lot }: { lot: Lot }) {
+  const t = useT();
+  const meta = [
+    lot.challanNo ? `${t('Challan')} ${lot.challanNo}` : '',
+    lot.colours.length ? lot.colours.join(', ') : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  return (
+    <Card className="flex items-center gap-3 p-3">
+      {lot.photoUrl && <LotPhoto lot={lot} className="h-[60px] w-[60px] shrink-0" />}
+      <div className="min-w-0">
+        <div className="font-head text-base font-extrabold text-ink">
+          {t('Lot')} {lotLabel(lot.lotNo)}
+        </div>
+        {meta && <div className="truncate text-sm text-muted">{meta}</div>}
+      </div>
+    </Card>
+  );
+}
+
+function InchargeLine({ job, role, onDone }: { job: Job; role: AppRole; onDone: () => void }) {
   const t = useT();
   const toast = useToast();
   const workers = useWorkers().data;
@@ -269,6 +331,7 @@ function InchargeCard({ job, role, onDone }: { job: Job; role: AppRole; onDone: 
 
   const type: WorkType =
     role === 'stitch_incharge' ? (job.group?.type === 'pant' ? 'pant' : 'top') : role === 'trim_incharge' ? 'trim' : 'iron';
+  const field: 'trimmer_id' | 'packer_id' = role === 'trim_incharge' ? 'trimmer_id' : 'packer_id';
   const assignedId: string | null =
     role === 'stitch_incharge'
       ? job.line.stage >= 1
@@ -300,9 +363,11 @@ function InchargeCard({ job, role, onDone }: { job: Job; role: AppRole; onDone: 
       () =>
         role === 'stitch_incharge'
           ? assignStitch(job.line, workerId, job.label)
-          : assignWorker(job.line, role === 'trim_incharge' ? 'trimmer_id' : 'packer_id', workerId, job.label),
+          : assignWorker(job.line, field, workerId, job.label),
       'Assigned',
     );
+  const change = () =>
+    run(() => (role === 'stitch_incharge' ? changeJobber(job.line, job.label) : changeWorker(job.line, field, job.label)), 'Removed');
 
   let control: React.ReactNode;
   if (job.line.isPending) {
@@ -318,19 +383,10 @@ function InchargeCard({ job, role, onDone }: { job: Job; role: AppRole; onDone: 
           </div>
         </div>
         <div className="grid grid-cols-2 gap-2">
-          <Button
-            busy={busy}
-            icon={<IconCheck size={18} />}
-            onClick={() => run(() => approvePending(job.line, job.label), 'Submission approved')}
-          >
+          <Button busy={busy} icon={<IconCheck size={18} />} onClick={() => run(() => approvePending(job.line, job.label), 'Submission approved')}>
             {t('Approve')}
           </Button>
-          <Button
-            variant="outline"
-            disabled={busy}
-            icon={<IconClose size={18} />}
-            onClick={() => run(() => rejectPending(job.line, job.label), 'Submission rejected')}
-          >
+          <Button variant="outline" disabled={busy} icon={<IconClose size={18} />} onClick={() => run(() => rejectPending(job.line, job.label), 'Submission rejected')}>
             {t('Reject')}
           </Button>
         </div>
@@ -341,36 +397,26 @@ function InchargeCard({ job, role, onDone }: { job: Job; role: AppRole; onDone: 
       options.length === 0 ? (
         <p className="text-sm font-semibold text-danger">{t('No workers available for this job. Add one in Team.')}</p>
       ) : (
-        <Select
-          label={t('Assign jobber')}
-          value=""
-          disabled={busy}
-          placeholder={t('Select')}
-          options={options}
-          onChange={(e) => e.target.value && assign(e.target.value)}
-        />
+        <Select label={t('Assign jobber')} value="" disabled={busy} placeholder={t('Select')} options={options} onChange={(e) => e.target.value && assign(e.target.value)} />
       );
   } else {
     control = (
       <div className="flex items-center gap-2 text-sm text-muted">
         <IconClock size={18} className="shrink-0 text-warning" />
-        <span>
+        <span className="flex-1 truncate">
           {t('Assigned to')} {names[assignedId]?.fullName ?? '—'} · {t('waiting')}
         </span>
+        <Button variant="ghost" size="sm" disabled={busy} onClick={change}>
+          {t('Change')}
+        </Button>
       </div>
     );
   }
 
   return (
-    <Card className="flex flex-col gap-3 p-4">
-      <div className="flex items-center gap-3">
-        <LotPhoto lot={job.lot} className="h-[54px] w-[54px] shrink-0" />
-        <div className="min-w-0 flex-1">
-          <div className="font-head font-bold text-ink">{job.label}</div>
-          <div className="num text-sm text-muted">
-            {piecesAt(job.line)} {t('pcs')}
-          </div>
-        </div>
+    <Card className="flex flex-col gap-2.5 p-3.5">
+      <div className="num font-head text-sm font-bold text-ink">
+        {job.line.size} · {piecesAt(job.line)} {t('pcs')}
       </div>
       {control}
     </Card>
