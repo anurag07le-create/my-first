@@ -371,6 +371,9 @@ export const translations: Record<string, Record<string, string>> = {
     'This worker already has 2 active lots. Finish one before assigning another.':
       'इस कारीगर के पास पहले से 2 चालू लॉट हैं। दूसरा सौंपने से पहले एक पूरा करें।',
     'Change': 'बदलें',
+    'Done — enter pieces': 'हो गया — पीस डालें',
+    'Received': 'प्राप्त हुआ',
+    'Your manager records this when done': 'काम होने पर आपका मैनेजर इसे दर्ज करेगा',
   },
   gu: {
     'Home': 'હોમ',
@@ -739,5 +742,8 @@ export const translations: Record<string, Record<string, string>> = {
     'This worker already has 2 active lots. Finish one before assigning another.':
       'આ કારીગર પાસે પહેલેથી 2 ચાલુ લૉટ છે. બીજો સોંપતા પહેલા એક પૂરો કરો.',
     'Change': 'બદલો',
+    'Done — enter pieces': 'થઈ ગયું — પીસ ઉમેરો',
+    'Received': 'પ્રાપ્ત થયું',
+    'Your manager records this when done': 'કામ થયા પછી તમારો મેનેજર આ નોંધશે',
   },
 };

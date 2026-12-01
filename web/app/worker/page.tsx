@@ -25,7 +25,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { LoadingView, ErrorView } from '@/components/ui/Spinner';
 import { Segmented } from '@/components/ui/Segmented';
 import { Select } from '@/components/ui/Select';
-import { IconCheck, IconClock, IconShirt, IconPlus, IconClose } from '@/components/icons';
+import { IconCheck, IconClock, IconShirt, IconPlus, IconClose, IconEye, IconPerson } from '@/components/icons';
 import { Button } from '@/components/ui/Button';
 import { useToast } from '@/components/ui/Toast';
 import { SupaImage } from '@/components/SupaImage';
@@ -39,6 +39,7 @@ import {
   rejectPending,
   changeJobber,
   changeWorker,
+  managerReceive,
 } from '@/lib/db/lots';
 import { piecesAt } from './_lib';
 import { ReceiveDialog } from './_ReceiveDialog';
@@ -166,27 +167,20 @@ function Nothing() {
 }
 
 // ----------------------------------------------------------------- jobber tab
-function JobberList({ jobs, reload }: { jobs: Job[]; reload: () => void }) {
-  const [receiving, setReceiving] = useState<Job | null>(null);
+// Workers are VIEW-ONLY: they see their assigned work but do not submit pieces.
+// Their manager records the finished pieces on their behalf (managerReceive).
+function JobberList({ jobs }: { jobs: Job[]; reload: () => void }) {
   if (jobs.length === 0) return <Nothing />;
   return (
-    <>
-      <div className="grid gap-3 md:grid-cols-2">
-        {jobs.map((j) => (
-          <JobCard key={j.line.id} job={j} onEnter={() => setReceiving(j)} />
-        ))}
-      </div>
-      <ReceiveDialog
-        job={receiving}
-        max={receiving ? piecesAt(receiving.line) : 0}
-        onClose={() => setReceiving(null)}
-        onDone={reload}
-      />
-    </>
+    <div className="grid gap-3 md:grid-cols-2">
+      {jobs.map((j) => (
+        <JobCard key={j.line.id} job={j} />
+      ))}
+    </div>
   );
 }
 
-function JobCard({ job, onEnter }: { job: Job; onEnter: () => void }) {
+function JobCard({ job }: { job: Job }) {
   const t = useT();
   return (
     <Card className="flex flex-col gap-3 p-4">
@@ -199,9 +193,10 @@ function JobCard({ job, onEnter }: { job: Job; onEnter: () => void }) {
           <span>{t('Submitted — waiting for approval')}</span>
         </div>
       ) : (
-        <Button size="lg" fullWidth icon={<IconCheck size={20} />} onClick={onEnter}>
-          {t('Mark done, enter pieces')}
-        </Button>
+        <div className="flex items-center gap-2 rounded-md bg-primary/10 px-3 py-3 text-sm font-semibold text-primary">
+          <IconEye size={18} className="shrink-0" />
+          <span>{t('Your manager records this when done')}</span>
+        </div>
       )}
     </Card>
   );
@@ -253,6 +248,7 @@ function QcCard({ job, onDone }: { job: Job; onDone: () => void }) {
  *  scoped to this manager's stage: lot header → colour/garment → line cards. */
 function InchargeView({ role, jobs, reload }: { role: AppRole; jobs: Job[]; reload: () => void }) {
   const t = useT();
+  const [receiving, setReceiving] = useState<Job | null>(null);
   if (jobs.length === 0)
     return <EmptyState icon={<IconCheck size={48} />} title={t('Nothing to assign or approve')} />;
 
@@ -276,28 +272,48 @@ function InchargeView({ role, jobs, reload }: { role: AppRole; jobs: Job[]; relo
   }
 
   return (
-    <div className="flex flex-col gap-7">
-      {order.map((lot) => {
-        const e = byLot.get(lot.id)!;
-        return (
-          <div key={lot.id} className="flex flex-col gap-2.5">
-            <LotHeaderCard lot={lot} />
-            {[...e.groups.values()].map((g, gi) => (
-              <div key={gi} className="flex flex-col gap-2">
-                {g.group && (
-                  <div className="px-1 pt-1 font-head text-sm font-bold text-ink">
-                    {g.group.colour} {t(garmentLabel[g.group.type])}
-                  </div>
-                )}
-                {g.items.map((j) => (
-                  <InchargeLine key={j.line.id} job={j} role={role} onDone={reload} />
-                ))}
-              </div>
-            ))}
-          </div>
-        );
-      })}
-    </div>
+    <>
+      <div className="flex flex-col gap-7">
+        {order.map((lot) => {
+          const e = byLot.get(lot.id)!;
+          return (
+            <div key={lot.id} className="flex flex-col gap-2.5">
+              <LotHeaderCard lot={lot} />
+              {[...e.groups.values()].map((g, gi) => (
+                <div key={gi} className="flex flex-col gap-2">
+                  {g.group && (
+                    <div className="px-1 pt-1 font-head text-sm font-bold text-ink">
+                      {g.group.colour} {t(garmentLabel[g.group.type])}
+                    </div>
+                  )}
+                  {g.items.map((j) => (
+                    <InchargeLine
+                      key={j.line.id}
+                      job={j}
+                      role={role}
+                      onDone={reload}
+                      onReceive={() => setReceiving(j)}
+                    />
+                  ))}
+                </div>
+              ))}
+            </div>
+          );
+        })}
+      </div>
+      <ReceiveDialog
+        job={receiving}
+        max={receiving ? piecesAt(receiving.line) : 0}
+        onClose={() => setReceiving(null)}
+        onDone={reload}
+        savedMessage="Received"
+        onSave={
+          receiving
+            ? (qty, reason) => managerReceive(receiving.line, qty, reason, receiving.label)
+            : undefined
+        }
+      />
+    </>
   );
 }
 
@@ -322,7 +338,17 @@ function LotHeaderCard({ lot }: { lot: Lot }) {
   );
 }
 
-function InchargeLine({ job, role, onDone }: { job: Job; role: AppRole; onDone: () => void }) {
+function InchargeLine({
+  job,
+  role,
+  onDone,
+  onReceive,
+}: {
+  job: Job;
+  role: AppRole;
+  onDone: () => void;
+  onReceive: () => void;
+}) {
   const t = useT();
   const toast = useToast();
   const workers = useWorkers().data;
@@ -401,13 +427,18 @@ function InchargeLine({ job, role, onDone }: { job: Job; role: AppRole; onDone: 
       );
   } else {
     control = (
-      <div className="flex items-center gap-2 text-sm text-muted">
-        <IconClock size={18} className="shrink-0 text-warning" />
-        <span className="flex-1 truncate">
-          {t('Assigned to')} {names[assignedId]?.fullName ?? '—'} · {t('waiting')}
-        </span>
-        <Button variant="ghost" size="sm" disabled={busy} onClick={change}>
-          {t('Change')}
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center gap-2 text-sm text-muted">
+          <IconPerson size={18} className="shrink-0 text-primary" />
+          <span className="flex-1 truncate">
+            {t('Assigned to')} {names[assignedId]?.fullName ?? '—'}
+          </span>
+          <Button variant="ghost" size="sm" disabled={busy} onClick={change}>
+            {t('Change')}
+          </Button>
+        </div>
+        <Button size="md" fullWidth icon={<IconCheck size={18} />} onClick={onReceive}>
+          {t('Done — enter pieces')}
         </Button>
       </div>
     );

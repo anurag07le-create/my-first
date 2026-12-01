@@ -15,20 +15,27 @@ interface JobLike {
 }
 
 /**
- * Worker submits received pieces (+ reason if fewer) for admin approval.
- * No work photo on submit (matches the mobile app). The submitter is stamped as
- * the stage's worker (via ensure_my_worker) so Pay credits them.
+ * Enter-pieces sheet (qty + reason if fewer). No work photo (matches the mobile
+ * app). Two modes:
+ *  - default: a WORKER submits for approval — stamped as the stage's worker via
+ *    ensure_my_worker so Pay credits them (legacy path, kept for reuse).
+ *  - `onSave` given: the caller records the pieces itself (e.g. a MANAGER calling
+ *    managerReceive on the assigned worker's behalf). `savedMessage` toasts on OK.
  */
 export function ReceiveDialog({
   job,
   max,
   onClose,
   onDone,
+  onSave,
+  savedMessage,
 }: {
   job: JobLike | null;
   max: number;
   onClose: () => void;
   onDone: () => void;
+  onSave?: (qty: number, reason: string | null) => Promise<void>;
+  savedMessage?: string;
 }) {
   const t = useT();
   const toast = useToast();
@@ -61,9 +68,15 @@ export function ReceiveDialog({
     }
     setBusy(true);
     try {
-      const wid = await ensureMyWorker();
-      await recordReceived(job.line, n, n < max ? reason.trim() : null, job.label, '', wid);
-      toast.show(t('Submitted for approval'));
+      const r = n < max ? reason.trim() : null;
+      if (onSave) {
+        await onSave(n, r);
+        toast.show(t(savedMessage ?? 'Received'));
+      } else {
+        const wid = await ensureMyWorker();
+        await recordReceived(job.line, n, r, job.label, '', wid);
+        toast.show(t('Submitted for approval'));
+      }
       onDone();
       onClose();
     } catch (e: any) {

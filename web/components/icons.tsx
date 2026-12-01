@@ -49,6 +49,7 @@ import {
   Phone,
   IndianRupee,
   Scissors,
+  Eye,
   type LucideProps,
 } from 'lucide-react';
 
@@ -107,3 +108,4 @@ export const IconEdit = mk(Pencil);
 export const IconPhone = mk(Phone);
 export const IconRupee = mk(IndianRupee);
 export const IconScissors = mk(Scissors);
+export const IconEye = mk(Eye);

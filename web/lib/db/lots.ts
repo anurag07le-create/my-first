@@ -290,6 +290,47 @@ export async function qcApprove(x: LotLine, label: string, workerId?: string | n
   await logEvent(x.lotId, `QC approved: ${label}`);
 }
 
+/**
+ * A manager records the assigned worker's completed pieces and advances the
+ * stage directly (workers only view; the manager receives on their behalf).
+ * The already-assigned worker keeps the credit, so Pay stays correct. There is
+ * no pending/approval step — the manager recording IS the check.
+ */
+export async function managerReceive(
+  x: LotLine,
+  qty: number,
+  reason: string | null,
+  label: string,
+): Promise<void> {
+  const ts = { ...x.ts };
+  const upd: Record<string, any> = {};
+  let ev: string;
+  if (x.stage === 1) {
+    Object.assign(upd, { recv_stitch: qty, reason_stitch: reason, stage: 2 });
+    ts['2'] = nowIso();
+    ev = 'Stitching received';
+  } else if (x.stage === 3) {
+    Object.assign(upd, { recv_trim: qty, reason_trim: reason, stage: 4 });
+    ts['4'] = nowIso();
+    ev = 'Trimming received';
+  } else {
+    Object.assign(upd, { recv_iron: qty, reason_iron: reason, stage: 5 });
+    ts['5'] = nowIso();
+    ev = 'Packing received';
+  }
+  upd.ts = ts;
+  const { data, error } = await sb
+    .from('lot_lines')
+    .update(upd)
+    .eq('id', x.id)
+    .eq('stage', x.stage)
+    .select('id');
+  if (error) throw error;
+  if (!data || data.length === 0) throw new Error('This job already moved on — refresh.');
+  const short = reason != null && reason !== '' ? ` (${reason})` : '';
+  await logEvent(x.lotId, `${ev}: ${label}, ${qty}${short}`);
+}
+
 /** field: 'trimmer_id' or 'packer_id' */
 export async function assignWorker(
   x: LotLine,
