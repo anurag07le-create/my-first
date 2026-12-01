@@ -345,6 +345,16 @@ export const translations: Record<string, Record<string, string>> = {
     'Install My First': 'माय फर्स्ट इंस्टॉल करें',
     'Add it to your desktop for quick access.': 'तुरंत पहुँच के लिए इसे अपने डेस्कटॉप पर जोड़ें।',
     'Install': 'इंस्टॉल करें',
+    // --- jobber / incharge roles ---
+    'Cutting (create lots)': 'कटिंग (लॉट बनाएं)',
+    'Stitching incharge': 'सिलाई इंचार्ज',
+    'Trimming incharge': 'धागा कटाई इंचार्ज',
+    'Packing incharge': 'पैकिंग इंचार्ज',
+    'QC pass': 'QC पास',
+    'Nothing to assign or approve': 'सौंपने या मंजूर करने को कुछ नहीं',
+    'Assigned to': 'सौंपा गया',
+    'waiting': 'इंतज़ार',
+    'No workers available for this job. Add one in Team.': 'इस काम के लिए कोई कारीगर नहीं है। टीम में जाकर जोड़ें।',
   },
   gu: {
     'Home': 'હોમ',
@@ -687,5 +697,15 @@ export const translations: Record<string, Record<string, string>> = {
     'Install My First': 'માય ફર્સ્ટ ઇન્સ્ટૉલ કરો',
     'Add it to your desktop for quick access.': 'ઝડપી ઍક્સેસ માટે તેને તમારા ડેસ્કટૉપ પર ઉમેરો.',
     'Install': 'ઇન્સ્ટૉલ કરો',
+    // --- jobber / incharge roles ---
+    'Cutting (create lots)': 'કટિંગ (લૉટ બનાવો)',
+    'Stitching incharge': 'સિલાઈ ઇન્ચાર્જ',
+    'Trimming incharge': 'દોરા કાપણી ઇન્ચાર્જ',
+    'Packing incharge': 'પૅકિંગ ઇન્ચાર્જ',
+    'QC pass': 'QC પાસ',
+    'Nothing to assign or approve': 'સોંપવા કે મંજૂર કરવા કંઈ નથી',
+    'Assigned to': 'સોંપાયું',
+    'waiting': 'રાહ',
+    'No workers available for this job. Add one in Team.': 'આ કામ માટે કોઈ કારીગર નથી. ટીમમાં જઈને ઉમેરો.',
   },
 };

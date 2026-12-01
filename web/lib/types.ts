@@ -32,19 +32,55 @@ export function asRates(v: unknown): Record<string, number> {
 }
 
 // ----------------------------------- enums ----------------------------------
-export type AppRole = 'admin' | 'cutting' | 'stitching' | 'qc' | 'trimming' | 'packing';
-export const APP_ROLES: AppRole[] = ['admin', 'cutting', 'stitching', 'qc', 'trimming', 'packing'];
+// Jobbers (stitching/trimming/packing) do the hand-work at a stage. "Incharge"
+// roles (stitch/trim/pack) are team members who assign jobbers + approve work.
+// qc = a team action; cutting = create-lots access.
+export type AppRole =
+  | 'admin'
+  | 'cutting'
+  | 'stitching'
+  | 'qc'
+  | 'trimming'
+  | 'packing'
+  | 'stitch_incharge'
+  | 'trim_incharge'
+  | 'pack_incharge';
+export const APP_ROLES: AppRole[] = [
+  'admin',
+  'cutting',
+  'stitching',
+  'qc',
+  'trimming',
+  'packing',
+  'stitch_incharge',
+  'trim_incharge',
+  'pack_incharge',
+];
 export const appRoleLabel: Record<AppRole, string> = {
   admin: 'Admin',
-  cutting: 'Cutting',
+  cutting: 'Cutting (create lots)',
   stitching: 'Stitching',
   qc: 'Quality check',
   trimming: 'Thread trimming',
   packing: 'Ironing & packing',
+  stitch_incharge: 'Stitching incharge',
+  trim_incharge: 'Trimming incharge',
+  pack_incharge: 'Packing incharge',
 };
 export function appRoleFromDb(s?: string | null): AppRole | null {
   return (APP_ROLES as string[]).includes(s ?? '') ? (s as AppRole) : null;
 }
+
+/** A jobber role does the hand-work at this stage (submits pieces). */
+export function jobberStage(r: AppRole): number | null {
+  return r === 'stitching' ? 1 : r === 'trimming' ? 3 : r === 'packing' ? 4 : null;
+}
+/** An incharge role assigns jobbers to + approves this work stage. */
+export function inchargeStage(r: AppRole): number | null {
+  return r === 'stitch_incharge' ? 1 : r === 'trim_incharge' ? 3 : r === 'pack_incharge' ? 4 : null;
+}
+export const isJobberRole = (r: AppRole) => jobberStage(r) != null;
+export const isInchargeRole = (r: AppRole) => inchargeStage(r) != null;
 
 export type WorkType = 'cut' | 'top' | 'pant' | 'trim' | 'qc' | 'iron';
 export const WORK_TYPES: WorkType[] = ['cut', 'top', 'pant', 'trim', 'qc', 'iron'];

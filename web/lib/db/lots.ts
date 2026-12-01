@@ -245,14 +245,15 @@ export async function rejectPending(x: LotLine, label: string): Promise<void> {
   await logEvent(x.lotId, `Submission rejected: ${label}`);
 }
 
-export async function qcApprove(x: LotLine, label: string): Promise<void> {
+/**
+ * QC passes a line (stage 2 → 3) directly. When a QC team member does it from
+ * the team UI, pass their payable workerId to stamp qc_by (Pay attribution).
+ */
+export async function qcApprove(x: LotLine, label: string, workerId?: string | null): Promise<void> {
   const ts = { ...x.ts, '3': nowIso() };
-  const { data, error } = await sb
-    .from('lot_lines')
-    .update({ stage: 3, ts })
-    .eq('id', x.id)
-    .eq('stage', 2)
-    .select('id');
+  const upd: Record<string, any> = { stage: 3, ts };
+  if (workerId) upd.qc_by = workerId;
+  const { data, error } = await sb.from('lot_lines').update(upd).eq('id', x.id).eq('stage', 2).select('id');
   if (error) throw error;
   if (!data || data.length === 0) throw new Error('This job already moved on — refresh.');
   await logEvent(x.lotId, `QC approved: ${label}`);
