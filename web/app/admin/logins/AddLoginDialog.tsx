@@ -4,12 +4,12 @@ import { useState } from 'react';
 import { Dialog } from '@/components/ui/Dialog';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { ChipGroup } from '@/components/ui/Segmented';
+import { RolePicker } from './_RolePicker';
 import { useToast } from '@/components/ui/Toast';
 import { useT } from '@/lib/i18n/context';
 import { adminCreateUser } from '@/lib/db/auth';
 import { sb } from '@/lib/supabase/client';
-import { APP_ROLES, appRoleLabel, type AppRole } from '@/lib/types';
+import { type AppRole } from '@/lib/types';
 
 /** Mirrors _AddLoginDialog in team_screen.dart (multi-select access, 6-digit temp PIN). */
 export function AddLoginDialog({
@@ -104,12 +104,8 @@ export function AddLoginDialog({
           onChange={(e) => setMobile(e.target.value)}
         />
         <div>
-          <p className="mb-1.5 text-sm font-semibold text-ink">{t('Access (pick one or more)')}</p>
-          <ChipGroup
-            selected={roles}
-            onToggle={toggle}
-            options={APP_ROLES.map((r) => ({ value: r, label: t(appRoleLabel[r]) }))}
-          />
+          <p className="mb-2 text-sm font-semibold text-ink">{t('Access (pick one or more)')}</p>
+          <RolePicker selected={roles} onToggle={toggle} />
         </div>
       </div>
     </Dialog>

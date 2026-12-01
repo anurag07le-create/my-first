@@ -9,7 +9,7 @@ import { useT } from '@/lib/i18n/context';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { signOut } from '@/lib/db/auth';
 import { usePendingLines, useWorkshop } from '@/lib/hooks/data';
-import { appRoleLabel } from '@/lib/types';
+import { appRoleLabel, isJobberRole } from '@/lib/types';
 import { adminGroups, adminPrimary, adminSecondary, moreItem, workerNav, type NavItem } from '@/lib/nav';
 import { CountBadge } from '@/components/ui/Badge';
 import { Avatar } from '@/components/ui/Avatar';
@@ -67,8 +67,11 @@ export function AppShell({ variant, children }: { variant: 'admin' | 'worker'; c
   const roleLabel = profile?.role ? appRoleLabel[profile.role] : variant === 'admin' ? 'Admin' : 'Worker';
   const name = profile?.fullName || (variant === 'admin' ? 'Admin' : 'Worker');
 
-  const groups = variant === 'admin' ? adminGroups : [{ labelKey: '', items: workerNav }];
-  const primary = variant === 'admin' ? adminPrimary : workerNav;
+  // Managers see no money: "My pay" only for a person with a worker (jobber) role.
+  const hasWorkerPay = (profile?.roles ?? []).some(isJobberRole);
+  const wNav = hasWorkerPay ? workerNav : workerNav.filter((i) => i.href !== '/worker/pay');
+  const groups = variant === 'admin' ? adminGroups : [{ labelKey: '', items: wNav }];
+  const primary = variant === 'admin' ? adminPrimary : wNav;
 
   // --- sidebar nav link ---
   const NavLink = ({ item }: { item: NavItem }) => {

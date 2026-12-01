@@ -115,7 +115,38 @@ export async function setRates(lotId: string, rates: Record<string, number>): Pr
 }
 
 // ---- stage transitions (pass the current line so ts merges correctly) ----
+/**
+ * Distinct lots where this worker is the ACTIVE assignee: jobber at stitching
+ * (stage 1), trimmer at trimming (3), or packer at packing (4).
+ */
+export async function workerActiveLots(workerId: string): Promise<Set<string>> {
+  const { data, error } = await sb
+    .from('lot_lines')
+    .select('lot_id, stage, jobber_id, trimmer_id, packer_id')
+    .or(`jobber_id.eq.${workerId},trimmer_id.eq.${workerId},packer_id.eq.${workerId}`);
+  if (error) throw error;
+  const lots = new Set<string>();
+  for (const r of data ?? []) {
+    const stage = Number(r.stage);
+    const active =
+      (r.jobber_id === workerId && stage === 1) ||
+      (r.trimmer_id === workerId && stage === 3) ||
+      (r.packer_id === workerId && stage === 4);
+    if (active) lots.add(r.lot_id as string);
+  }
+  return lots;
+}
+
+/** A worker may hold at most 2 active lots at once. */
+async function capActiveLots(workerId: string, lotId: string): Promise<void> {
+  const active = await workerActiveLots(workerId);
+  if (active.size >= 2 && !active.has(lotId)) {
+    throw new Error('This worker already has 2 active lots. Finish one before assigning another.');
+  }
+}
+
 export async function assignStitch(x: LotLine, workerId: string, label: string): Promise<void> {
+  await capActiveLots(workerId, x.lotId);
   const ts = { ...x.ts, j: nowIso() };
   const { data, error } = await sb
     .from('lot_lines')
@@ -266,6 +297,7 @@ export async function assignWorker(
   workerId: string,
   label: string,
 ): Promise<void> {
+  await capActiveLots(workerId, x.lotId);
   const key = field === 'trimmer_id' ? 'tj' : 'ij';
   const ts = { ...x.ts, [key]: nowIso() };
   const { error } = await sb.from('lot_lines').update({ [field]: workerId, ts }).eq('id', x.id);

@@ -5,7 +5,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { Card, SectionTitle } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { ChipGroup } from '@/components/ui/Segmented';
+import { RolePicker } from './_RolePicker';
 import { Dialog, ConfirmDialog } from '@/components/ui/Dialog';
 import { LoadingView, ErrorView } from '@/components/ui/Spinner';
 import { Avatar } from '@/components/ui/Avatar';
@@ -15,7 +15,7 @@ import { useAuth } from '@/components/providers/AuthProvider';
 import { useT } from '@/lib/i18n/context';
 import { sb } from '@/lib/supabase/client';
 import { adminResetPin } from '@/lib/db/auth';
-import { APP_ROLES, appRoleFromDb, appRoleLabel, type AppRole } from '@/lib/types';
+import { appRoleFromDb, appRoleLabel, type AppRole } from '@/lib/types';
 import { AddLoginDialog } from './AddLoginDialog';
 
 type Row = Record<string, any>;
@@ -351,12 +351,11 @@ export default function LoginsPage() {
           <div className="space-y-3">
             <p className="font-bold text-ink">{nameOf(rolesFor)}</p>
             <p className="text-sm text-muted">{t('Give this person one or more accesses.')}</p>
-            <ChipGroup
+            <RolePicker
               selected={rolesSel}
-              onToggle={(v) =>
-                setRolesSel((s) => (s.includes(v as AppRole) ? s.filter((x) => x !== v) : [...s, v as AppRole]))
+              onToggle={(r) =>
+                setRolesSel((s) => (s.includes(r) ? s.filter((x) => x !== r) : [...s, r]))
               }
-              options={APP_ROLES.map((r) => ({ value: r, label: t(appRoleLabel[r]) }))}
             />
           </div>
         )}

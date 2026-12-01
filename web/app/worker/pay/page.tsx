@@ -1,10 +1,11 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
+import { useRouter } from 'next/navigation';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { useT } from '@/lib/i18n/context';
 import { useRealtimeList } from '@/lib/hooks/useRealtime';
-import { parseLotLine } from '@/lib/types';
+import { parseLotLine, isJobberRole } from '@/lib/types';
 import type { LotLine } from '@/lib/types';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Card } from '@/components/ui/Card';
@@ -19,8 +20,14 @@ import { paySpec } from '../_lib';
  */
 export default function WorkerPayPage() {
   const t = useT();
-  const { profile } = useAuth();
+  const router = useRouter();
+  const { profile, loading } = useAuth();
   const roles = profile?.roles ?? (profile?.role ? [profile.role] : []);
+  // Managers see no money: only a worker (jobber) role gets My pay.
+  useEffect(() => {
+    if (!loading && profile && !roles.some(isJobberRole)) router.replace('/worker');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, profile, router]);
   const specs = useMemo(
     () => roles.map(paySpec).filter(Boolean) as { key: string; pieces: (x: LotLine) => number }[],
     // eslint-disable-next-line react-hooks/exhaustive-deps

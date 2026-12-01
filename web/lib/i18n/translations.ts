@@ -356,6 +356,20 @@ export const translations: Record<string, Record<string, string>> = {
     'waiting': 'इंतज़ार',
     'No workers available for this job. Add one in Team.': 'इस काम के लिए कोई कारीगर नहीं है। टीम में जाकर जोड़ें।',
     'Submitted by': 'जमा करने वाला',
+    // --- managers vs workers ---
+    'Cutting manager (create lots)': 'कटिंग मैनेजर (लॉट बनाएं)',
+    'QC manager': 'QC मैनेजर',
+    'Stitching worker': 'सिलाई कारीगर',
+    'Trimming worker': 'धागा कटाई कारीगर',
+    'Packing worker': 'पैकिंग कारीगर',
+    'Stitching manager': 'सिलाई मैनेजर',
+    'Trimming manager': 'धागा कटाई मैनेजर',
+    'Packing manager': 'पैकिंग मैनेजर',
+    'Managers — assign work, no money': 'मैनेजर — काम सौंपें, पैसा नहीं',
+    'Workers — do the work, get paid': 'कारीगर — काम करें, पैसा पाएं',
+    'Admin — everything': 'एडमिन — सब कुछ',
+    'This worker already has 2 active lots. Finish one before assigning another.':
+      'इस कारीगर के पास पहले से 2 चालू लॉट हैं। दूसरा सौंपने से पहले एक पूरा करें।',
   },
   gu: {
     'Home': 'હોમ',
@@ -709,5 +723,19 @@ export const translations: Record<string, Record<string, string>> = {
     'waiting': 'રાહ',
     'No workers available for this job. Add one in Team.': 'આ કામ માટે કોઈ કારીગર નથી. ટીમમાં જઈને ઉમેરો.',
     'Submitted by': 'જમા કરનાર',
+    // --- managers vs workers ---
+    'Cutting manager (create lots)': 'કટિંગ મેનેજર (લૉટ બનાવો)',
+    'QC manager': 'QC મેનેજર',
+    'Stitching worker': 'સિલાઈ કારીગર',
+    'Trimming worker': 'દોરા કાપણી કારીગર',
+    'Packing worker': 'પૅકિંગ કારીગર',
+    'Stitching manager': 'સિલાઈ મેનેજર',
+    'Trimming manager': 'દોરા કાપણી મેનેજર',
+    'Packing manager': 'પૅકિંગ મેનેજર',
+    'Managers — assign work, no money': 'મેનેજર — કામ સોંપો, પૈસા નહીં',
+    'Workers — do the work, get paid': 'કારીગર — કામ કરો, પૈસા મેળવો',
+    'Admin — everything': 'એડમિન — બધું',
+    'This worker already has 2 active lots. Finish one before assigning another.':
+      'આ કારીગર પાસે પહેલેથી 2 ચાલુ લૉટ છે. બીજો સોંપતા પહેલા એક પૂરો કરો.',
   },
 };

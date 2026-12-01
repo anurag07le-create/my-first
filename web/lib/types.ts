@@ -58,15 +58,19 @@ export const APP_ROLES: AppRole[] = [
 ];
 export const appRoleLabel: Record<AppRole, string> = {
   admin: 'Admin',
-  cutting: 'Cutting (create lots)',
-  stitching: 'Stitching',
-  qc: 'Quality check',
-  trimming: 'Thread trimming',
-  packing: 'Ironing & packing',
-  stitch_incharge: 'Stitching incharge',
-  trim_incharge: 'Trimming incharge',
-  pack_incharge: 'Packing incharge',
+  cutting: 'Cutting manager (create lots)',
+  stitching: 'Stitching worker',
+  qc: 'QC manager',
+  trimming: 'Trimming worker',
+  packing: 'Packing worker',
+  stitch_incharge: 'Stitching manager',
+  trim_incharge: 'Trimming manager',
+  pack_incharge: 'Packing manager',
 };
+/** Managers assign work + approve; they never see money. */
+export function isManagerRole(r: AppRole): boolean {
+  return r === 'cutting' || r === 'qc' || r === 'stitch_incharge' || r === 'trim_incharge' || r === 'pack_incharge';
+}
 export function appRoleFromDb(s?: string | null): AppRole | null {
   return (APP_ROLES as string[]).includes(s ?? '') ? (s as AppRole) : null;
 }
