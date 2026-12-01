@@ -175,37 +175,25 @@ class _JobCard extends ConsumerWidget {
           if (job.line.isPending)
             const _WaitingPill()
           else
-            SizedBox(
+            Container(
               width: double.infinity,
-              height: 52,
-              child: FilledButton.icon(
-                icon: const Icon(Icons.done_all),
-                label: Text(l.markDoneEnterPieces,
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-                onPressed: () => _enter(context, ref),
+              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: Gap.sm),
+              decoration: BoxDecoration(
+                color: AppColors.primary.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(10),
               ),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.visibility_outlined, size: 18, color: AppColors.primary),
+                const HGap(Gap.sm),
+                Flexible(
+                  child: Text(tr(context, 'Your manager records this when done'),
+                      style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.w600)),
+                ),
+              ]),
             ),
         ],
       ),
     );
-  }
-
-  Future<void> _enter(BuildContext context, WidgetRef ref) async {
-    final repo = ref.read(lotsRepo);
-    final result = await showModalBottomSheet<(int, String?)>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (_) => _ReceiveSheet(max: _piecesAt(job.line), title: job.label),
-    );
-    if (result == null) return;
-    try {
-      final wid = await repo.ensureMyWorker();
-      await repo.recordReceived(job.line, result.$1, result.$2, job.label, workerId: wid);
-      if (context.mounted) showSnack(context, tr(context, 'Submitted for approval'));
-    } catch (e) {
-      if (context.mounted) showSnack(context, '$e', error: true);
-    }
   }
 }
 
@@ -413,6 +401,19 @@ class _InchargeLine extends ConsumerWidget {
     }
   }
 
+  /// Manager records the assigned worker's completed pieces (worker is view-only).
+  Future<void> _receive(BuildContext context, WidgetRef ref) async {
+    final result = await showModalBottomSheet<(int, String?)>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _ReceiveSheet(max: _piecesAt(line), title: _label()),
+    );
+    if (result == null) return;
+    await _do(context, ref, () => ref.read(lotsRepo).managerReceive(line, result.$1, result.$2, _label()),
+        tr(context, 'Received'));
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
@@ -481,19 +482,30 @@ class _InchargeLine extends ConsumerWidget {
               },
             );
     } else {
-      control = Row(children: [
-        const Icon(Icons.hourglass_empty, size: 18, color: AppColors.warning),
-        const HGap(Gap.sm),
-        Expanded(
-          child: Text(
-              '${tr(context, 'Assigned to')} ${allNames[assignedId]?.fullName ?? '—'} · ${tr(context, 'waiting')}',
-              style: TextStyle(color: scheme.onSurfaceVariant)),
-        ),
-        TextButton(
-          onPressed: () => role == AppRole.stitch_incharge
-              ? _do(context, ref, () => repo.changeJobber(line, _label()), tr(context, 'Removed'))
-              : _do(context, ref, () => repo.changeWorker(line, _field(), _label()), tr(context, 'Removed')),
-          child: Text(tr(context, 'Change')),
+      control = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          const Icon(Icons.person, size: 18, color: AppColors.primary),
+          const HGap(Gap.sm),
+          Expanded(
+            child: Text('${tr(context, 'Assigned to')} ${allNames[assignedId]?.fullName ?? '—'}',
+                style: TextStyle(color: scheme.onSurfaceVariant)),
+          ),
+          TextButton(
+            onPressed: () => role == AppRole.stitch_incharge
+                ? _do(context, ref, () => repo.changeJobber(line, _label()), tr(context, 'Removed'))
+                : _do(context, ref, () => repo.changeWorker(line, _field(), _label()), tr(context, 'Removed')),
+            child: Text(tr(context, 'Change')),
+          ),
+        ]),
+        const VGap(Gap.xs),
+        SizedBox(
+          width: double.infinity,
+          height: 48,
+          child: FilledButton.icon(
+            icon: const Icon(Icons.done_all),
+            label: Text(tr(context, 'Done — enter pieces')),
+            onPressed: () => _receive(context, ref),
+          ),
         ),
       ]);
     }

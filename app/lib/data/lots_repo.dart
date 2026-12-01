@@ -244,6 +244,33 @@ class LotsRepo {
     await logEvent(x.lotId, 'Submission rejected: $label');
   }
 
+  /// A manager records the assigned worker's completed pieces and advances the
+  /// stage directly (workers only view; the manager receives on their behalf).
+  /// The already-assigned worker keeps the credit, so Pay stays correct.
+  Future<void> managerReceive(LotLine x, int qty, String? reason, String label) async {
+    final ts = {...x.ts};
+    final upd = <String, dynamic>{};
+    String ev;
+    if (x.stage == 1) {
+      upd.addAll({'recv_stitch': qty, 'reason_stitch': reason, 'stage': 2});
+      ts['2'] = _now();
+      ev = 'Stitching received';
+    } else if (x.stage == 3) {
+      upd.addAll({'recv_trim': qty, 'reason_trim': reason, 'stage': 4});
+      ts['4'] = _now();
+      ev = 'Trimming received';
+    } else {
+      upd.addAll({'recv_iron': qty, 'reason_iron': reason, 'stage': 5});
+      ts['5'] = _now();
+      ev = 'Packing received';
+    }
+    upd['ts'] = ts;
+    final res = await sb.from('lot_lines').update(upd).eq('id', x.id).eq('stage', x.stage).select('id');
+    if ((res as List).isEmpty) throw Exception('This job already moved on — pull down to refresh.');
+    final short = reason != null && reason.isNotEmpty ? ' ($reason)' : '';
+    await logEvent(x.lotId, '$ev: $label, $qty$short');
+  }
+
   Future<void> qcApprove(LotLine x, String label, {String? workerId}) async {
     final ts = {...x.ts, '3': _now()};
     final upd = <String, dynamic>{'stage': 3, 'ts': ts};
