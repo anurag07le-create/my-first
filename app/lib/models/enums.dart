@@ -4,19 +4,45 @@ enum AppRole {
   stitching,
   qc,
   trimming,
-  packing;
+  packing,
+  // team-member "incharge" roles: assign jobbers to a stage + approve their work
+  stitch_incharge,
+  trim_incharge,
+  pack_incharge;
 
   String get db => name;
 
   /// Human label (English; localise at the UI layer where needed).
   String get label => switch (this) {
         AppRole.admin => 'Admin',
-        AppRole.cutting => 'Cutting',
+        AppRole.cutting => 'Cutting (create lots)',
         AppRole.stitching => 'Stitching',
         AppRole.qc => 'Quality check',
         AppRole.trimming => 'Thread trimming',
         AppRole.packing => 'Ironing & packing',
+        AppRole.stitch_incharge => 'Stitching incharge',
+        AppRole.trim_incharge => 'Trimming incharge',
+        AppRole.pack_incharge => 'Packing incharge',
       };
+
+  /// A jobber role does the hand-work at this stage (submits pieces).
+  int? get jobberStage => switch (this) {
+        AppRole.stitching => 1,
+        AppRole.trimming => 3,
+        AppRole.packing => 4,
+        _ => null,
+      };
+
+  /// An incharge role assigns jobbers to + approves this work stage.
+  int? get inchargeStage => switch (this) {
+        AppRole.stitch_incharge => 1,
+        AppRole.trim_incharge => 3,
+        AppRole.pack_incharge => 4,
+        _ => null,
+      };
+
+  bool get isJobber => jobberStage != null;
+  bool get isIncharge => inchargeStage != null;
 
   static AppRole? fromDb(String? s) {
     for (final r in AppRole.values) {

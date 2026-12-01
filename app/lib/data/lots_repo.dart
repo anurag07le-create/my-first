@@ -217,9 +217,11 @@ class LotsRepo {
     await logEvent(x.lotId, 'Submission rejected: $label');
   }
 
-  Future<void> qcApprove(LotLine x, String label) async {
+  Future<void> qcApprove(LotLine x, String label, {String? workerId}) async {
     final ts = {...x.ts, '3': _now()};
-    final res = await sb.from('lot_lines').update({'stage': 3, 'ts': ts}).eq('id', x.id).eq('stage', 2).select('id');
+    final upd = <String, dynamic>{'stage': 3, 'ts': ts};
+    if (workerId != null) upd['qc_by'] = workerId;
+    final res = await sb.from('lot_lines').update(upd).eq('id', x.id).eq('stage', 2).select('id');
     if ((res as List).isEmpty) throw Exception('This job already moved on — pull down to refresh.');
     await logEvent(x.lotId, 'QC approved: $label');
   }

@@ -1,4 +1,3 @@
-import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,22 +8,11 @@ import '../../core/tokens.dart';
 import '../../data/storage_repo.dart';
 import '../../models/enums.dart';
 import '../../models/lot.dart';
+import '../../models/worker.dart';
 import '../../providers/providers.dart';
+import '../admin/new_lot_screen.dart';
 import '../common/supa_image.dart';
 import '../common/widgets.dart';
-
-/// Stage a role acts on (null = none, e.g. cutting).
-int? workerActionStage(AppRole? r) => switch (r) {
-      AppRole.stitching => 1,
-      AppRole.qc => 2,
-      AppRole.trimming => 3,
-      AppRole.packing => 4,
-      _ => null,
-    };
-
-/// All actionable stages for a set of roles (stitch/qc/trim/pack; cutting -> none).
-Set<int> workerStages(List<AppRole> roles) =>
-    roles.map(workerActionStage).whereType<int>().toSet();
 
 /// Pieces currently at the line for its stage.
 int _piecesAt(LotLine x) => switch (x.stage) {
@@ -35,18 +23,28 @@ int _piecesAt(LotLine x) => switch (x.stage) {
       _ => x.currentQty,
     };
 
+String _lineLabel(Lot lot, LotLine x, LotGroup? g) {
+  final what = g == null ? '' : ' · ${g.colour} ${g.type.label}';
+  return 'Lot ${lotLabel(lot.lotNo)}$what · ${x.size}';
+}
+
 class _Job {
   final Lot lot;
   final LotLine line;
   final LotGroup? group;
   const _Job(this.lot, this.line, this.group);
-  String get label {
-    final g = group;
-    final what = g == null ? '' : ' · ${g.colour} ${g.type.label}';
-    return 'Lot ${lotLabel(lot.lotNo)}$what · ${line.size}';
-  }
+  String get label => _lineLabel(lot, line, group);
 }
 
+class _TabDef {
+  final String label;
+  final Widget body;
+  const _TabDef(this.label, this.body);
+}
+
+/// The worker / team-member home. It shows one tab per access the person holds:
+/// a jobber stage (do the work), QC, an incharge stage (assign + approve), and
+/// "New lot" for the cutting/create-lots access.
 class WorkerHomeScreen extends ConsumerWidget {
   const WorkerHomeScreen({super.key});
 
@@ -55,8 +53,24 @@ class WorkerHomeScreen extends ConsumerWidget {
     final l = L.of(context);
     final profile = ref.watch(profileProvider).valueOrNull;
     final roles = profile?.roles ?? const <AppRole>[];
-    final stages = workerStages(roles);
-    final lotsAsync = ref.watch(lotsProvider);
+
+    final tabs = <_TabDef>[];
+    // jobber stages (do the work)
+    for (final r in roles.where((r) => r.isJobber)) {
+      tabs.add(_TabDef(r.label, _JobberList(stage: r.jobberStage!)));
+    }
+    // QC
+    if (roles.contains(AppRole.qc)) {
+      tabs.add(_TabDef(tr(context, 'QC'), const _QcList()));
+    }
+    // incharge stages (assign + approve)
+    for (final r in roles.where((r) => r.isIncharge)) {
+      tabs.add(_TabDef(r.label, _InchargeView(role: r)));
+    }
+    // create lots
+    if (roles.contains(AppRole.cutting)) {
+      tabs.add(_TabDef(tr(context, 'New lot'), const _CreateLotView()));
+    }
 
     final title = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -67,84 +81,67 @@ class WorkerHomeScreen extends ConsumerWidget {
       ],
     );
 
-    return Scaffold(
-      appBar: AppBar(title: title, toolbarHeight: 64),
-      body: lotsAsync.when(
-        loading: () => const LoadingView(),
-        error: (e, _) => ErrorView(message: '$e', onRetry: () => ref.invalidate(lotsProvider)),
-        data: (lots) {
-          if (stages.isEmpty) {
-            return roles.contains(AppRole.cutting)
-                ? _CuttingView(lots: lots)
-                : EmptyState(icon: Icons.check_circle_outline, title: l.nothingWaiting);
-          }
-          final jobs = <_Job>[];
-          for (final lot in lots.where((x) => !x.isClosed)) {
-            final lines = ref.watch(lotLinesProvider(lot.id)).valueOrNull ?? const <LotLine>[];
-            final groups = ref.watch(lotGroupsProvider(lot.id)).valueOrNull ?? const <LotGroup>[];
-            final gm = {for (final g in groups) g.id: g};
-            for (final x in lines.where((x) => stages.contains(x.stage))) {
-              jobs.add(_Job(lot, x, gm[x.groupId]));
-            }
-          }
-          return ListView(
-            padding: const EdgeInsets.all(Gap.lg),
-            children: [
-              Text('${l.myJobsToday} (${jobs.length})',
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
-              const VGap(Gap.md),
-              if (jobs.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: Gap.xxl),
-                  child: EmptyState(icon: Icons.check_circle_outline, title: l.nothingWaiting),
-                )
-              else
-                for (final j in jobs) ...[
-                  _JobCard(job: j),
-                  const VGap(Gap.md),
-                ],
-            ],
-          );
-        },
+    if (tabs.isEmpty) {
+      return Scaffold(
+        appBar: AppBar(title: title, toolbarHeight: 64),
+        body: EmptyState(icon: Icons.check_circle_outline, title: l.nothingWaiting),
+      );
+    }
+    if (tabs.length == 1) {
+      return Scaffold(
+        appBar: AppBar(title: title, toolbarHeight: 64),
+        body: tabs.first.body,
+      );
+    }
+    return DefaultTabController(
+      length: tabs.length,
+      child: Scaffold(
+        appBar: AppBar(
+          title: title,
+          toolbarHeight: 64,
+          bottom: TabBar(
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            tabs: [for (final t in tabs) Tab(text: t.label)],
+          ),
+        ),
+        body: TabBarView(children: [for (final t in tabs) t.body]),
       ),
     );
   }
 }
 
-class _CuttingView extends StatelessWidget {
-  final List<Lot> lots;
-  const _CuttingView({required this.lots});
+/// Collect open-lot lines at the given stages, newest lot first.
+List<_Job> _collect(WidgetRef ref, List<Lot> lots, Set<int> stages) {
+  final jobs = <_Job>[];
+  for (final lot in lots.where((x) => !x.isClosed)) {
+    final lines = ref.watch(lotLinesProvider(lot.id)).valueOrNull ?? const <LotLine>[];
+    final groups = ref.watch(lotGroupsProvider(lot.id)).valueOrNull ?? const <LotGroup>[];
+    final gm = {for (final g in groups) g.id: g};
+    for (final x in lines.where((x) => stages.contains(x.stage))) {
+      jobs.add(_Job(lot, x, gm[x.groupId]));
+    }
+  }
+  return jobs;
+}
+
+// ---------------------------------------------------------------- jobber tab
+class _JobberList extends ConsumerWidget {
+  final int stage;
+  const _JobberList({required this.stage});
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l = L.of(context);
-    if (lots.isEmpty) return EmptyState(icon: Icons.content_cut, title: l.nothingWaiting);
+    final lots = ref.watch(lotsProvider).valueOrNull ?? const [];
+    final jobs = _collect(ref, lots, {stage});
+    if (jobs.isEmpty) {
+      return EmptyState(icon: Icons.check_circle_outline, title: l.nothingWaiting);
+    }
     return ListView(
       padding: const EdgeInsets.all(Gap.lg),
       children: [
-        Text('Recent lots', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
-        const VGap(Gap.md),
-        for (final lot in lots.take(30)) ...[
-          AppCard(
-            child: Row(
-              children: [
-                const Icon(Icons.content_cut),
-                const HGap(Gap.md),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Lot ${lotLabel(lot.lotNo)}',
-                          style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-                      Text('Design ${lot.designNo} · ${lot.colours.join(', ')}'),
-                    ],
-                  ),
-                ),
-                Text(dateOnly(lot.createdAt)),
-              ],
-            ),
-          ),
-          const VGap(Gap.sm),
-        ],
+        for (final j in jobs) ...[_JobCard(job: j), const VGap(Gap.md)],
       ],
     );
   }
@@ -158,7 +155,6 @@ class _JobCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = L.of(context);
     final pcs = _piecesAt(job.line);
-    final isQc = job.line.stage == 2;
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -177,48 +173,21 @@ class _JobCard extends ConsumerWidget {
               style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
           const VGap(Gap.md),
           if (job.line.isPending)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: AppColors.warning.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Row(mainAxisAlignment: MainAxisAlignment.center, mainAxisSize: MainAxisSize.min, children: [
-                const Icon(Icons.hourglass_top, color: AppColors.warning, size: 18),
-                const HGap(Gap.sm),
-                Flexible(
-                  child: Text(tr(context, 'Submitted — waiting for approval'),
-                      style: const TextStyle(color: AppColors.warning, fontWeight: FontWeight.w700)),
-                ),
-              ]),
-            )
+            const _WaitingPill()
           else
             SizedBox(
               width: double.infinity,
               height: 52,
               child: FilledButton.icon(
-                icon: Icon(isQc ? Icons.verified_outlined : Icons.done_all),
-                label: Text(isQc ? tr(context, 'Send QC for approval') : l.markDoneEnterPieces,
+                icon: const Icon(Icons.done_all),
+                label: Text(l.markDoneEnterPieces,
                     style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-                onPressed: () => isQc ? _submitQc(context, ref) : _enter(context, ref),
+                onPressed: () => _enter(context, ref),
               ),
             ),
         ],
       ),
     );
-  }
-
-  Future<void> _submitQc(BuildContext context, WidgetRef ref) async {
-    final repo = ref.read(lotsRepo);
-    try {
-      final wid = await repo.ensureMyWorker();
-      await repo.recordReceived(job.line, _piecesAt(job.line), null, job.label, workerId: wid);
-      if (context.mounted) showSnack(context, tr(context, 'Submitted for approval'));
-    } catch (e) {
-      if (context.mounted) showSnack(context, '$e', error: true);
-    }
   }
 
   Future<void> _enter(BuildContext context, WidgetRef ref) async {
@@ -240,6 +209,316 @@ class _JobCard extends ConsumerWidget {
   }
 }
 
+class _WaitingPill extends StatelessWidget {
+  const _WaitingPill();
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: AppColors.warning.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(mainAxisAlignment: MainAxisAlignment.center, mainAxisSize: MainAxisSize.min, children: [
+        const Icon(Icons.hourglass_top, color: AppColors.warning, size: 18),
+        const HGap(Gap.sm),
+        Flexible(
+          child: Text(tr(context, 'Submitted — waiting for approval'),
+              style: const TextStyle(color: AppColors.warning, fontWeight: FontWeight.w700)),
+        ),
+      ]),
+    );
+  }
+}
+
+// ------------------------------------------------------------------- QC tab
+class _QcList extends ConsumerWidget {
+  const _QcList();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = L.of(context);
+    final lots = ref.watch(lotsProvider).valueOrNull ?? const [];
+    final jobs = _collect(ref, lots, {2});
+    if (jobs.isEmpty) {
+      return EmptyState(icon: Icons.verified_outlined, title: l.nothingWaiting);
+    }
+    return ListView(
+      padding: const EdgeInsets.all(Gap.lg),
+      children: [
+        for (final j in jobs) ...[_QcCard(job: j), const VGap(Gap.md)],
+      ],
+    );
+  }
+}
+
+class _QcCard extends ConsumerWidget {
+  final _Job job;
+  const _QcCard({required this.job});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = L.of(context);
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (job.lot.photoUrl.isNotEmpty) ...[
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: SupaImage(
+                  bucket: StorageRepo.lotBucket, path: job.lot.photoUrl, height: 130, width: double.infinity),
+            ),
+            const VGap(Gap.sm),
+          ],
+          Text(job.label, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+          const VGap(Gap.xs),
+          Text('${_piecesAt(job.line)} ${l.pieces}',
+              style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
+          const VGap(Gap.md),
+          SizedBox(
+            width: double.infinity,
+            height: 52,
+            child: FilledButton.icon(
+              icon: const Icon(Icons.verified_outlined),
+              label: Text(tr(context, 'QC pass'),
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+              onPressed: () => _pass(context, ref),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _pass(BuildContext context, WidgetRef ref) async {
+    final repo = ref.read(lotsRepo);
+    try {
+      final wid = await repo.ensureMyWorker();
+      await repo.qcApprove(job.line, job.label, workerId: wid);
+      ref.invalidate(duesProvider);
+      if (context.mounted) showSnack(context, tr(context, 'QC approved'));
+    } catch (e) {
+      if (context.mounted) showSnack(context, '$e', error: true);
+    }
+  }
+}
+
+// -------------------------------------------------------------- incharge tab
+class _InchargeView extends ConsumerWidget {
+  final AppRole role; // stitch_incharge / trim_incharge / pack_incharge
+  const _InchargeView({required this.role});
+
+  Set<int> get _stages => role == AppRole.stitch_incharge ? {0, 1} : {role.inchargeStage!};
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final lots = ref.watch(lotsProvider).valueOrNull ?? const [];
+    final jobs = _collect(ref, lots, _stages);
+    if (jobs.isEmpty) {
+      return EmptyState(icon: Icons.assignment_outlined, title: tr(context, 'Nothing to assign or approve'));
+    }
+    return ListView(
+      padding: const EdgeInsets.all(Gap.lg),
+      children: [
+        for (final j in jobs) ...[_InchargeCard(job: j, role: role), const VGap(Gap.md)],
+      ],
+    );
+  }
+}
+
+class _InchargeCard extends ConsumerWidget {
+  final _Job job;
+  final AppRole role;
+  const _InchargeCard({required this.job, required this.role});
+
+  WorkType _type() {
+    if (role == AppRole.stitch_incharge) {
+      return job.group?.type == GarmentType.pant ? WorkType.pant : WorkType.top;
+    }
+    return role == AppRole.trim_incharge ? WorkType.trim : WorkType.iron;
+  }
+
+  String? _assignedId() {
+    if (role == AppRole.stitch_incharge) return job.line.stage >= 1 ? job.line.jobberId : null;
+    return role == AppRole.trim_incharge ? job.line.trimmerId : job.line.packerId;
+  }
+
+  Future<void> _assign(BuildContext context, WidgetRef ref, String workerId) async {
+    final repo = ref.read(lotsRepo);
+    try {
+      if (role == AppRole.stitch_incharge) {
+        await repo.assignStitch(job.line, workerId, job.label);
+      } else {
+        await repo.assignWorker(
+            job.line, role == AppRole.trim_incharge ? 'trimmer_id' : 'packer_id', workerId, job.label);
+      }
+      ref.invalidate(duesProvider);
+      if (context.mounted) showSnack(context, tr(context, 'Assigned'));
+    } catch (e) {
+      if (context.mounted) showSnack(context, '$e', error: true);
+    }
+  }
+
+  Future<void> _decide(BuildContext context, WidgetRef ref, bool approve) async {
+    final repo = ref.read(lotsRepo);
+    try {
+      if (approve) {
+        await repo.approvePending(job.line, job.label);
+      } else {
+        await repo.rejectPending(job.line, job.label);
+      }
+      ref.invalidate(duesProvider);
+      if (context.mounted) {
+        showSnack(context, tr(context, approve ? 'Submission approved' : 'Submission rejected'));
+      }
+    } catch (e) {
+      if (context.mounted) showSnack(context, '$e', error: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final scheme = Theme.of(context).colorScheme;
+    final workers = (ref.watch(workersProvider).valueOrNull ?? const <Worker>[])
+        .where((w) => w.isActive && w.types.contains(_type()))
+        .toList();
+    final allNames = ref.watch(workerMapProvider);
+    final assignedId = _assignedId();
+
+    Widget control;
+    if (job.line.isPending) {
+      final reason = (job.line.pendingReason ?? '').isNotEmpty ? ' · ${job.line.pendingReason}' : '';
+      control = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Container(
+          padding: const EdgeInsets.all(Gap.sm),
+          decoration: BoxDecoration(
+              color: AppColors.warning.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(10)),
+          child: Text('${tr(context, 'Submitted for approval')}: ${job.line.pendingQty} ${tr(context, 'pcs')}$reason',
+              style: const TextStyle(fontWeight: FontWeight.w600)),
+        ),
+        const VGap(Gap.sm),
+        Row(children: [
+          Expanded(
+            child: FilledButton.icon(
+              style: const ButtonStyle(minimumSize: WidgetStatePropertyAll(Size(48, 48))),
+              onPressed: () => _decide(context, ref, true),
+              icon: const Icon(Icons.check),
+              label: Text(tr(context, 'Approve')),
+            ),
+          ),
+          const HGap(Gap.sm),
+          Expanded(
+            child: OutlinedButton.icon(
+              style: const ButtonStyle(minimumSize: WidgetStatePropertyAll(Size(48, 48))),
+              onPressed: () => _decide(context, ref, false),
+              icon: const Icon(Icons.close),
+              label: Text(tr(context, 'Reject')),
+            ),
+          ),
+        ]),
+      ]);
+    } else if (assignedId == null) {
+      control = workers.isEmpty
+          ? Text(tr(context, 'No workers available for this job. Add one in Team.'),
+              style: TextStyle(color: scheme.error))
+          : DropdownButtonFormField<String>(
+              isExpanded: true,
+              decoration: InputDecoration(labelText: tr(context, 'Assign jobber'), border: const OutlineInputBorder()),
+              items: [for (final w in workers) DropdownMenuItem(value: w.id, child: Text(w.fullName))],
+              onChanged: (v) {
+                if (v != null) _assign(context, ref, v);
+              },
+            );
+    } else {
+      control = Row(children: [
+        const Icon(Icons.hourglass_empty, size: 18, color: AppColors.warning),
+        const HGap(Gap.sm),
+        Expanded(
+          child: Text(
+              '${tr(context, 'Assigned to')} ${allNames[assignedId]?.fullName ?? '—'} · ${tr(context, 'waiting')}',
+              style: TextStyle(color: scheme.onSurfaceVariant)),
+        ),
+      ]);
+    }
+
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            if (job.lot.photoUrl.isNotEmpty) ...[
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child:
+                    SupaImage(bucket: StorageRepo.lotBucket, path: job.lot.photoUrl, width: 54, height: 54),
+              ),
+              const HGap(Gap.md),
+            ],
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(job.label, style: const TextStyle(fontWeight: FontWeight.w700)),
+                Text('${_piecesAt(job.line)} ${tr(context, 'pcs')}',
+                    style: TextStyle(color: scheme.onSurfaceVariant)),
+              ]),
+            ),
+          ]),
+          const VGap(Gap.md),
+          control,
+        ],
+      ),
+    );
+  }
+}
+
+// ----------------------------------------------------------- create-lot tab
+class _CreateLotView extends ConsumerWidget {
+  const _CreateLotView();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final lots = ref.watch(lotsProvider).valueOrNull ?? const [];
+    return ListView(
+      padding: const EdgeInsets.all(Gap.lg),
+      children: [
+        SizedBox(
+          height: 54,
+          child: FilledButton.icon(
+            icon: const Icon(Icons.add),
+            label: Text(tr(context, 'New lot'),
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+            onPressed: () =>
+                Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NewLotScreen())),
+          ),
+        ),
+        const VGap(Gap.lg),
+        Text(tr(context, 'Recent lots'),
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+        const VGap(Gap.sm),
+        for (final lot in lots.take(30)) ...[
+          AppCard(
+            child: Row(children: [
+              const Icon(Icons.content_cut),
+              const HGap(Gap.md),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('Lot ${lotLabel(lot.lotNo)}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                  Text('Design ${lot.designNo} · ${lot.colours.join(', ')}'),
+                ]),
+              ),
+              Text(dateOnly(lot.createdAt)),
+            ]),
+          ),
+          const VGap(Gap.sm),
+        ],
+      ],
+    );
+  }
+}
+
+// --------------------------------------------------------- submit-pieces sheet
 class _ReceiveSheet extends StatefulWidget {
   final int max;
   final String title;
