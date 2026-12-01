@@ -307,11 +307,15 @@ function InchargeCard({ job, role, onDone }: { job: Job; role: AppRole; onDone: 
   let control: React.ReactNode;
   if (job.line.isPending) {
     const reason = job.line.pendingReason ? ` · ${job.line.pendingReason}` : '';
+    const who = (assignedId && names[assignedId]?.fullName) || '';
     control = (
       <div className="flex flex-col gap-2">
-        <div className="rounded-md bg-warning-soft px-3 py-2.5 text-sm font-semibold text-warning-ink">
-          {t('Submitted for approval')}: {job.line.pendingQty} {t('pcs')}
-          {reason}
+        <div className="rounded-md bg-warning-soft px-3 py-2.5 text-warning-ink">
+          {who && <div className="text-xs font-bold">{t('Submitted by')} {who}</div>}
+          <div className="text-sm font-semibold">
+            {job.line.pendingQty} {t('pcs')}
+            {reason}
+          </div>
         </div>
         <div className="grid grid-cols-2 gap-2">
           <Button

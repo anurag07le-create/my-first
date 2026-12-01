@@ -59,11 +59,13 @@ export function PendingBox({
   busy,
   onApprove,
   onReject,
+  submitterName,
 }: {
   x: LotLine;
   busy: boolean;
   onApprove: () => void;
   onReject: () => void;
+  submitterName?: string;
 }) {
   const t = useT();
   const reason = x.pendingReason ? ` · ${x.pendingReason}` : '';
@@ -72,6 +74,11 @@ export function PendingBox({
       <div className="flex items-start gap-2 rounded-md bg-warning/10 p-2.5 text-sm font-semibold text-ink">
         <IconClock size={18} className="mt-0.5 shrink-0 text-warning" />
         <div className="min-w-0 flex-1">
+          {submitterName && (
+            <div className="text-xs font-bold text-warning-ink">
+              {t('Submitted by')} {submitterName}
+            </div>
+          )}
           {t('Submitted for approval')}: {x.pendingQty} {t('pcs')}
           {reason}
         </div>

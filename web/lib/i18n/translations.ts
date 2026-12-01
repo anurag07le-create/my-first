@@ -355,6 +355,7 @@ export const translations: Record<string, Record<string, string>> = {
     'Assigned to': 'सौंपा गया',
     'waiting': 'इंतज़ार',
     'No workers available for this job. Add one in Team.': 'इस काम के लिए कोई कारीगर नहीं है। टीम में जाकर जोड़ें।',
+    'Submitted by': 'जमा करने वाला',
   },
   gu: {
     'Home': 'હોમ',
@@ -707,5 +708,6 @@ export const translations: Record<string, Record<string, string>> = {
     'Assigned to': 'સોંપાયું',
     'waiting': 'રાહ',
     'No workers available for this job. Add one in Team.': 'આ કામ માટે કોઈ કારીગર નથી. ટીમમાં જઈને ઉમેરો.',
+    'Submitted by': 'જમા કરનાર',
   },
 };

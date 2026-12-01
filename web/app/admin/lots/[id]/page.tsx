@@ -149,14 +149,18 @@ export default function LotDetailPage() {
             : 0;
 
   // ---------------------------------------------------------- line actions
-  const pendingBox = (r: Row) => (
-    <PendingBox
-      x={r.x}
-      busy={busyKey === r.x.id}
-      onApprove={() => run(() => approvePending(r.x, r.label), t('Submission approved'), r.x.id)}
-      onReject={() => run(() => rejectPending(r.x, r.label), t('Submission rejected'), r.x.id)}
-    />
-  );
+  const pendingBox = (r: Row) => {
+    const sf = ({ 1: r.x.jobberId, 2: r.x.qcBy, 3: r.x.trimmerId, 4: r.x.packerId } as Record<number, string | null>)[r.x.stage];
+    return (
+      <PendingBox
+        x={r.x}
+        submitterName={nameOf(sf ?? null)}
+        busy={busyKey === r.x.id}
+        onApprove={() => run(() => approvePending(r.x, r.label), t('Submission approved'), r.x.id)}
+        onReject={() => run(() => rejectPending(r.x, r.label), t('Submission rejected'), r.x.id)}
+      />
+    );
+  };
 
   const receiveBtn = (r: Row, text: string, max: number) => (
     <Button size="sm" fullWidth icon={<IconCheck size={16} />} onClick={() => setReceive({ row: r, title: t(text), max })}>
