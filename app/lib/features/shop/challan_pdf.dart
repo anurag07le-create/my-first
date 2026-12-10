@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:my_first/core/i18n.dart';
 import 'package:pdf/pdf.dart';
@@ -26,9 +26,10 @@ Future<void> sharePdf(BuildContext context, WidgetRef ref, RawChallan ch) async 
     final settings = await ref.read(shopRepo).settings();
     final lots = ref.read(shopLotsProvider).valueOrNull ?? await ref.read(shopRepo).lots();
     final lotById = {for (final l in lots) l.id: l};
-    final reg = pw.Font.ttf(await rootBundle.load('assets/fonts/NotoSansDevanagari-Regular.ttf'));
-    final bold = pw.Font.ttf(await rootBundle.load('assets/fonts/NotoSansDevanagari-Bold.ttf'));
-    final bytes = await _build(ch, settings, lotById, reg, bold);
+    // Hindi rules are rendered with Flutter's text engine (correct shaping) and
+    // embedded as an image — the PDF's built-in fonts can't shape Devanagari.
+    final rulesImg = await _rulesImage(settings.terms);
+    final bytes = await _build(ch, settings, lotById, rulesImg);
     final dir = Directory.systemTemp;
     final safe = (ch.challanNo ?? ch.id).replaceAll(RegExp(r'[^\w-]'), '');
     final file = File('${dir.path}/Challan-$safe.pdf');
@@ -39,13 +40,34 @@ Future<void> sharePdf(BuildContext context, WidgetRef ref, RawChallan ch) async 
   }
 }
 
-Future<Uint8List> _build(RawChallan ch, ShopSettings s, Map<String, RawLot> lotById,
-    pw.Font reg, pw.Font bold) async {
-  final theme = pw.ThemeData.withFont(base: reg, bold: bold);
-  final doc = pw.Document();
+/// Render the rules text to a PNG using Flutter (shapes Hindi correctly).
+Future<Uint8List?> _rulesImage(String terms) async {
+  if (terms.trim().isEmpty) return null;
+  const w = 1180.0;
+  const pad = 8.0;
+  final tp = TextPainter(
+    text: TextSpan(
+      text: terms,
+      style: const TextStyle(color: Color(0xFF000000), fontSize: 26, height: 1.55),
+    ),
+    textDirection: TextDirection.ltr,
+    maxLines: null,
+  )..layout(maxWidth: w - pad * 2);
+  final h = tp.height + pad * 2;
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder);
+  canvas.drawRect(Rect.fromLTWH(0, 0, w, h), Paint()..color = const Color(0xFFFFFFFF));
+  tp.paint(canvas, const Offset(pad, pad));
+  final img = await recorder.endRecording().toImage(w.toInt(), h.ceil());
+  final bd = await img.toByteData(format: ui.ImageByteFormat.png);
+  return bd?.buffer.asUint8List();
+}
+
+Future<Uint8List> _build(
+    RawChallan ch, ShopSettings s, Map<String, RawLot> lotById, Uint8List? rulesImg) async {
+  final doc = pw.Document(); // built-in Helvetica — reliable for Latin + digits
   final firm = s.firm.isEmpty ? 'TM TEXTILES' : s.firm;
 
-  // source inward (party / bill / fabric) from the first line's lot
   RawInward? src;
   String fabric = '';
   for (final l in ch.lines) {
@@ -59,9 +81,8 @@ Future<Uint8List> _build(RawChallan ch, ShopSettings s, Map<String, RawLot> lotB
 
   final tops = ch.lines.where((l) => l.cat == 'top').toList();
   final bottoms = ch.lines.where((l) => l.cat == 'bottom').toList();
-  int totalPcs = ch.lines.fold(0, (a, l) => a + l.pieces);
+  final totalPcs = ch.lines.fold(0, (a, l) => a + l.pieces);
 
-  // ---- small widget helpers ----
   pw.Widget cell(String t, {bool head = false, PdfColor? bg, double fs = 8.5, pw.TextAlign align = pw.TextAlign.center}) =>
       pw.Container(
         alignment: align == pw.TextAlign.center ? pw.Alignment.center : pw.Alignment.centerLeft,
@@ -75,13 +96,11 @@ Future<Uint8List> _build(RawChallan ch, ShopSettings s, Map<String, RawLot> lotB
         pw.Expanded(flex: 6, child: cell(v, align: pw.TextAlign.left)),
       ]);
 
-  // ---- TOP/BOTTOM DETAILS (colour columns of lump lengths) ----
   pw.Widget detailsTable(String title, List<RawChallanLine> lines) {
     if (lines.isEmpty) return pw.SizedBox();
     final cols = lines.map((l) {
       final lot = l.rawLotId == null ? null : lotById[l.rawLotId!];
-      final rolls = lot?.rolls ?? const <num>[];
-      return (colour: l.colour.isEmpty ? '-' : l.colour, rolls: rolls);
+      return (colour: l.colour.isEmpty ? '-' : l.colour, rolls: lot?.rolls ?? const <num>[]);
     }).toList();
     final maxRows = cols.fold<int>(1, (a, c) => c.rolls.length > a ? c.rolls.length : a);
     num grand = 0;
@@ -110,10 +129,9 @@ Future<Uint8List> _build(RawChallan ch, ShopSettings s, Map<String, RawLot> lotB
     ]);
   }
 
-  // ---- size breakdown per colour x category ----
   pw.Widget sizeTable() {
     if (ch.lines.isEmpty) return pw.SizedBox();
-    final labels = ch.lines.map((l) => '${(l.colour.isEmpty ? '-' : l.colour)}-${l.cat == 'top' ? 'TOP' : 'BOTT'}'.toUpperCase()).toList();
+    final labels = ch.lines.map((l) => '${l.colour.isEmpty ? '-' : l.colour}-${l.cat == 'top' ? 'TOP' : 'BOTT'}'.toUpperCase()).toList();
     return pw.Table(children: [
       pw.TableRow(children: [cell('SIZE', head: true, bg: PdfColors.grey300), for (final lb in labels) cell(lb, head: true, bg: PdfColors.grey300)]),
       for (var i = 0; i < 4; i++)
@@ -123,11 +141,9 @@ Future<Uint8List> _build(RawChallan ch, ShopSettings s, Map<String, RawLot> lotB
   }
 
   doc.addPage(pw.Page(
-    theme: theme,
     pageFormat: PdfPageFormat.a4,
     margin: const pw.EdgeInsets.all(22),
     build: (ctx) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [
-      // letterhead
       pw.Center(child: pw.Text(firm, style: pw.TextStyle(fontSize: 22, fontWeight: pw.FontWeight.bold))),
       if (s.address.isNotEmpty)
         pw.Center(child: pw.Text(s.address, textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 8.5))),
@@ -146,7 +162,6 @@ Future<Uint8List> _build(RawChallan ch, ShopSettings s, Map<String, RawLot> lotB
         child: pw.Text('JOBWORK', style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold)),
       ),
       pw.SizedBox(height: 4),
-      // info two-column
       pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
         pw.Expanded(
           child: pw.Column(children: [
@@ -178,14 +193,12 @@ Future<Uint8List> _build(RawChallan ch, ShopSettings s, Map<String, RawLot> lotB
             textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
       ),
       pw.SizedBox(height: 6),
-      // TOP + BOTTOM details
       pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
         pw.Expanded(child: detailsTable('TOP DETAILS', tops)),
         if (tops.isNotEmpty && bottoms.isNotEmpty) pw.SizedBox(width: 6),
         pw.Expanded(child: detailsTable('BOTTOM DETAILS', bottoms)),
       ]),
       pw.SizedBox(height: 6),
-      // cut summary + size table
       pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
         pw.Expanded(
           flex: 4,
@@ -201,10 +214,10 @@ Future<Uint8List> _build(RawChallan ch, ShopSettings s, Map<String, RawLot> lotB
         pw.Expanded(flex: 7, child: sizeTable()),
       ]),
       pw.SizedBox(height: 10),
-      if (s.terms.isNotEmpty) ...[
+      if (rulesImg != null) ...[
         pw.Text('RULES :', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold, decoration: pw.TextDecoration.underline)),
-        pw.SizedBox(height: 2),
-        pw.Text(s.terms, style: const pw.TextStyle(fontSize: 9, lineSpacing: 1.5)),
+        pw.SizedBox(height: 3),
+        pw.Image(pw.MemoryImage(rulesImg), fit: pw.BoxFit.fitWidth),
       ],
     ]),
   ));
