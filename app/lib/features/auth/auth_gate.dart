@@ -4,6 +4,8 @@ import '../../core/supabase.dart';
 import '../../providers/providers.dart';
 import '../admin/admin_shell.dart';
 import '../common/widgets.dart';
+import '../shop/shop_shell.dart';
+import '../shop/side_chooser_screen.dart';
 import '../worker/worker_shell.dart';
 import 'login_screen.dart';
 import 'onboarding_screen.dart';
@@ -31,9 +33,20 @@ class AuthGate extends ConsumerWidget {
       data: (p) {
         if (p == null) return const OnboardingScreen();
         if (p.mustResetPin) return const SetPinScreen(); // forced reset of a temp PIN
-        if (p.role == null) return const OnboardingScreen();
-        if (p.isAdmin) return const AdminShell();
-        return const WorkerShell();
+        if (p.role == null && p.roles.isEmpty) return const OnboardingScreen();
+
+        Widget factoryShell() => p.isAdmin ? const AdminShell() : const WorkerShell();
+
+        // Shop-only user: straight into the shop.
+        if (p.canShop && !p.canFactory) return const ShopShell();
+        // Both sides: show the chooser until a side is picked.
+        if (p.hasBothSides) {
+          final side = ref.watch(sideProvider);
+          if (side == 'shop') return const ShopShell();
+          if (side == 'factory') return factoryShell();
+          return const SideChooserScreen();
+        }
+        return factoryShell();
       },
     );
   }

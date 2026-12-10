@@ -8,7 +8,9 @@ enum AppRole {
   // team-member "incharge" roles: assign jobbers to a stage + approve their work
   stitch_incharge,
   trim_incharge,
-  pack_incharge;
+  pack_incharge,
+  // shop side: raw-material / cloth tracking (stock, inward, challans)
+  shop;
 
   String get db => name;
 
@@ -23,7 +25,11 @@ enum AppRole {
         AppRole.stitching => 'Stitching worker',
         AppRole.trimming => 'Trimming worker',
         AppRole.packing => 'Packing worker',
+        AppRole.shop => 'Shop (raw material)',
       };
+
+  /// Shop-side access: the raw-material / cloth tracking side.
+  bool get isShop => this == AppRole.shop;
 
   /// Managers assign work and approve; they never see money.
   bool get isManager =>

@@ -6,6 +6,7 @@ import '../../providers/providers.dart';
 import 'advances_screen.dart';
 import 'analytics_screen.dart';
 import 'approvals_screen.dart';
+import 'expenses_screen.dart';
 import 'history_screen.dart';
 import 'patterns_screen.dart';
 import 'reports_screen.dart';
@@ -17,10 +18,12 @@ class MoreScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final prof = ref.watch(profileProvider).valueOrNull;
     final items = <(IconData, String, Widget)>[
       (Icons.grid_view, 'Rate patterns', const PatternsScreen()),
       (Icons.insights_outlined, 'Analytics', const AnalyticsScreen()),
       (Icons.description_outlined, 'Reports', const ReportsScreen()),
+      (Icons.receipt_long_outlined, 'Expenses & salaries', const ExpensesScreen()),
       (Icons.account_balance_wallet_outlined, 'Advances', const AdvancesScreen()),
       (Icons.history, 'History', const HistoryScreen()),
       (Icons.badge_outlined, 'Logins & access', const TeamScreen()),
@@ -39,6 +42,13 @@ class MoreScreen extends ConsumerWidget {
               onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => it.$3)),
             ),
           const Divider(),
+          if (prof?.canShop ?? false)
+            ListTile(
+              leading: const Icon(Icons.swap_horiz),
+              title: Text(tr(context, 'Switch section')),
+              subtitle: Text(tr(context, 'Go to Shop')),
+              onTap: () => ref.read(sideProvider.notifier).state = null,
+            ),
           ListTile(
             leading: const Icon(Icons.logout),
             title: Text(tr(context, 'Sign out')),

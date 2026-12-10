@@ -1,0 +1,294 @@
+import 'dart:typed_data';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:my_first/core/i18n.dart';
+import '../../core/format.dart';
+import '../../core/tokens.dart';
+import '../../models/shop.dart';
+import '../../providers/providers.dart';
+import '../common/photo_field.dart';
+import '../common/widgets.dart';
+import 'cut_plan.dart';
+
+class ShopInwardScreen extends ConsumerWidget {
+  const ShopInwardScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final lotsA = ref.watch(shopLotsProvider);
+    return Scaffold(
+      appBar: AppBar(title: Text(tr(context, 'Stock inward'))),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const InwardFormScreen())),
+        icon: const Icon(Icons.add),
+        label: Text(tr(context, 'New inward')),
+      ),
+      body: lotsA.when(
+        loading: () => const LoadingView(),
+        error: (e, _) => ErrorView(message: '$e', onRetry: () => refreshShop(ref)),
+        data: (lots) {
+          // group lots by inward
+          final byInward = <String, List<RawLot>>{};
+          final inwards = <String, RawInward>{};
+          for (final lot in lots) {
+            byInward.putIfAbsent(lot.inwardId, () => []).add(lot);
+            if (lot.inward != null) inwards[lot.inwardId] = lot.inward!;
+          }
+          if (byInward.isEmpty) {
+            return EmptyState(icon: Icons.call_received, title: tr(context, 'No stock inward yet.'), subtitle: tr(context, 'Tap New inward to record cloth received from a party.'));
+          }
+          final ids = inwards.keys.toList()
+            ..sort((a, b) => (inwards[b]!.inwDate ?? DateTime(2000)).compareTo(inwards[a]!.inwDate ?? DateTime(2000)));
+          return ListView(
+            padding: const EdgeInsets.all(Gap.lg),
+            children: [
+              for (final id in ids) _inwardCard(context, inwards[id]!, byInward[id]!),
+              const VGap(80),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _inwardCard(BuildContext context, RawInward inw, List<RawLot> lots) {
+    final total = lots.fold<num>(0, (a, l) => a + l.metres);
+    final f = inw.fabric;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: Gap.md),
+      child: AppCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              Expanded(
+                child: Text('${f?.name ?? tr(context, 'Fabric')} · ${f?.catLabel ?? ''}',
+                    style: const TextStyle(fontWeight: FontWeight.w700)),
+              ),
+              Text('${metres(total)} m', style: const TextStyle(fontWeight: FontWeight.w800)),
+            ]),
+            const VGap(2),
+            Text(
+              '${dateOnly(inw.inwDate)} · ${inw.party?.isNotEmpty == true ? inw.party : tr(context, 'No party')} · ${tr(context, 'Bill')} ${inw.partyBillNo ?? '–'}',
+              style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13),
+            ),
+            const VGap(Gap.sm),
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              for (final l in lots)
+                StatusPill('${l.colour.isEmpty ? tr(context, 'Colour') : l.colour} · ${metres(l.metres)} m',
+                    fg: Theme.of(context).colorScheme.onSurfaceVariant, bg: Theme.of(context).colorScheme.surfaceContainerHighest),
+            ]),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+class InwardFormScreen extends ConsumerStatefulWidget {
+  const InwardFormScreen({super.key});
+  @override
+  ConsumerState<InwardFormScreen> createState() => _InwardFormScreenState();
+}
+
+class _ColourRow {
+  final TextEditingController colour = TextEditingController();
+  final TextEditingController rolls = TextEditingController();
+}
+
+class _InwardFormScreenState extends ConsumerState<InwardFormScreen> {
+  DateTime _date = DateTime.now();
+  DateTime? _billDate;
+  final _party = TextEditingController();
+  final _challan = TextEditingController();
+  final _bill = TextEditingController();
+  String _cat = 'top';
+  String? _fabricId;
+  Uint8List? _photo;
+  final List<_ColourRow> _cols = [_ColourRow(), _ColourRow()];
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _party.dispose();
+    _challan.dispose();
+    _bill.dispose();
+    for (final c in _cols) {
+      c.colour.dispose();
+      c.rolls.dispose();
+    }
+    super.dispose();
+  }
+
+  num get _total {
+    num g = 0;
+    for (final c in _cols) {
+      g += parseRolls(c.rolls.text).fold<num>(0, (a, b) => a + b);
+    }
+    return g;
+  }
+
+  Future<void> _save() async {
+    if (_fabricId == null) {
+      showSnack(context, tr(context, 'Pick a fabric first.'), error: true);
+      return;
+    }
+    final colours = <({String colour, List<num> rolls})>[];
+    for (final c in _cols) {
+      final r = parseRolls(c.rolls.text);
+      if (r.isNotEmpty) colours.add((colour: c.colour.text.trim(), rolls: r));
+    }
+    if (colours.isEmpty) {
+      showSnack(context, tr(context, 'Enter the lump lengths for at least one colour.'), error: true);
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await ref.read(shopRepo).createInward(
+            date: _date,
+            party: _party.text,
+            partyChallan: _challan.text,
+            partyBill: _bill.text,
+            billDate: _billDate,
+            fabricTypeId: _fabricId!,
+            photo: _photo,
+            colours: colours,
+          );
+      if (!mounted) return;
+      refreshShop(ref);
+      Navigator.of(context).pop();
+      showSnack(context, tr(context, 'Stock inward saved'));
+    } catch (e) {
+      if (mounted) showSnack(context, '$e', error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fabrics = (ref.watch(fabricTypesProvider).valueOrNull ?? const []).where((f) => f.cat == _cat).toList();
+    return Scaffold(
+      appBar: AppBar(title: Text(tr(context, 'New inward'))),
+      body: ListView(
+        padding: const EdgeInsets.all(Gap.lg),
+        children: [
+          _dateField(context, tr(context, 'Date'), _date, (d) => setState(() => _date = d)),
+          _text(_party, tr(context, 'Party name')),
+          _text(_challan, tr(context, 'Party challan number')),
+          _text(_bill, tr(context, 'Party bill number')),
+          _dateField(context, tr(context, 'Bill date'), _billDate, (d) => setState(() => _billDate = d), optional: true),
+          const VGap(Gap.md),
+          PhotoField(label: tr(context, 'Picture (optional)'), required: false, onChanged: (b) => _photo = b),
+          const VGap(Gap.md),
+          Text(tr(context, 'Category'), style: _lblStyle(context)),
+          const VGap(Gap.xs),
+          SegmentedButton<String>(
+            segments: [
+              ButtonSegment(value: 'top', label: Text(tr(context, 'Top'))),
+              ButtonSegment(value: 'bottom', label: Text(tr(context, 'Bottom'))),
+            ],
+            selected: {_cat},
+            onSelectionChanged: (s) => setState(() {
+              _cat = s.first;
+              _fabricId = null;
+            }),
+          ),
+          const VGap(Gap.md),
+          Text(tr(context, 'Fabric (material type)'), style: _lblStyle(context)),
+          const VGap(Gap.xs),
+          DropdownButtonFormField<String>(
+            value: _fabricId,
+            isExpanded: true,
+            decoration: const InputDecoration(border: OutlineInputBorder()),
+            hint: Text(tr(context, 'Select fabric')),
+            items: [for (final f in fabrics) DropdownMenuItem(value: f.id, child: Text(f.name))],
+            onChanged: (v) => setState(() => _fabricId = v),
+          ),
+          TextButton.icon(
+            onPressed: _addFabric,
+            icon: const Icon(Icons.add, size: 18),
+            label: Text('${tr(context, 'Add new fabric under')} ${_cat == 'top' ? tr(context, 'Top') : tr(context, 'Bottom')}'),
+          ),
+          const Divider(height: Gap.xl),
+          SectionTitle(tr(context, 'Colours & lumps')),
+          for (var i = 0; i < _cols.length; i++) _colourCard(context, i),
+          TextButton.icon(onPressed: () => setState(() => _cols.add(_ColourRow())), icon: const Icon(Icons.add, size: 18), label: Text(tr(context, 'Add colour'))),
+          const VGap(Gap.sm),
+          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            Text(tr(context, 'Total received'), style: const TextStyle(fontWeight: FontWeight.w600)),
+            Text('${metres(_total)} m', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+          ]),
+          const VGap(Gap.lg),
+          GradientButton(label: tr(context, 'Save inward'), busy: _busy, onPressed: _busy ? null : _save),
+          const VGap(Gap.xl),
+        ],
+      ),
+    );
+  }
+
+  Widget _colourCard(BuildContext context, int i) {
+    final c = _cols[i];
+    final rolls = parseRolls(c.rolls.text);
+    final sum = rolls.fold<num>(0, (a, b) => a + b);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: Gap.md),
+      child: AppCard(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          TextField(controller: c.colour, decoration: InputDecoration(labelText: tr(context, 'Colour'), hintText: 'e.g. Yellow', border: const OutlineInputBorder())),
+          const VGap(Gap.sm),
+          TextField(
+            controller: c.rolls,
+            onChanged: (_) => setState(() {}),
+            keyboardType: TextInputType.text,
+            minLines: 2,
+            maxLines: 4,
+            decoration: InputDecoration(labelText: tr(context, 'Lumps in metres (space or comma between)'), hintText: '85 86 44.25 73.5', border: const OutlineInputBorder()),
+          ),
+          const VGap(Gap.xs),
+          Text('${rolls.length} ${tr(context, 'lumps')} · ${metres(sum)} m', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13)),
+        ]),
+      ),
+    );
+  }
+
+  Future<void> _addFabric() async {
+    final ctrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dctx) => AlertDialog(
+        title: Text('${tr(dctx, 'New fabric')} (${_cat == 'top' ? tr(dctx, 'Top') : tr(dctx, 'Bottom')})'),
+        content: TextField(controller: ctrl, autofocus: true, decoration: InputDecoration(hintText: tr(dctx, 'Fabric name'))),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dctx, false), child: Text(tr(dctx, 'Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(dctx, true), child: Text(tr(dctx, 'Add'))),
+        ],
+      ),
+    );
+    if (ok == true && ctrl.text.trim().isNotEmpty) {
+      await ref.read(shopRepo).addFabricType(ctrl.text.trim(), _cat);
+    }
+  }
+
+  TextStyle _lblStyle(BuildContext c) => TextStyle(color: Theme.of(c).colorScheme.onSurfaceVariant, fontSize: 13, fontWeight: FontWeight.w600);
+
+  Widget _text(TextEditingController c, String label) => Padding(
+        padding: const EdgeInsets.only(bottom: Gap.sm),
+        child: TextField(controller: c, decoration: InputDecoration(labelText: label, border: const OutlineInputBorder())),
+      );
+
+  Widget _dateField(BuildContext context, String label, DateTime? value, ValueChanged<DateTime> onPick, {bool optional = false}) => Padding(
+        padding: const EdgeInsets.only(bottom: Gap.sm),
+        child: InkWell(
+          onTap: () async {
+            final d = await showDatePicker(context: context, initialDate: value ?? DateTime.now(), firstDate: DateTime(2020), lastDate: DateTime(2100));
+            if (d != null) onPick(d);
+          },
+          child: InputDecorator(
+            decoration: InputDecoration(labelText: label, border: const OutlineInputBorder()),
+            child: Text(value == null ? (optional ? tr(context, 'Optional') : '') : dateOnly(value)),
+          ),
+        ),
+      );
+}

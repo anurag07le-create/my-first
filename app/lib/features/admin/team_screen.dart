@@ -508,6 +508,7 @@ class _RolePicker extends StatelessWidget {
       AppRole.pack_incharge,
     ]),
     ('Workers — do the work, get paid', [AppRole.stitching, AppRole.trimming, AppRole.packing]),
+    ('Shop — raw material / cloth', [AppRole.shop]),
     ('Admin — everything', [AppRole.admin]),
   ];
 

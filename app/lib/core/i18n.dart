@@ -6,5 +6,7 @@ import 'translations.dart';
 String tr(BuildContext context, String en) {
   final lang = Localizations.maybeLocaleOf(context)?.languageCode ?? 'en';
   if (lang == 'en') return en;
-  return (kTranslations[lang] ?? const <String, String>{})[en] ?? en;
+  return (kTranslations[lang] ?? const <String, String>{})[en] ??
+      (kShopTranslations[lang] ?? const <String, String>{})[en] ??
+      en;
 }

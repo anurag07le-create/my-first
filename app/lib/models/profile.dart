@@ -28,6 +28,19 @@ class Profile {
   bool get isAdmin => role == AppRole.admin || roles.contains(AppRole.admin);
   bool get approved => (role != null || roles.isNotEmpty) && status != 'removed';
 
+  /// All accesses this person holds (array + legacy primary role).
+  List<AppRole> get allRoles =>
+      {if (role != null) role!, ...roles}.toList();
+
+  /// Can enter the Shop (raw-material) side.
+  bool get canShop => isAdmin || allRoles.any((r) => r.isShop);
+
+  /// Can enter the Factory (stitching) side: admin, or any non-shop access.
+  bool get canFactory => isAdmin || allRoles.any((r) => !r.isShop);
+
+  /// True when this person has access to both sides (needs a chooser).
+  bool get hasBothSides => canShop && canFactory;
+
   factory Profile.fromMap(Map<String, dynamic> m) {
     final single = AppRole.fromDb(m['role'] as String?);
     final parsed = (m['roles'] as List?)

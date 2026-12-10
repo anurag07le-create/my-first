@@ -1,17 +1,21 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/advances_repo.dart';
 import '../data/auth_repo.dart';
+import '../data/expenses_repo.dart';
 import '../data/lots_repo.dart';
 import '../data/patterns_repo.dart';
 import '../data/payments_repo.dart';
+import '../data/shop_repo.dart';
 import '../data/storage_repo.dart';
 import '../data/workers_repo.dart';
 import '../models/activity.dart';
 import '../models/advance.dart';
+import '../models/expense.dart';
 import '../models/lot.dart';
 import '../models/pattern.dart';
 import '../models/payment.dart';
 import '../models/profile.dart';
+import '../models/shop.dart';
 import '../models/worker.dart';
 
 // repositories
@@ -22,6 +26,12 @@ final patternsRepo = Provider((_) => PatternsRepo());
 final paymentsRepo = Provider((_) => PaymentsRepo());
 final storageRepo = Provider((_) => StorageRepo());
 final advancesRepo = Provider((_) => AdvancesRepo());
+final shopRepo = Provider((_) => ShopRepo());
+final expensesRepo = Provider((_) => ExpensesRepo());
+
+// Which side of the app is open for a user who has both: null -> show chooser,
+// 'shop' -> Shop (raw material), 'factory' -> the stitching app.
+final sideProvider = StateProvider<String?>((_) => null);
 
 // auth + profile
 final authStateProvider = StreamProvider((ref) => ref.read(authRepo).authChanges);
@@ -74,3 +84,39 @@ final workerMapProvider = Provider<Map<String, Worker>>((ref) {
 /// Worker name by id, '' if unknown.
 String workerName(Ref ref, String? id) =>
     id == null ? '' : (ref.read(workerMapProvider)[id]?.fullName ?? '');
+
+// --------------------------- shop (raw material) ---------------------------
+final fabricTypesProvider =
+    StreamProvider<List<FabricType>>((ref) => ref.read(shopRepo).fabricTypes());
+final jobbersProvider =
+    StreamProvider<List<RawJobber>>((ref) => ref.read(shopRepo).jobbers());
+
+/// Raw lots with inward + fabric. Invalidate after inward/challan changes.
+final shopLotsProvider = FutureProvider<List<RawLot>>((ref) => ref.read(shopRepo).lots());
+final shopLinesProvider =
+    FutureProvider<List<RawChallanLine>>((ref) => ref.read(shopRepo).allLines());
+final shopChallansProvider =
+    FutureProvider<List<RawChallan>>((ref) => ref.read(shopRepo).challans());
+final shopSettingsProvider =
+    FutureProvider<ShopSettings>((ref) => ref.read(shopRepo).settings());
+
+/// Remaining metres per raw lot id = received − used across challan lines.
+final shopBalancesProvider = Provider<Map<String, num>>((ref) {
+  final lots = ref.watch(shopLotsProvider).valueOrNull ?? const [];
+  final lines = ref.watch(shopLinesProvider).valueOrNull ?? const [];
+  final used = <String, num>{};
+  for (final l in lines) {
+    if (l.rawLotId != null) used[l.rawLotId!] = (used[l.rawLotId!] ?? 0) + l.metresUsed;
+  }
+  return {for (final lot in lots) lot.id: lot.metres - (used[lot.id] ?? 0)};
+});
+
+/// Refresh all shop data after a write.
+void refreshShop(WidgetRef ref) {
+  ref.invalidate(shopLotsProvider);
+  ref.invalidate(shopLinesProvider);
+  ref.invalidate(shopChallansProvider);
+}
+
+// --------------------------- expenses (admin) ------------------------------
+final expensesProvider = StreamProvider<List<Expense>>((ref) => ref.read(expensesRepo).watch());

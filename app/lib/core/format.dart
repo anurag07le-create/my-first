@@ -4,6 +4,10 @@ final _money = NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigi
 final _moneyP = NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 2);
 final _dateShort = DateFormat('d MMM, h:mm a');
 final _dateOnly = DateFormat('d MMM yyyy');
+final _metres = NumberFormat.decimalPattern('en_IN')..maximumFractionDigits = 2;
+
+/// Metres with up to 2 decimals, Indian grouping (no symbol). e.g. 1,234.5
+String metres(num n) => _metres.format((n * 100).round() / 100);
 
 /// ₹1,23,456 (no paise unless fractional).
 String money(num n) {
