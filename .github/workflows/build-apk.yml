@@ -48,10 +48,11 @@ jobs:
       - run: flutter analyze || true
 
       - name: Build release APK
-        run: >
-          flutter build apk --release
-          --dart-define=SUPABASE_URL=${{ secrets.SUPABASE_URL }}
-          --dart-define=SUPABASE_ANON_KEY=${{ secrets.SUPABASE_ANON_KEY }}
+        # Supabase URL + publishable (anon) key are the public client config and
+        # live in lib/core/env.dart as defaults. We intentionally do NOT override
+        # them from CI secrets: a missing/empty secret would ship an empty key and
+        # break login. The secret key is never in the app.
+        run: flutter build apk --release
 
       - uses: actions/upload-artifact@v4
         with:
