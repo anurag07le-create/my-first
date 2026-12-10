@@ -106,9 +106,10 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
   final _astar = TextEditingController();
   final _length = TextEditingController();
   String? _jobberId;
-  String _cat = 'top';
-  String? _inwardId; // selected lot group
-  final _perPiece = TextEditingController(text: '1.5');
+  String? _topInwardId;
+  String? _bottomInwardId;
+  final _topPer = TextEditingController(text: '1.40');
+  final _bottomPer = TextEditingController(text: '1.45');
   bool _busy = false;
 
   @override
@@ -118,40 +119,33 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
     _cutting.dispose();
     _astar.dispose();
     _length.dispose();
-    _perPiece.dispose();
+    _topPer.dispose();
+    _bottomPer.dispose();
     super.dispose();
   }
 
-  /// lots grouped by inward for the chosen category, with remaining balance.
-  Map<String, List<RawLot>> _groups(List<RawLot> lots, Map<String, num> bal) {
+  /// lots grouped by inward for one category, with remaining balance.
+  Map<String, List<RawLot>> _groups(List<RawLot> lots, Map<String, num> bal, String cat, String? keepId) {
     final g = <String, List<RawLot>>{};
     for (final lot in lots) {
-      if ((lot.fabric?.cat ?? 'top') != _cat) continue;
+      if ((lot.fabric?.cat ?? 'top') != cat) continue;
       final remaining = bal[lot.id] ?? 0;
-      if (remaining <= 0.001 && lot.inwardId != _inwardId) continue;
+      if (remaining <= 0.001 && lot.inwardId != keepId) continue;
       g.putIfAbsent(lot.inwardId, () => []).add(lot);
     }
     return g;
   }
 
-  Future<void> _save(List<RawLot> group, Map<String, num> bal) async {
-    final per = num.tryParse(_perPiece.text.trim()) ?? 0;
-    if (per <= 0) {
-      showSnack(context, tr(context, 'Enter the metres per piece.'), error: true);
-      return;
-    }
-    if (!_jobType.startsWith('factory') && _jobberId == null) {
-      showSnack(context, tr(context, 'Pick a cutting master (jobber) first.'), error: true);
-      return;
-    }
-    final lines = <RawLineDraft>[];
+  List<RawLineDraft> _linesFor(List<RawLot>? group, String cat, num per, Map<String, num> bal) {
+    final out = <RawLineDraft>[];
+    if (group == null || per <= 0) return out;
     for (final lot in group) {
       final p = cutPlan(bal[lot.id] ?? 0, per);
       if (p.total < 1) continue;
-      lines.add(RawLineDraft(
+      out.add(RawLineDraft(
         rawLotId: lot.id,
         colour: lot.colour,
-        cat: _cat,
+        cat: cat,
         metresUsed: p.used,
         metresPerPiece: per,
         sizes: p.sizes,
@@ -159,8 +153,16 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
         leftM: p.left,
       ));
     }
+    return out;
+  }
+
+  Future<void> _save(List<RawLineDraft> lines, num? topPer, num? bottomPer) async {
+    if (!_jobType.startsWith('factory') && _jobberId == null) {
+      showSnack(context, tr(context, 'Pick a cutting master (jobber) first.'), error: true);
+      return;
+    }
     if (lines.isEmpty) {
-      showSnack(context, tr(context, 'Not enough cloth for even one piece. Lower the metres per piece.'), error: true);
+      showSnack(context, tr(context, 'Pick a lot with enough cloth for at least one piece.'), error: true);
       return;
     }
     setState(() => _busy = true);
@@ -173,8 +175,8 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
             jobType: _jobType,
             cuttingType: _jobType == 'factory' ? 'Shop cutting' : _cutting.text,
             jobberId: _jobType == 'factory' ? null : _jobberId,
-            topCut: _cat == 'top' ? per : null,
-            bottomCut: _cat == 'bottom' ? per : null,
+            topCut: topPer,
+            bottomCut: bottomPer,
             astar: _astar.text,
             lengthInch: _length.text,
             lines: lines,
@@ -195,9 +197,16 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
     final lots = ref.watch(shopLotsProvider).valueOrNull ?? const [];
     final bal = ref.watch(shopBalancesProvider);
     final jobbers = ref.watch(jobbersProvider).valueOrNull ?? const [];
-    final groups = _groups(lots, bal);
-    final group = _inwardId == null ? null : groups[_inwardId];
-    final per = num.tryParse(_perPiece.text.trim()) ?? 0;
+    final topGroups = _groups(lots, bal, 'top', _topInwardId);
+    final bottomGroups = _groups(lots, bal, 'bottom', _bottomInwardId);
+    final topGroup = _topInwardId == null ? null : topGroups[_topInwardId];
+    final bottomGroup = _bottomInwardId == null ? null : bottomGroups[_bottomInwardId];
+    final topPer = num.tryParse(_topPer.text.trim()) ?? 0;
+    final bottomPer = num.tryParse(_bottomPer.text.trim()) ?? 0;
+    final lines = [
+      ..._linesFor(topGroup, 'top', topPer, bal),
+      ..._linesFor(bottomGroup, 'bottom', bottomPer, bal),
+    ];
 
     return Scaffold(
       appBar: AppBar(title: Text(tr(context, 'New stock challan'))),
@@ -239,53 +248,94 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
           _text(_length, tr(context, 'Length in inches (optional)')),
           _text(_astar, tr(context, 'Astar (optional)')),
           const Divider(height: Gap.xl),
-          Text(tr(context, 'Category'), style: _lblStyle(context)),
-          const VGap(Gap.xs),
-          SegmentedButton<String>(
-            segments: [
-              ButtonSegment(value: 'top', label: Text(tr(context, 'Top'))),
-              ButtonSegment(value: 'bottom', label: Text(tr(context, 'Bottom'))),
-            ],
-            selected: {_cat},
-            onSelectionChanged: (s) => setState(() {
-              _cat = s.first;
-              _inwardId = null;
-            }),
+          Text(tr(context, 'Pick the cloth to hand out. Add Top, Bottom, or both.'),
+              style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13)),
+          const VGap(Gap.md),
+          _materialSection(
+            context: context,
+            title: tr(context, 'Top material'),
+            groups: topGroups,
+            bal: bal,
+            selectedId: _topInwardId,
+            onPick: (v) => setState(() => _topInwardId = v),
+            perCtrl: _topPer,
+            perLabel: tr(context, 'Top cut (metres per piece)'),
+            group: topGroup,
+            per: topPer,
           ),
           const VGap(Gap.md),
-          Text(tr(context, 'Lot'), style: _lblStyle(context)),
-          const VGap(Gap.xs),
-          DropdownButtonFormField<String>(
-            value: _inwardId,
-            isExpanded: true,
-            decoration: const InputDecoration(border: OutlineInputBorder()),
-            hint: Text(tr(context, 'Select lot')),
-            items: [
-              for (final e in groups.entries)
-                DropdownMenuItem(
-                  value: e.key,
-                  child: Text(_groupLabel(e.value, bal), overflow: TextOverflow.ellipsis),
-                ),
-            ],
-            onChanged: (v) => setState(() => _inwardId = v),
+          _materialSection(
+            context: context,
+            title: tr(context, 'Bottom material'),
+            groups: bottomGroups,
+            bal: bal,
+            selectedId: _bottomInwardId,
+            onPick: (v) => setState(() => _bottomInwardId = v),
+            perCtrl: _bottomPer,
+            perLabel: tr(context, 'Bottom cut (metres per piece)'),
+            group: bottomGroup,
+            per: bottomPer,
           ),
-          if (group != null) ...[
-            const VGap(Gap.md),
-            TextField(
-              controller: _perPiece,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              onChanged: (_) => setState(() {}),
-              decoration: InputDecoration(labelText: tr(context, 'Metres per piece (same for all colours)'), border: const OutlineInputBorder()),
+          const VGap(Gap.md),
+          if (lines.isNotEmpty)
+            Align(
+              alignment: Alignment.centerRight,
+              child: Text('${tr(context, 'Total')}: ${lines.fold<int>(0, (a, l) => a + l.pieces)} ${tr(context, 'pcs')}',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
             ),
-            const VGap(Gap.md),
-            for (final lot in group) _planRow(context, lot, bal[lot.id] ?? 0, per),
-            const VGap(Gap.lg),
-            GradientButton(label: tr(context, 'Save stock challan'), busy: _busy, onPressed: _busy ? null : () => _save(group, bal)),
-          ],
+          const VGap(Gap.md),
+          GradientButton(
+            label: tr(context, 'Save stock challan'),
+            busy: _busy,
+            onPressed: (_busy || lines.isEmpty)
+                ? null
+                : () => _save(lines, topGroup != null ? topPer : null, bottomGroup != null ? bottomPer : null),
+          ),
           const VGap(Gap.xl),
         ],
       ),
     );
+  }
+
+  Widget _materialSection({
+    required BuildContext context,
+    required String title,
+    required Map<String, List<RawLot>> groups,
+    required Map<String, num> bal,
+    required String? selectedId,
+    required ValueChanged<String?> onPick,
+    required TextEditingController perCtrl,
+    required String perLabel,
+    required List<RawLot>? group,
+    required num per,
+  }) {
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(title, style: _lblStyle(context)),
+      const VGap(Gap.xs),
+      DropdownButtonFormField<String>(
+        value: selectedId,
+        isExpanded: true,
+        decoration: const InputDecoration(border: OutlineInputBorder()),
+        hint: Text(tr(context, 'Select lot (optional)')),
+        items: [
+          const DropdownMenuItem<String>(value: null, child: Text('—')),
+          for (final e in groups.entries)
+            DropdownMenuItem(value: e.key, child: Text(_groupLabel(e.value, bal), overflow: TextOverflow.ellipsis)),
+        ],
+        onChanged: onPick,
+      ),
+      if (group != null) ...[
+        const VGap(Gap.sm),
+        TextField(
+          controller: perCtrl,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(labelText: perLabel, border: const OutlineInputBorder()),
+        ),
+        const VGap(Gap.sm),
+        for (final lot in group) _planRow(context, lot, bal[lot.id] ?? 0, per),
+      ],
+    ]);
   }
 
   Widget _planRow(BuildContext context, RawLot lot, num balance, num per) {

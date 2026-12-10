@@ -214,6 +214,8 @@ class ShopSettingsScreen extends ConsumerStatefulWidget {
 class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
   final _firm = TextEditingController();
   final _addr = TextEditingController();
+  final _gst = TextEditingController();
+  final _mobile = TextEditingController();
   final _terms = TextEditingController();
   bool _loaded = false;
   bool _busy = false;
@@ -222,6 +224,8 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
   void dispose() {
     _firm.dispose();
     _addr.dispose();
+    _gst.dispose();
+    _mobile.dispose();
     _terms.dispose();
     super.dispose();
   }
@@ -233,6 +237,8 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
       _loaded = true;
       _firm.text = s.firm;
       _addr.text = s.address;
+      _gst.text = s.firmGst;
+      _mobile.text = s.firmMobile;
       _terms.text = s.terms;
     }
     return Scaffold(
@@ -244,6 +250,10 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
           const VGap(Gap.md),
           TextField(controller: _addr, maxLines: 2, decoration: InputDecoration(labelText: tr(context, 'Address'), border: const OutlineInputBorder())),
           const VGap(Gap.md),
+          TextField(controller: _gst, decoration: InputDecoration(labelText: tr(context, 'Firm GST number'), border: const OutlineInputBorder())),
+          const VGap(Gap.md),
+          TextField(controller: _mobile, decoration: InputDecoration(labelText: tr(context, 'Firm mobile'), border: const OutlineInputBorder())),
+          const VGap(Gap.md),
           TextField(controller: _terms, minLines: 5, maxLines: 10, decoration: InputDecoration(labelText: tr(context, 'Rules printed on the challan'), border: const OutlineInputBorder())),
           const VGap(Gap.lg),
           GradientButton(
@@ -254,7 +264,13 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
                 : () async {
                     setState(() => _busy = true);
                     try {
-                      await ref.read(shopRepo).saveSettings(ShopSettings(firm: _firm.text.trim(), address: _addr.text.trim(), terms: _terms.text));
+                      await ref.read(shopRepo).saveSettings(ShopSettings(
+                            firm: _firm.text.trim(),
+                            address: _addr.text.trim(),
+                            firmGst: _gst.text.trim(),
+                            firmMobile: _mobile.text.trim(),
+                            terms: _terms.text,
+                          ));
                       ref.invalidate(shopSettingsProvider);
                       if (mounted) {
                         showSnack(context, tr(context, 'Saved'));

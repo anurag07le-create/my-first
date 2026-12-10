@@ -240,6 +240,8 @@ class ShopRepo {
       'workshop_id': await workshopId(),
       'firm': s.firm,
       'address': s.address,
+      'firm_gst': s.firmGst,
+      'firm_mobile': s.firmMobile,
       'terms': s.terms,
     });
   }

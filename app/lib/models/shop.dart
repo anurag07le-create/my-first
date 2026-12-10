@@ -236,12 +236,22 @@ List<int> _ints(dynamic v) {
 class ShopSettings {
   final String firm;
   final String address;
+  final String firmGst;
+  final String firmMobile;
   final String terms;
-  const ShopSettings({this.firm = '', this.address = '', this.terms = ''});
+  const ShopSettings({
+    this.firm = '',
+    this.address = '',
+    this.firmGst = '',
+    this.firmMobile = '',
+    this.terms = '',
+  });
 
   factory ShopSettings.fromMap(Map<String, dynamic> m) => ShopSettings(
         firm: (m['firm'] as String?) ?? '',
         address: (m['address'] as String?) ?? '',
+        firmGst: (m['firm_gst'] as String?) ?? '',
+        firmMobile: (m['firm_mobile'] as String?) ?? '',
         terms: (m['terms'] as String?) ?? '',
       );
 }
