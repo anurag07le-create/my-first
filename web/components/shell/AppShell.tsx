@@ -15,6 +15,7 @@ import { CountBadge } from '@/components/ui/Badge';
 import { Avatar } from '@/components/ui/Avatar';
 import { BrandMark } from '@/components/BrandMark';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
+import { SwitchSection } from '@/components/shell/SwitchSection';
 import { Dialog } from '@/components/ui/Dialog';
 import { DropdownMenu } from '@/components/ui/Menu';
 import { Tooltip } from '@/components/ui/Tooltip';
@@ -185,6 +186,7 @@ export function AppShell({ variant, children }: { variant: 'admin' | 'worker'; c
               )}
             </Link>
           )}
+          <SwitchSection compact />
           <LanguageSwitcher compact />
           <div className="mx-1 h-6 w-px bg-line" />
           <UserMenu name={name} role={roleLabel} photo={profile?.photoUrl} onSettings={variant === 'admin' ? () => router.push('/admin/settings') : undefined} onSignOut={doSignOut} />
@@ -203,6 +205,7 @@ export function AppShell({ variant, children }: { variant: 'admin' | 'worker'; c
                 {approvalsCount > 0 && <span className="absolute right-1 top-1"><CountBadge count={approvalsCount} /></span>}
               </Link>
             )}
+            <SwitchSection compact />
             <LanguageSwitcher compact />
           </div>
         </header>

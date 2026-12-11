@@ -3,7 +3,7 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/components/providers/AuthProvider';
-import { isAdmin } from '@/lib/types';
+import { canFactory, isAdmin } from '@/lib/types';
 import { LoadingView } from '@/components/ui/Spinner';
 
 /** Gates an area by role, mirroring AuthGate. Renders children only when allowed. */
@@ -18,6 +18,8 @@ export function RoleGuard({ requireAdmin, children }: { requireAdmin: boolean; c
     if (!profile && error) return;
     if (!profile || profile.role == null) return router.replace('/onboarding');
     if (profile.mustResetPin) return router.replace('/set-pin');
+    // Shop-only people never belong on the Factory side.
+    if (!canFactory(profile)) return router.replace('/shop');
     const admin = isAdmin(profile);
     if (requireAdmin && !admin) return router.replace('/worker');
     if (!requireAdmin && admin) return router.replace('/admin');
@@ -43,6 +45,7 @@ export function RoleGuard({ requireAdmin, children }: { requireAdmin: boolean; c
     profile &&
     profile.role != null &&
     !profile.mustResetPin &&
+    canFactory(profile) &&
     isAdmin(profile) === requireAdmin;
 
   if (!ok) {

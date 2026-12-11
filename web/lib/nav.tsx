@@ -14,6 +14,7 @@ import {
   IconApprovals,
   IconChecklist,
   IconPerson,
+  IconRupee,
 } from '@/components/icons';
 
 export interface NavItem {
@@ -51,6 +52,7 @@ export const adminGroups: NavGroup[] = [
     items: [
       { href: '/admin/pay', labelKey: 'Pay', icon: IconPay },
       { href: '/admin/advances', labelKey: 'Advances', icon: IconWallet },
+      { href: '/admin/expenses', labelKey: 'Expenses & salaries', icon: IconRupee },
       { href: '/admin/patterns', labelKey: 'Rate patterns', icon: IconPatterns },
       { href: '/admin/reports', labelKey: 'Reports', icon: IconReports },
     ],
@@ -78,6 +80,7 @@ export const adminSecondary: NavItem[] = [
   { href: '/admin/analytics', labelKey: 'Analytics', icon: IconAnalytics },
   { href: '/admin/patterns', labelKey: 'Rate patterns', icon: IconPatterns },
   { href: '/admin/advances', labelKey: 'Advances', icon: IconWallet },
+  { href: '/admin/expenses', labelKey: 'Expenses & salaries', icon: IconRupee },
   { href: '/admin/reports', labelKey: 'Reports', icon: IconReports },
   { href: '/admin/logins', labelKey: 'Logins & access', icon: IconBadge },
   { href: '/admin/history', labelKey: 'History', icon: IconHistory },

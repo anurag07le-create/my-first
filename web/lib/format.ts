@@ -47,3 +47,18 @@ export function lotLabel(n: number): string {
 export function numStr(v: number): string {
   return v === Math.round(v) ? String(Math.round(v)) : v.toFixed(2);
 }
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+/** Local date as yyyy-mm-dd (for <input type="date"> defaults). */
+export function todayStr(d: Date = new Date()): string {
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+
+/** dd/MM/yyyy (printed challan dates). Accepts a Date or a yyyy-mm-dd string. */
+export function dateDMY(t?: Date | string | null): string {
+  if (!t) return '';
+  const d = typeof t === 'string' ? new Date(t) : t;
+  if (isNaN(d.getTime())) return '';
+  return `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()}`;
+}

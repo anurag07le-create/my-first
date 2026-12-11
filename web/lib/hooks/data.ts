@@ -6,6 +6,23 @@ import { computeDues } from '@/lib/db/payments';
 import { lotGroups } from '@/lib/db/lots';
 import { workerPrivate } from '@/lib/db/workers';
 import { getWorkshop } from '@/lib/db/workshop';
+import { getShopSettings } from '@/lib/db/shop';
+import {
+  parseExpense,
+  parseFabricType,
+  parseRawChallan,
+  parseRawChallanLine,
+  parseRawInward,
+  parseRawJobber,
+  parseRawLot,
+  type Expense,
+  type FabricType,
+  type RawChallan,
+  type RawChallanLine,
+  type RawInward,
+  type RawJobber,
+  type RawLot,
+} from '@/lib/shopTypes';
 import {
   advanceSigned,
   parseActivity,
@@ -122,4 +139,70 @@ export function useWorkshop() {
 /** Dues (admin). Reload after recording a payment. */
 export function useDues() {
   return useQuery(() => computeDues(), []);
+}
+
+// ------------------------------- Shop (raw material) ------------------------
+export function useFabricTypes() {
+  return useRealtimeList<FabricType>({
+    table: 'fabric_types',
+    parse: parseFabricType,
+    order: { column: 'name', ascending: true },
+  });
+}
+export function useRawJobbers() {
+  return useRealtimeList<RawJobber>({
+    table: 'raw_jobbers',
+    parse: parseRawJobber,
+    order: { column: 'name', ascending: true },
+  });
+}
+export function useRawInward() {
+  return useRealtimeList<RawInward>({
+    table: 'raw_inward',
+    parse: parseRawInward,
+    order: { column: 'inw_date', ascending: false },
+  });
+}
+export function useRawLots() {
+  return useRealtimeList<RawLot>({
+    table: 'raw_lots',
+    parse: parseRawLot,
+    order: { column: 'id', ascending: true },
+  });
+}
+export function useRawChallan() {
+  return useRealtimeList<RawChallan>({
+    table: 'raw_challan',
+    parse: parseRawChallan,
+    order: { column: 'ch_date', ascending: false },
+  });
+}
+export function useRawChallanLines() {
+  return useRealtimeList<RawChallanLine>({
+    table: 'raw_challan_line',
+    parse: parseRawChallanLine,
+    order: { column: 'id', ascending: true },
+  });
+}
+export function useShopSettings() {
+  return useQuery(() => getShopSettings(), []);
+}
+
+/** raw_lot_id -> metres used across all challan lines (for lot balances). */
+export function useUsedByLot(): Record<string, number> {
+  const { data } = useRawChallanLines();
+  return useMemo(() => {
+    const m: Record<string, number> = {};
+    for (const l of data) if (l.rawLotId) m[l.rawLotId] = (m[l.rawLotId] ?? 0) + l.metresUsed;
+    return m;
+  }, [data]);
+}
+
+// --------------------------------- Expenses (admin) -------------------------
+export function useExpenses() {
+  return useRealtimeList<Expense>({
+    table: 'expenses',
+    parse: parseExpense,
+    order: { column: 'spent_on', ascending: false },
+  });
 }

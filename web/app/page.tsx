@@ -3,7 +3,7 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/components/providers/AuthProvider';
-import { isAdmin } from '@/lib/types';
+import { canFactory, canShop, factoryHome } from '@/lib/types';
 import { LoadingView } from '@/components/ui/Spinner';
 
 /** Decides where to send the user based on auth + role (ports AuthGate). */
@@ -29,7 +29,12 @@ export default function Gate() {
       router.replace('/onboarding');
       return;
     }
-    router.replace(isAdmin(profile) ? '/admin' : '/worker');
+    // Section routing: Factory (existing) vs Shop (raw material).
+    const shop = canShop(profile);
+    const factory = canFactory(profile);
+    if (shop && factory) router.replace('/choose');
+    else if (shop) router.replace('/shop');
+    else router.replace(factoryHome(profile));
   }, [loading, session, profile, router]);
 
   return (

@@ -44,7 +44,8 @@ export type AppRole =
   | 'packing'
   | 'stitch_incharge'
   | 'trim_incharge'
-  | 'pack_incharge';
+  | 'pack_incharge'
+  | 'shop';
 export const APP_ROLES: AppRole[] = [
   'admin',
   'cutting',
@@ -55,6 +56,7 @@ export const APP_ROLES: AppRole[] = [
   'stitch_incharge',
   'trim_incharge',
   'pack_incharge',
+  'shop',
 ];
 export const appRoleLabel: Record<AppRole, string> = {
   admin: 'Admin',
@@ -66,6 +68,7 @@ export const appRoleLabel: Record<AppRole, string> = {
   stitch_incharge: 'Stitching manager',
   trim_incharge: 'Trimming manager',
   pack_incharge: 'Packing manager',
+  shop: 'Shop (raw material)',
 };
 /** Managers assign work + approve; they never see money. */
 export function isManagerRole(r: AppRole): boolean {
@@ -164,6 +167,19 @@ export const isAdmin = (p?: Profile | null) =>
   !!p && (p.role === 'admin' || p.roles.includes('admin'));
 export const isApproved = (p?: Profile | null) =>
   !!p && (p.role != null || p.roles.length > 0) && p.status !== 'removed';
+
+/** Full set of accesses a person holds (roles[] with a single-role fallback). */
+export function roleList(p?: Profile | null): AppRole[] {
+  if (!p) return [];
+  return p.roles.length ? p.roles : p.role ? [p.role] : [];
+}
+/** Can use the Shop (raw-material) side: admin, or holds the 'shop' role. */
+export const canShop = (p?: Profile | null) => isAdmin(p) || roleList(p).includes('shop');
+/** Can use the Factory side: admin, or holds any non-'shop' role. */
+export const canFactory = (p?: Profile | null) =>
+  isAdmin(p) || roleList(p).some((r) => r !== 'shop');
+/** Factory landing for this person (admins → /admin, workers → /worker). */
+export const factoryHome = (p?: Profile | null) => (isAdmin(p) ? '/admin' : '/worker');
 
 /** Stage a role acts on (null = none, e.g. cutting). Mirrors Dart workerActionStage. */
 export function workerActionStage(r?: AppRole | null): number | null {

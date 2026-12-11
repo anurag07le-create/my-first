@@ -7,6 +7,7 @@ import { appRoleLabel, type AppRole } from '@/lib/types';
 const GROUPS: { title: string; roles: AppRole[] }[] = [
   { title: 'Managers — assign work, no money', roles: ['cutting', 'stitch_incharge', 'qc', 'trim_incharge', 'pack_incharge'] },
   { title: 'Workers — do the work, get paid', roles: ['stitching', 'trimming', 'packing'] },
+  { title: 'Shop — raw material', roles: ['shop'] },
   { title: 'Admin — everything', roles: ['admin'] },
 ];
 
