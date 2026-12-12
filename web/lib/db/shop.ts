@@ -150,20 +150,106 @@ export async function nextFactoryLotNo(): Promise<number> {
   return max + 1;
 }
 
-/** Create a raw_challan + one raw_challan_line per colour. */
+/**
+ * Create a Factory-side lot (lots + groups + lines) from the challan lines so
+ * the cloth flows straight into the stitching workflow without re-entry.
+ * Returns the new lot id (or null if it could not be created). Mirrors the
+ * app's ShopRepo._createFactoryLot, incl. the duplicate challan/design retry.
+ */
+async function createFactoryLot(
+  ws: string,
+  challanNo: string,
+  designNo: string,
+  lines: ChallanLineDraft[],
+): Promise<string | null> {
+  const colours: string[] = [];
+  for (const l of lines) {
+    if (l.colour && !colours.includes(l.colour)) colours.push(l.colour);
+  }
+  const cno = challanNo.trim() || 'SH';
+  const dno = designNo.trim() || cno;
+
+  let lotId: string | null = null;
+  for (let attempt = 0; attempt < 25; attempt++) {
+    const suffix = attempt === 0 ? '' : `-S${attempt}`;
+    const { data, error } = await sb
+      .from('lots')
+      .insert({
+        workshop_id: ws,
+        challan_no: `SH-${cno}${suffix}`,
+        design_no: `${dno}${suffix}`,
+        colours,
+        photo_url: '',
+      })
+      .select('id')
+      .single();
+    if (!error) {
+      lotId = data.id as string;
+      break;
+    }
+    if ((error as any)?.code === '23505') continue; // dup challan/design — try a suffix
+    throw error;
+  }
+  if (!lotId) return null;
+
+  const sizeLabels = ['M', 'L', 'XL', 'XXL'];
+  const groupByKey: Record<string, string> = {};
+  let gi = 0;
+  let lineIdx = 0;
+  for (const l of lines) {
+    const key = `${l.colour}|${l.cat}`;
+    let groupId = groupByKey[key];
+    if (!groupId) {
+      const { data: g, error: gErr } = await sb
+        .from('lot_groups')
+        .insert({ lot_id: lotId, idx: gi++, colour: l.colour, type: l.cat === 'bottom' ? 'pant' : 'top' })
+        .select('id')
+        .single();
+      if (gErr) throw gErr;
+      groupId = g.id as string;
+      groupByKey[key] = groupId;
+    }
+    const lineRows: Record<string, any>[] = [];
+    for (let i = 0; i < 4; i++) {
+      const qty = l.sizes[i] ?? 0;
+      if (qty > 0) {
+        lineRows.push({ lot_id: lotId, group_id: groupId, idx: lineIdx++, size: sizeLabels[i], qty, stage: 0 });
+      }
+    }
+    if (lineRows.length) {
+      const { error: lErr } = await sb.from('lot_lines').insert(lineRows);
+      if (lErr) throw lErr;
+    }
+  }
+  return lotId;
+}
+
+/** Create a raw_challan + one raw_challan_line per colour. A blank challan no.
+ *  draws the next number from the auto series (next_challan_no RPC). A Factory
+ *  challan also creates a Factory lot and closes itself. */
 export async function createChallan(d: ChallanDraft): Promise<string> {
   const ws = await workshopId();
-  const factoryLotNo = d.jobType === 'factory' ? await nextFactoryLotNo() : null;
+  const isFactory = d.jobType === 'factory';
+
+  // Challan number: use the manual one if given, else the next in the series.
+  let challanNo = d.challanNo.trim();
+  if (!challanNo) {
+    const { data: next, error: rpcErr } = await sb.rpc('next_challan_no', { p_ws: ws });
+    if (rpcErr) throw rpcErr;
+    challanNo = `${next ?? ''}`;
+  }
+
+  const factoryLotNo = isFactory ? await nextFactoryLotNo() : null;
   const { data: ch, error } = await sb
     .from('raw_challan')
     .insert({
       workshop_id: ws,
-      challan_no: d.challanNo.trim(),
+      challan_no: challanNo,
       design_no: d.designNo.trim(),
       ch_date: d.chDate,
       return_date: d.returnDate || null,
       job_type: d.jobType,
-      cutting_type: d.cuttingType.trim(),
+      cutting_type: d.cuttingType.trim() || null,
       jobber_id: d.jobberId,
       top_cut: d.topCut,
       bottom_cut: d.bottomCut,
@@ -192,6 +278,17 @@ export async function createChallan(d: ChallanDraft): Promise<string> {
   if (rows.length) {
     const { error: lErr } = await sb.from('raw_challan_line').insert(rows);
     if (lErr) throw lErr;
+  }
+
+  // A Factory challan flows straight into stitching: create the lot now, then
+  // link it and close the challan.
+  if (isFactory) {
+    const lotId = await createFactoryLot(ws, challanNo, d.designNo, d.lines);
+    const { error: uErr } = await sb
+      .from('raw_challan')
+      .update({ lot_id: lotId, closed: true })
+      .eq('id', challanId);
+    if (uErr) throw uErr;
   }
   return challanId;
 }
@@ -222,7 +319,8 @@ export async function receiveChallan(
       .eq('id', l.lineId);
     if (error) throw error;
   }
-  const upd: Record<string, any> = { recv_date: recvDate, recv_note: recvNote.trim() };
+  // Received goods close the challan.
+  const upd: Record<string, any> = { recv_date: recvDate, recv_note: recvNote.trim(), closed: true };
   if (!hasFactoryLotNo) upd.factory_lot_no = await nextFactoryLotNo();
   const { error } = await sb.from('raw_challan').update(upd).eq('id', challanId);
   if (error) throw error;
@@ -239,6 +337,7 @@ export async function upsertShopSettings(s: {
   firmGst: string;
   firmMobile: string;
   terms: string;
+  challanNext: number;
 }): Promise<void> {
   const ws = await workshopId();
   const { error } = await sb.from('shop_settings').upsert(
@@ -249,6 +348,7 @@ export async function upsertShopSettings(s: {
       firm_gst: s.firmGst.trim(),
       firm_mobile: s.firmMobile.trim(),
       terms: s.terms,
+      challan_next: Number.isFinite(s.challanNext) && s.challanNext > 0 ? Math.floor(s.challanNext) : 1,
     },
     { onConflict: 'workshop_id' },
   );

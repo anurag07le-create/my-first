@@ -123,6 +123,10 @@ export interface RawChallan {
   factoryLotNo: number | null;
   recvDate: Date | null;
   recvNote: string;
+  /** Received goods or a created factory lot closes the challan. */
+  closed: boolean;
+  /** Factory lot created from this challan (null for outside jobs). */
+  lotId: string | null;
   createdBy: string | null;
 }
 export function parseRawChallan(m: Record<string, any>): RawChallan {
@@ -143,6 +147,8 @@ export function parseRawChallan(m: Record<string, any>): RawChallan {
     factoryLotNo: m.factory_lot_no == null ? null : asInt(m.factory_lot_no),
     recvDate: asDate(m.recv_date),
     recvNote: m.recv_note ?? '',
+    closed: m.closed === true,
+    lotId: m.lot_id ?? null,
     createdBy: m.created_by ?? null,
   };
 }
@@ -187,6 +193,8 @@ export interface ShopSettings {
   firmGst: string;
   firmMobile: string;
   terms: string;
+  /** Next challan number in the auto series (shop_settings.challan_next). */
+  challanNext: number;
 }
 export function parseShopSettings(m: Record<string, any>): ShopSettings {
   return {
@@ -196,6 +204,7 @@ export function parseShopSettings(m: Record<string, any>): ShopSettings {
     firmGst: m.firm_gst ?? '',
     firmMobile: m.firm_mobile ?? '',
     terms: m.terms ?? '',
+    challanNext: m.challan_next == null ? 1 : asInt(m.challan_next),
   };
 }
 
@@ -254,15 +263,22 @@ export interface CutResult {
   left: number;
 }
 /**
- * Cutting calculator for one colour lot. total = floor(balance / perPiece);
- * pieces split as evenly as possible across M/L/XL/XXL (earlier sizes get the
- * remainder). Mirrors the app exactly.
+ * Cutting calculator for one colour lot. The lot balance is first capped at an
+ * optional `useMetres` (blank = use the whole lot); total = floor(cap / perPiece)
+ * and pieces split as evenly as possible across M/L/XL/XXL (earlier sizes get
+ * the remainder). `used`/`left` are measured against the FULL balance, so left =
+ * balance − used. Mirrors the app's cutPlan exactly (incl. the 1e-9 epsilon).
  */
-export function cutFor(balance: number, perPiece: number): CutResult {
-  if (!(perPiece > 0) || !(balance > 0)) {
+export function cutFor(balance: number, perPiece: number, useMetres?: number | null): CutResult {
+  if (!(perPiece > 0)) {
     return { total: 0, sizes: [0, 0, 0, 0], used: 0, left: round2(balance) };
   }
-  const total = Math.floor(balance / perPiece);
+  let b = balance;
+  if (useMetres != null && useMetres < balance) b = useMetres < 0 ? 0 : useMetres;
+  if (!(b > 0)) {
+    return { total: 0, sizes: [0, 0, 0, 0], used: 0, left: round2(balance) };
+  }
+  const total = Math.floor(b / perPiece + 1e-9);
   const per = Math.floor(total / 4);
   const x = total % 4;
   const sizes = [0, 1, 2, 3].map((i) => per + (i < x ? 1 : 0));

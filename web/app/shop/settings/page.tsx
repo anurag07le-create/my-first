@@ -21,6 +21,7 @@ export default function ShopSettingsPage() {
   const [firmGst, setFirmGst] = useState('');
   const [firmMobile, setFirmMobile] = useState('');
   const [terms, setTerms] = useState('');
+  const [challanNext, setChallanNext] = useState('1');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -30,6 +31,7 @@ export default function ShopSettingsPage() {
       setFirmGst(data.firmGst);
       setFirmMobile(data.firmMobile);
       setTerms(data.terms);
+      setChallanNext(String(data.challanNext));
     }
   }, [data]);
 
@@ -37,7 +39,14 @@ export default function ShopSettingsPage() {
     if (!firm.trim()) return toast.show(t('Enter the firm name'), { error: true });
     setBusy(true);
     try {
-      await upsertShopSettings({ firm, address, firmGst, firmMobile, terms });
+      await upsertShopSettings({
+        firm,
+        address,
+        firmGst,
+        firmMobile,
+        terms,
+        challanNext: parseInt(challanNext, 10) || 1,
+      });
       toast.show(t('Saved'));
       reload();
     } catch (e: any) {
@@ -69,6 +78,14 @@ export default function ShopSettingsPage() {
             <div className="grid gap-4 sm:grid-cols-2">
               <Input label={t('Firm GST no.')} value={firmGst} onChange={(e) => setFirmGst(e.target.value)} />
               <Input label={t('Firm mobile')} inputMode="tel" value={firmMobile} onChange={(e) => setFirmMobile(e.target.value)} />
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Input
+                label={t('Next challan number')}
+                inputMode="numeric"
+                value={challanNext}
+                onChange={(e) => setChallanNext(e.target.value.replace(/\D/g, ''))}
+              />
             </div>
             <Textarea
               label={t('Challan rules (one per line)')}

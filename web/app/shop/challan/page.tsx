@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { PageHeader } from '@/components/ui/PageHeader';
-import { Card } from '@/components/ui/Card';
+import { Card, SectionTitle } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -32,6 +32,47 @@ export default function ChallanPage() {
     for (const l of lineH.data) (m[l.challanId] ??= []).push(l.colour);
     return m;
   }, [lineH.data]);
+
+  const active = useMemo(() => chH.data.filter((c) => !c.closed), [chH.data]);
+  const closed = useMemo(() => chH.data.filter((c) => c.closed), [chH.data]);
+
+  const renderCard = (c: (typeof chH.data)[number]) => {
+    const jobber = c.jobberId ? jobMap[c.jobberId] : null;
+    const pcs = pcsByChallan[c.id] ?? 0;
+    const colours = [...new Set(coloursByChallan[c.id] ?? [])];
+    const received = c.recvDate != null;
+    return (
+      <Link key={c.id} href={`/shop/challan/${c.id}`}>
+        <Card interactive className="flex items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="font-bold text-ink">
+                {t('Ch')}. {c.challanNo} · {t('D')}.{c.designNo}
+              </p>
+              <Badge tone={c.jobType === 'factory' ? 'info' : 'accent'}>
+                {c.jobType === 'factory' ? t('Factory') : t('Outside')}
+              </Badge>
+              {c.factoryLotNo != null && <Badge tone="neutral">FL-{c.factoryLotNo}</Badge>}
+              {c.jobType === 'factory' && c.lotId ? (
+                <Badge tone="success">{t('Sent to Factory as a lot')}</Badge>
+              ) : (
+                received && <Badge tone="success">{t('Received')}</Badge>
+              )}
+            </div>
+            <p className="mt-0.5 text-sm text-muted">
+              {dateDMY(c.chDate)}
+              {jobber ? ` · ${jobber.name}` : ''}
+              {` · ${pcs} ${t('pcs')}`}
+            </p>
+            {colours.length > 0 && (
+              <p className="mt-0.5 truncate text-xs text-muted">{colours.join(', ')}</p>
+            )}
+          </div>
+          <IconChevronRight size={18} className="shrink-0 text-muted" />
+        </Card>
+      </Link>
+    );
+  };
 
   return (
     <div className="pb-10">
@@ -63,41 +104,24 @@ export default function ChallanPage() {
           />
         </Card>
       ) : (
-        <div className="grid gap-3 lg:grid-cols-2">
-          {chH.data.map((c) => {
-            const jobber = c.jobberId ? jobMap[c.jobberId] : null;
-            const pcs = pcsByChallan[c.id] ?? 0;
-            const colours = [...new Set(coloursByChallan[c.id] ?? [])];
-            const received = c.recvDate != null;
-            return (
-              <Link key={c.id} href={`/shop/challan/${c.id}`}>
-                <Card interactive className="flex items-center gap-3">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="font-bold text-ink">
-                        {t('Ch')}. {c.challanNo} · {t('D')}.{c.designNo}
-                      </p>
-                      <Badge tone={c.jobType === 'factory' ? 'info' : 'accent'}>
-                        {c.jobType === 'factory' ? t('Factory') : t('Outside')}
-                      </Badge>
-                      {c.factoryLotNo != null && <Badge tone="neutral">FL-{c.factoryLotNo}</Badge>}
-                      {received && <Badge tone="success">{t('Received')}</Badge>}
-                    </div>
-                    <p className="mt-0.5 text-sm text-muted">
-                      {dateDMY(c.chDate)}
-                      {jobber ? ` · ${jobber.name}` : ''}
-                      {` · ${pcs} ${t('pcs')}`}
-                    </p>
-                    {colours.length > 0 && (
-                      <p className="mt-0.5 truncate text-xs text-muted">{colours.join(', ')}</p>
-                    )}
-                  </div>
-                  <IconChevronRight size={18} className="shrink-0 text-muted" />
-                </Card>
-              </Link>
-            );
-          })}
-        </div>
+        <>
+          {active.length > 0 && (
+            <>
+              <SectionTitle>{t('Active')} ({active.length})</SectionTitle>
+              <div className="mb-6 grid gap-3 lg:grid-cols-2">
+                {active.map(renderCard)}
+              </div>
+            </>
+          )}
+          {closed.length > 0 && (
+            <>
+              <SectionTitle>{t('Closed')} ({closed.length})</SectionTitle>
+              <div className="grid gap-3 lg:grid-cols-2">
+                {closed.map(renderCard)}
+              </div>
+            </>
+          )}
+        </>
       )}
 
       <NewChallanDialog open={open} onClose={() => setOpen(false)} onSaved={() => setOpen(false)} />
