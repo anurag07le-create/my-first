@@ -1,7 +1,7 @@
 import { sb } from '@/lib/supabase/client';
 import { currentUid } from '@/lib/db/auth';
 import { workshopId } from '@/lib/db/workshop';
-import { uploadFile, newUuid } from '@/lib/db/storage';
+import { uploadFile, newUuid, BUCKETS } from '@/lib/db/storage';
 import {
   parseShopSettings,
   type FabricCat,
@@ -109,6 +109,17 @@ export async function deleteInward(id: string): Promise<void> {
   if (error) throw error;
 }
 
+/** Attach or replace the photo on an existing inward. Uploads the image to the
+ *  'raw-photos' bucket and points raw_inward.photo_url at it. Mirrors the app's
+ *  ShopRepo.setInwardPhoto. */
+export async function updateInwardPhoto(inwardId: string, photo: Blob): Promise<string> {
+  const path = `inward/${inwardId}-${Date.now()}.jpg`;
+  const stored = await uploadFile(RAW_PHOTOS_BUCKET, photo, path);
+  const { error } = await sb.from('raw_inward').update({ photo_url: stored }).eq('id', inwardId);
+  if (error) throw error;
+  return stored;
+}
+
 // ------------------------------- stock challan ------------------------------
 export interface ChallanLineDraft {
   rawLotId: string;
@@ -132,6 +143,7 @@ export interface ChallanDraft {
   astar: string;
   topCut: number | null; // per-piece metres used for top (default 1.40)
   bottomCut: number | null; // per-piece metres used for bottom (default 1.45)
+  lotPhoto?: Blob | null; // Factory only: becomes the created lot's photo
   lines: ChallanLineDraft[];
 }
 
@@ -161,6 +173,7 @@ async function createFactoryLot(
   challanNo: string,
   designNo: string,
   lines: ChallanLineDraft[],
+  photoUrl: string,
 ): Promise<string | null> {
   const colours: string[] = [];
   for (const l of lines) {
@@ -179,7 +192,7 @@ async function createFactoryLot(
         challan_no: `SH-${cno}${suffix}`,
         design_no: `${dno}${suffix}`,
         colours,
-        photo_url: '',
+        photo_url: photoUrl,
       })
       .select('id')
       .single();
@@ -281,9 +294,13 @@ export async function createChallan(d: ChallanDraft): Promise<string> {
   }
 
   // A Factory challan flows straight into stitching: create the lot now, then
-  // link it and close the challan.
+  // link it and close the challan. An optional photo becomes the lot's image.
   if (isFactory) {
-    const lotId = await createFactoryLot(ws, challanNo, d.designNo, d.lines);
+    let lotPhotoPath = '';
+    if (d.lotPhoto) {
+      lotPhotoPath = await uploadFile(BUCKETS.lot, d.lotPhoto, `shoplot/${Date.now()}.jpg`);
+    }
+    const lotId = await createFactoryLot(ws, challanNo, d.designNo, d.lines, lotPhotoPath);
     const { error: uErr } = await sb
       .from('raw_challan')
       .update({ lot_id: lotId, closed: true })
