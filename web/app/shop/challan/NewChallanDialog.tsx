@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Segmented } from '@/components/ui/Segmented';
 import { Select } from '@/components/ui/Select';
+import { PhotoField } from '@/components/PhotoField';
 import { useToast } from '@/components/ui/Toast';
 import { useFabricTypes, useRawInward, useRawJobbers, useRawLots, useUsedByLot } from '@/lib/hooks/data';
 import { addRawJobber, createChallan, type ChallanLineDraft } from '@/lib/db/shop';
@@ -52,6 +53,8 @@ export function NewChallanDialog({ open, onClose, onSaved }: { open: boolean; on
   const [topPer, setTopPer] = useState(String(DEFAULT_PER_PIECE.top));
   const [bottomPer, setBottomPer] = useState(String(DEFAULT_PER_PIECE.bottom));
   const [useM, setUseM] = useState<Record<string, string>>({}); // rawLotId -> "metres to use"
+  const [lotPhoto, setLotPhoto] = useState<Blob | null>(null); // Factory only
+  const [lotPhotoPreview, setLotPhotoPreview] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -71,6 +74,8 @@ export function NewChallanDialog({ open, onClose, onSaved }: { open: boolean; on
     setTopPer(String(DEFAULT_PER_PIECE.top));
     setBottomPer(String(DEFAULT_PER_PIECE.bottom));
     setUseM({});
+    setLotPhoto(null);
+    setLotPhotoPreview(null);
     setBusy(false);
     setErr(null);
   }, [open]);
@@ -187,6 +192,7 @@ export function NewChallanDialog({ open, onClose, onSaved }: { open: boolean; on
         astar,
         topCut: topLines.length ? parseFloat(topPer) : null,
         bottomCut: botLines.length ? parseFloat(bottomPer) : null,
+        lotPhoto: jobType === 'factory' ? lotPhoto : null,
         lines,
       });
       toast.show(jobType === 'factory' ? t('Factory challan saved — lot created') : t('Challan created'));
@@ -351,6 +357,14 @@ export function NewChallanDialog({ open, onClose, onSaved }: { open: boolean; on
             </div>
           )}
         </div>
+
+        {jobType === 'factory' && (
+          <PhotoField
+            label={t('Lot photo (optional)')}
+            previewUrl={lotPhotoPreview}
+            onPicked={(blob, preview) => { setLotPhoto(blob); setLotPhotoPreview(preview); }}
+          />
+        )}
 
         <MaterialSection title={t('Top material')} options={topOptions} value={topInwardId} onPick={setTopInwardId} per={topPer} onPer={setPer(setTopPer)} />
         <MaterialSection title={t('Bottom material')} options={botOptions} value={bottomInwardId} onPick={setBottomInwardId} per={bottomPer} onPer={setPer(setBottomPer)} />

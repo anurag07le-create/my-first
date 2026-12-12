@@ -14,6 +14,7 @@ import { dateDMY, numStr } from '@/lib/format';
 import { fabricCatLabel, round2 } from '@/lib/shopTypes';
 import { RAW_PHOTOS_BUCKET } from '@/lib/db/shop';
 import { NewInwardDialog } from './NewInwardDialog';
+import { InwardPhotoAction } from './InwardPhotoAction';
 
 export default function InwardPage() {
   const t = useT();
@@ -94,7 +95,10 @@ export default function InwardPage() {
                       </span>
                     ))}
                   </div>
-                  <p className="mt-2 text-right text-sm font-bold text-primary">{numStr(total)} m</p>
+                  <div className="mt-2 flex items-center justify-between gap-2">
+                    <InwardPhotoAction inwardId={inw.id} hasPhoto={!!inw.photoUrl} />
+                    <p className="text-sm font-bold text-primary">{numStr(total)} m</p>
+                  </div>
                 </div>
               </Card>
             );
