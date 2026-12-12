@@ -127,6 +127,8 @@ export interface RawChallan {
   closed: boolean;
   /** Factory lot created from this challan (null for outside jobs). */
   lotId: string | null;
+  /** Optional challan photo (path in the 'lot-photos' bucket). */
+  photoUrl: string | null;
   createdBy: string | null;
 }
 export function parseRawChallan(m: Record<string, any>): RawChallan {
@@ -149,6 +151,7 @@ export function parseRawChallan(m: Record<string, any>): RawChallan {
     recvNote: m.recv_note ?? '',
     closed: m.closed === true,
     lotId: m.lot_id ?? null,
+    photoUrl: m.photo_url ?? null,
     createdBy: m.created_by ?? null,
   };
 }
