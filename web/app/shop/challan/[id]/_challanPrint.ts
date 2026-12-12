@@ -49,13 +49,15 @@ export function buildChallanHtml(inp: ChallanPrintInput): string {
   const topLines = lines.filter((l) => l.cat === 'top');
   const botLines = lines.filter((l) => l.cat === 'bottom');
   const totalPcs = lines.reduce((a, l) => a + l.pieces, 0);
-  const banner = (c.cuttingType || 'Shop cutting').toUpperCase();
-  const name = c.jobType === 'factory' ? 'FACTORY' : jobber?.name || '';
+  // Cutting banner only prints when a cutting type is set (Factory = Shop cutting).
+  const banner = c.cuttingType ? c.cuttingType.toUpperCase() : '';
+  // Name = the jobber / cutting master; a Factory challan with no master shows FACTORY.
+  const name = jobber?.name || (c.jobType === 'factory' ? 'FACTORY' : '');
 
   const infoLeft = [
     ['NAME', name],
-    ['GST NO.', c.jobType === 'factory' ? '' : jobber?.gst || ''],
-    ['M.NO.', c.jobType === 'factory' ? '' : jobber?.mobile || ''],
+    ['GST NO.', jobber?.gst || ''],
+    ['M.NO.', jobber?.mobile || ''],
     ['DELIVERY DATE', dateDMY(c.returnDate)],
   ];
   const infoRight = [
@@ -144,7 +146,7 @@ ${settings?.address ? `<div class="addr">${esc(settings.address)}</div>` : ''}
   <div><table>${infoRows(infoRight)}</table></div>
 </div>
 
-<div class="banner">${esc(banner)}</div>
+${banner ? `<div class="banner">${esc(banner)}</div>` : ''}
 
 <div class="details-wrap">
   <div>${detailsTable('TOP DETAILS', topLines, inp.lotsById) || '<div style="color:#777;font-size:11px">—</div>'}</div>
