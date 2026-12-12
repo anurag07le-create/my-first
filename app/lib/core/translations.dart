@@ -763,6 +763,10 @@ const Map<String, Map<String, String>> kShopTranslations = {
     'Goods received. Challan closed': 'माल मिला। चालान बंद',
     'Next challan number': 'अगला चालान नंबर',
     'New challans auto-number from here': 'नए चालान यहीं से नंबर लेंगे',
+    'Lot photo (optional)': 'लॉट फोटो (वैकल्पिक)',
+    'Change photo': 'फोटो बदलें',
+    'Add photo': 'फोटो जोड़ें',
+    'Photo updated': 'फोटो अपडेट हुई',
   },
   'gu': {
     'Welcome': 'સ્વાગત છે',
@@ -921,5 +925,9 @@ const Map<String, Map<String, String>> kShopTranslations = {
     'Goods received. Challan closed': 'માલ મળ્યો. ચલણ બંધ',
     'Next challan number': 'આગલો ચલણ નંબર',
     'New challans auto-number from here': 'નવા ચલણ અહીંથી નંબર લેશે',
+    'Lot photo (optional)': 'લોટ ફોટો (વૈકલ્પિક)',
+    'Change photo': 'ફોટો બદલો',
+    'Add photo': 'ફોટો ઉમેરો',
+    'Photo updated': 'ફોટો અપડેટ થઈ',
   },
 };

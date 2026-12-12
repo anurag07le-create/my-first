@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:my_first/core/i18n.dart';
@@ -6,6 +7,7 @@ import '../../core/tokens.dart';
 import '../../data/shop_repo.dart';
 import '../../models/shop.dart';
 import '../../providers/providers.dart';
+import '../common/photo_field.dart';
 import '../common/widgets.dart';
 import 'challan_pdf.dart';
 import 'cut_plan.dart';
@@ -123,6 +125,7 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
   final _topPer = TextEditingController(text: '1.40');
   final _bottomPer = TextEditingController(text: '1.45');
   final Map<String, TextEditingController> _useM = {}; // per-lot "metres to use"
+  Uint8List? _lotPhoto; // Factory: photo for the created lot
   bool _busy = false;
 
   @override
@@ -200,6 +203,7 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
             bottomCut: bottomPer,
             astar: _astar.text,
             lengthInch: _length.text,
+            lotPhoto: isFactory ? _lotPhoto : null,
             lines: lines,
           );
       if (!mounted) return;
@@ -269,6 +273,11 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
             onChanged: (v) => setState(() => _jobberId = v),
           ),
           TextButton.icon(onPressed: _addJobber, icon: const Icon(Icons.add, size: 18), label: Text(tr(context, 'Add name'))),
+          if (_jobType == 'factory') ...[
+            const VGap(Gap.sm),
+            PhotoField(label: tr(context, 'Lot photo (optional)'), required: false, onChanged: (b) => _lotPhoto = b),
+            const VGap(Gap.sm),
+          ],
           _text(_length, tr(context, 'Length in inches (optional)')),
           _text(_astar, tr(context, 'Astar (optional)')),
           const Divider(height: Gap.xl),

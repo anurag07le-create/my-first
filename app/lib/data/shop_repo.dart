@@ -159,6 +159,7 @@ class ShopRepo {
     num? bottomCut,
     String? astar,
     String? lengthInch,
+    Uint8List? lotPhoto, // Factory: becomes the created lot's photo
     required List<RawLineDraft> lines,
   }) async {
     final ws = await workshopId();
@@ -202,11 +203,24 @@ class ShopRepo {
     }).toList();
     if (rows.isNotEmpty) await sb.from('raw_challan_line').insert(rows);
 
-    // A Factory challan flows straight into the stitching side: create the lot now.
+    // A Factory challan flows straight into the stitching side: create the lot now,
+    // with the challan's photo (so the lot isn't blank).
     if (isFactory) {
-      final lotId = await _createFactoryLot(ws, designNo: designNo, challanNo: chNo, lines: lines);
+      var photoUrl = '';
+      if (lotPhoto != null) {
+        photoUrl = await StorageRepo()
+            .upload(StorageRepo.lotBucket, lotPhoto, 'shoplot/${DateTime.now().millisecondsSinceEpoch}.jpg');
+      }
+      final lotId = await _createFactoryLot(ws, designNo: designNo, challanNo: chNo, lines: lines, photoUrl: photoUrl);
       await sb.from('raw_challan').update({'lot_id': lotId, 'closed': true}).eq('id', chId);
     }
+  }
+
+  /// Attach or change the picture on an existing stock inward (add it later).
+  Future<void> setInwardPhoto(String inwardId, Uint8List bytes) async {
+    final path = await StorageRepo()
+        .upload('raw-photos', bytes, 'inward/$inwardId-${DateTime.now().millisecondsSinceEpoch}.jpg');
+    await sb.from('raw_inward').update({'photo_url': path}).eq('id', inwardId);
   }
 
   /// Create a Factory-side lot (lots + groups + lines) from challan lines so the

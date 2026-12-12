@@ -1,12 +1,14 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:my_first/core/i18n.dart';
 import '../../core/format.dart';
 import '../../core/tokens.dart';
 import '../../models/shop.dart';
 import '../../providers/providers.dart';
 import '../common/photo_field.dart';
+import '../common/supa_image.dart';
 import '../common/widgets.dart';
 import 'cut_plan.dart';
 
@@ -42,7 +44,7 @@ class ShopInwardScreen extends ConsumerWidget {
           return ListView(
             padding: const EdgeInsets.all(Gap.lg),
             children: [
-              for (final id in ids) _inwardCard(context, inwards[id]!, byInward[id]!),
+              for (final id in ids) _inwardCard(context, ref, inwards[id]!, byInward[id]!),
               const VGap(80),
             ],
           );
@@ -51,9 +53,10 @@ class ShopInwardScreen extends ConsumerWidget {
     );
   }
 
-  Widget _inwardCard(BuildContext context, RawInward inw, List<RawLot> lots) {
+  Widget _inwardCard(BuildContext context, WidgetRef ref, RawInward inw, List<RawLot> lots) {
     final total = lots.fold<num>(0, (a, l) => a + l.metres);
     final f = inw.fabric;
+    final hasPhoto = inw.photoUrl != null && inw.photoUrl!.isNotEmpty;
     return Padding(
       padding: const EdgeInsets.only(bottom: Gap.md),
       child: AppCard(
@@ -78,10 +81,45 @@ class ShopInwardScreen extends ConsumerWidget {
                 StatusPill('${l.colour.isEmpty ? tr(context, 'Colour') : l.colour} · ${metres(l.metres)} m',
                     fg: Theme.of(context).colorScheme.onSurfaceVariant, bg: Theme.of(context).colorScheme.surfaceContainerHighest),
             ]),
+            const VGap(Gap.sm),
+            Row(children: [
+              if (hasPhoto) ...[
+                SupaImage(bucket: 'raw-photos', path: inw.photoUrl!, width: 54, height: 54, radius: 8),
+                const HGap(Gap.sm),
+              ],
+              TextButton.icon(
+                onPressed: () => _changePhoto(context, ref, inw.id),
+                icon: Icon(hasPhoto ? Icons.edit_outlined : Icons.add_a_photo_outlined, size: 18),
+                label: Text(hasPhoto ? tr(context, 'Change photo') : tr(context, 'Add photo')),
+              ),
+            ]),
           ],
         ),
       ),
     );
+  }
+
+  Future<void> _changePhoto(BuildContext context, WidgetRef ref, String inwardId) async {
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      builder: (_) => SafeArea(
+        child: Wrap(children: [
+          ListTile(leading: const Icon(Icons.photo_camera_outlined), title: Text(tr(context, 'Take a photo')), onTap: () => Navigator.pop(context, ImageSource.camera)),
+          ListTile(leading: const Icon(Icons.photo_library_outlined), title: Text(tr(context, 'Choose from gallery')), onTap: () => Navigator.pop(context, ImageSource.gallery)),
+        ]),
+      ),
+    );
+    if (source == null) return;
+    final x = await ImagePicker().pickImage(source: source, maxWidth: 1280, imageQuality: 70);
+    if (x == null) return;
+    final bytes = await x.readAsBytes();
+    try {
+      await ref.read(shopRepo).setInwardPhoto(inwardId, bytes);
+      refreshShop(ref);
+      if (context.mounted) showSnack(context, tr(context, 'Photo updated'));
+    } catch (e) {
+      if (context.mounted) showSnack(context, '$e', error: true);
+    }
   }
 }
 
