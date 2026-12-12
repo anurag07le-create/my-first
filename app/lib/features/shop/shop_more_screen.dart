@@ -217,6 +217,7 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
   final _gst = TextEditingController();
   final _mobile = TextEditingController();
   final _terms = TextEditingController();
+  final _challanNext = TextEditingController();
   bool _loaded = false;
   bool _busy = false;
 
@@ -227,6 +228,7 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
     _gst.dispose();
     _mobile.dispose();
     _terms.dispose();
+    _challanNext.dispose();
     super.dispose();
   }
 
@@ -240,6 +242,7 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
       _gst.text = s.firmGst;
       _mobile.text = s.firmMobile;
       _terms.text = s.terms;
+      _challanNext.text = '${s.challanNext}';
     }
     return Scaffold(
       appBar: AppBar(title: Text(tr(context, 'Challan header & rules'))),
@@ -253,6 +256,16 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
           TextField(controller: _gst, decoration: InputDecoration(labelText: tr(context, 'Firm GST number'), border: const OutlineInputBorder())),
           const VGap(Gap.md),
           TextField(controller: _mobile, decoration: InputDecoration(labelText: tr(context, 'Firm mobile'), border: const OutlineInputBorder())),
+          const VGap(Gap.md),
+          TextField(
+            controller: _challanNext,
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(
+              labelText: tr(context, 'Next challan number'),
+              helperText: tr(context, 'New challans auto-number from here'),
+              border: const OutlineInputBorder(),
+            ),
+          ),
           const VGap(Gap.md),
           TextField(controller: _terms, minLines: 5, maxLines: 10, decoration: InputDecoration(labelText: tr(context, 'Rules printed on the challan'), border: const OutlineInputBorder())),
           const VGap(Gap.lg),
@@ -270,6 +283,7 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
                             firmGst: _gst.text.trim(),
                             firmMobile: _mobile.text.trim(),
                             terms: _terms.text,
+                            challanNext: int.tryParse(_challanNext.text.trim()) ?? 1,
                           ));
                       ref.invalidate(shopSettingsProvider);
                       if (mounted) {

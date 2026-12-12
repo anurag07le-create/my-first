@@ -30,9 +30,17 @@ class ShopChallanScreen extends ConsumerWidget {
           if (challans.isEmpty) {
             return EmptyState(icon: Icons.receipt_long_outlined, title: tr(context, 'No challans yet.'), subtitle: tr(context, 'Tap New challan to hand cloth to a cutting master.'));
           }
+          final active = challans.where((c) => !c.closed).toList();
+          final closed = challans.where((c) => c.closed).toList();
           return ListView(
             padding: const EdgeInsets.all(Gap.lg),
-            children: [for (final ch in challans) _ChallanCard(ch), const VGap(80)],
+            children: [
+              if (active.isNotEmpty) SectionTitle('${tr(context, 'Active')} (${active.length})'),
+              for (final ch in active) _ChallanCard(ch),
+              if (closed.isNotEmpty) SectionTitle('${tr(context, 'Closed')} (${closed.length})'),
+              for (final ch in closed) _ChallanCard(ch),
+              const VGap(80),
+            ],
           );
         },
       ),
@@ -67,10 +75,16 @@ class _ChallanCard extends ConsumerWidget {
                     fg: Theme.of(context).colorScheme.onSurfaceVariant, bg: Theme.of(context).colorScheme.surfaceContainerHighest),
             ]),
             const VGap(Gap.sm),
-            if (ch.factoryLotNo != null)
+            if (ch.isFactory && ch.lotId != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: 4),
-                child: Text('${tr(context, 'Factory lot')} FL-${ch.factoryLotNo}  ·  ${ch.received ? '${tr(context, 'Received')} ${ch.piecesReceived}/${ch.piecesSent} ${tr(context, 'pcs')}' : tr(context, 'Awaiting goods')}',
+                child: Text(tr(context, 'Sent to Factory as a lot'),
+                    style: const TextStyle(color: AppColors.success, fontWeight: FontWeight.w600, fontSize: 13)),
+              )
+            else if (ch.received)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text('${tr(context, 'Received')} ${ch.piecesReceived}/${ch.piecesSent} ${tr(context, 'pcs')} · ${tr(context, 'Closed')}',
                     style: const TextStyle(color: AppColors.success, fontWeight: FontWeight.w600, fontSize: 13)),
               ),
             Wrap(spacing: Gap.sm, children: [
@@ -99,10 +113,8 @@ class ChallanFormScreen extends ConsumerStatefulWidget {
 class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
   String _jobType = 'outside';
   DateTime _date = DateTime.now();
-  DateTime? _returnDate;
+  DateTime? _returnDate = DateTime.now().add(const Duration(days: 21));
   final _design = TextEditingController();
-  final _challan = TextEditingController();
-  final _cutting = TextEditingController(text: 'Shop cutting');
   final _astar = TextEditingController();
   final _length = TextEditingController();
   String? _jobberId;
@@ -110,18 +122,26 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
   String? _bottomInwardId;
   final _topPer = TextEditingController(text: '1.40');
   final _bottomPer = TextEditingController(text: '1.45');
+  final Map<String, TextEditingController> _useM = {}; // per-lot "metres to use"
   bool _busy = false;
 
   @override
   void dispose() {
     _design.dispose();
-    _challan.dispose();
-    _cutting.dispose();
     _astar.dispose();
     _length.dispose();
     _topPer.dispose();
     _bottomPer.dispose();
+    for (final c in _useM.values) {
+      c.dispose();
+    }
     super.dispose();
+  }
+
+  TextEditingController _useCtrl(String lotId) => _useM.putIfAbsent(lotId, () => TextEditingController());
+  num? _useMetresFor(String lotId) {
+    final v = num.tryParse(_useM[lotId]?.text.trim() ?? '');
+    return (v != null && v > 0) ? v : null;
   }
 
   /// lots grouped by inward for one category, with remaining balance.
@@ -140,7 +160,7 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
     final out = <RawLineDraft>[];
     if (group == null || per <= 0) return out;
     for (final lot in group) {
-      final p = cutPlan(bal[lot.id] ?? 0, per);
+      final p = cutPlan(bal[lot.id] ?? 0, per, useMetres: _useMetresFor(lot.id));
       if (p.total < 1) continue;
       out.add(RawLineDraft(
         rawLotId: lot.id,
@@ -157,8 +177,9 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
   }
 
   Future<void> _save(List<RawLineDraft> lines, num? topPer, num? bottomPer) async {
-    if (!_jobType.startsWith('factory') && _jobberId == null) {
-      showSnack(context, tr(context, 'Pick a cutting master (jobber) first.'), error: true);
+    final isFactory = _jobType == 'factory';
+    if (!isFactory && _jobberId == null) {
+      showSnack(context, tr(context, "Pick the jobber's name first."), error: true);
       return;
     }
     if (lines.isEmpty) {
@@ -168,13 +189,13 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
     setState(() => _busy = true);
     try {
       await ref.read(shopRepo).createChallan(
-            challanNo: _challan.text,
+            challanNo: '', // auto-assigned from the series
             designNo: _design.text,
             date: _date,
             returnDate: _returnDate,
             jobType: _jobType,
-            cuttingType: _jobType == 'factory' ? 'Shop cutting' : _cutting.text,
-            jobberId: _jobType == 'factory' ? null : _jobberId,
+            cuttingType: isFactory ? 'Shop cutting' : null,
+            jobberId: _jobberId, // outside = jobber; factory = cutting master
             topCut: topPer,
             bottomCut: bottomPer,
             astar: _astar.text,
@@ -184,7 +205,7 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
       if (!mounted) return;
       refreshShop(ref);
       Navigator.of(context).pop();
-      showSnack(context, tr(context, 'Stock challan saved'));
+      showSnack(context, isFactory ? tr(context, 'Factory challan saved — lot created') : tr(context, 'Stock challan saved'));
     } catch (e) {
       if (mounted) showSnack(context, '$e', error: true);
     } finally {
@@ -223,28 +244,31 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
           ),
           const VGap(Gap.md),
           _dateField(context, tr(context, 'Date'), _date, (d) => setState(() => _date = d)),
+          Padding(
+            padding: const EdgeInsets.only(bottom: Gap.sm),
+            child: Text(tr(context, 'Challan number is assigned automatically.'),
+                style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12)),
+          ),
           _text(_design, tr(context, 'Design number')),
-          _text(_challan, tr(context, 'Challan number')),
           _dateField(context, tr(context, 'Return date'), _returnDate, (d) => setState(() => _returnDate = d), optional: true),
-          if (_jobType == 'outside') ...[
-            _text(_cutting, tr(context, 'Cutting type')),
-            const VGap(Gap.xs),
-            Text(tr(context, "Jobber's name"), style: _lblStyle(context)),
-            const VGap(Gap.xs),
-            DropdownButtonFormField<String>(
-              value: _jobberId,
-              isExpanded: true,
-              decoration: const InputDecoration(border: OutlineInputBorder()),
-              hint: Text(tr(context, 'Select jobber')),
-              items: [for (final j in jobbers) DropdownMenuItem(value: j.id, child: Text(j.name))],
-              onChanged: (v) => setState(() => _jobberId = v),
-            ),
-            TextButton.icon(onPressed: _addJobber, icon: const Icon(Icons.add, size: 18), label: Text(tr(context, 'Add jobber'))),
-          ] else
+          if (_jobType == 'factory')
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: Gap.sm),
-              child: Text(tr(context, 'Jobber: Factory · Cutting: Shop cutting'), style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+              padding: const EdgeInsets.only(top: Gap.xs, bottom: Gap.sm),
+              child: Text(tr(context, 'Cutting: Shop cutting'),
+                  style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: FontWeight.w600)),
             ),
+          const VGap(Gap.xs),
+          Text(_jobType == 'factory' ? tr(context, 'Cutting master') : tr(context, "Jobber's name"), style: _lblStyle(context)),
+          const VGap(Gap.xs),
+          DropdownButtonFormField<String>(
+            value: _jobberId,
+            isExpanded: true,
+            decoration: const InputDecoration(border: OutlineInputBorder()),
+            hint: Text(tr(context, 'Select name')),
+            items: [for (final j in jobbers) DropdownMenuItem(value: j.id, child: Text(j.name))],
+            onChanged: (v) => setState(() => _jobberId = v),
+          ),
+          TextButton.icon(onPressed: _addJobber, icon: const Icon(Icons.add, size: 18), label: Text(tr(context, 'Add name'))),
           _text(_length, tr(context, 'Length in inches (optional)')),
           _text(_astar, tr(context, 'Astar (optional)')),
           const Divider(height: Gap.xl),
@@ -339,7 +363,7 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
   }
 
   Widget _planRow(BuildContext context, RawLot lot, num balance, num per) {
-    final p = cutPlan(balance, per);
+    final p = cutPlan(balance, per, useMetres: _useMetresFor(lot.id));
     return Padding(
       padding: const EdgeInsets.only(bottom: Gap.sm),
       child: AppCard(
@@ -348,7 +372,19 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
             Text(lot.colour.isEmpty ? tr(context, 'Colour') : lot.colour, style: const TextStyle(fontWeight: FontWeight.w700)),
             Text('${metres(balance)} m ${tr(context, 'left')}', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
           ]),
-          const VGap(4),
+          const VGap(Gap.sm),
+          TextField(
+            controller: _useCtrl(lot.id),
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              labelText: tr(context, 'Metres to use (optional)'),
+              hintText: tr(context, 'whole lot'),
+              border: const OutlineInputBorder(),
+              isDense: true,
+            ),
+          ),
+          const VGap(Gap.sm),
           if (per <= 0)
             Text(tr(context, 'Enter the metres per piece.'), style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant))
           else if (p.total < 1)
@@ -458,7 +494,7 @@ class _ReceiveGoodsScreenState extends ConsumerState<ReceiveGoodsScreen> {
       if (!mounted) return;
       refreshShop(ref);
       Navigator.of(context).pop();
-      showSnack(context, tr(context, 'Goods received. Factory lot created'));
+      showSnack(context, tr(context, 'Goods received. Challan closed'));
     } catch (e) {
       if (mounted) showSnack(context, '$e', error: true);
     } finally {

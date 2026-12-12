@@ -163,7 +163,7 @@ Future<Uint8List> _build(
       pw.Table(columnWidths: twoCol, defaultVerticalAlignment: pw.TableCellVerticalAlignment.top, children: [
         pw.TableRow(children: [
           pw.Padding(padding: const pw.EdgeInsets.only(right: 3), child: infoCol([
-            ['NAME', ch.isFactory ? 'FACTORY' : (ch.jobber?.name ?? '')],
+            ['NAME', ch.jobber?.name.isNotEmpty == true ? ch.jobber!.name : (ch.isFactory ? 'FACTORY' : '')],
             ['GST NO.', ch.jobber?.gst ?? ''],
             ['M.NO.', ch.jobber?.mobile ?? ''],
             ['DELIVERY DATE', _dmy(ch.returnDate)],
@@ -180,7 +180,8 @@ Future<Uint8List> _build(
           ])),
         ]),
       ]),
-      pw.Container(width: double.infinity, decoration: pw.BoxDecoration(border: pw.Border.all(width: 0.8)), padding: const pw.EdgeInsets.all(3), child: pw.Text(ch.cuttingType?.isNotEmpty == true ? ch.cuttingType!.toUpperCase() : 'SHOP CUTTING', textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold))),
+      if (ch.cuttingType?.isNotEmpty == true)
+        pw.Container(width: double.infinity, decoration: pw.BoxDecoration(border: pw.Border.all(width: 0.8)), padding: const pw.EdgeInsets.all(3), child: pw.Text(ch.cuttingType!.toUpperCase(), textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold))),
       pw.SizedBox(height: 6),
       pw.Table(columnWidths: twoCol, defaultVerticalAlignment: pw.TableCellVerticalAlignment.top, children: [
         pw.TableRow(children: [

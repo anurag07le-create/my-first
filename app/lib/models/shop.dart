@@ -123,6 +123,8 @@ class RawChallan {
   final int? factoryLotNo;
   final DateTime? recvDate;
   final String? recvNote;
+  final bool closed;
+  final String? lotId; // Factory lot created from this challan
   final List<RawChallanLine> lines;
   final RawJobber? jobber; // joined
 
@@ -142,6 +144,8 @@ class RawChallan {
     this.factoryLotNo,
     this.recvDate,
     this.recvNote,
+    this.closed = false,
+    this.lotId,
     this.lines = const [],
     this.jobber,
   });
@@ -168,6 +172,8 @@ class RawChallan {
         factoryLotNo: m['factory_lot_no'] == null ? null : asInt(m['factory_lot_no']),
         recvDate: asDate(m['recv_date']),
         recvNote: m['recv_note'] as String?,
+        closed: (m['closed'] as bool?) ?? false,
+        lotId: m['lot_id'] as String?,
         jobber: m['jobber'] is Map
             ? RawJobber.fromMap(Map<String, dynamic>.from(m['jobber']))
             : null,
@@ -239,12 +245,14 @@ class ShopSettings {
   final String firmGst;
   final String firmMobile;
   final String terms;
+  final int challanNext;
   const ShopSettings({
     this.firm = '',
     this.address = '',
     this.firmGst = '',
     this.firmMobile = '',
     this.terms = '',
+    this.challanNext = 1,
   });
 
   factory ShopSettings.fromMap(Map<String, dynamic> m) => ShopSettings(
@@ -253,5 +261,6 @@ class ShopSettings {
         firmGst: (m['firm_gst'] as String?) ?? '',
         firmMobile: (m['firm_mobile'] as String?) ?? '',
         terms: (m['terms'] as String?) ?? '',
+        challanNext: m['challan_next'] == null ? 1 : asInt(m['challan_next']),
       );
 }

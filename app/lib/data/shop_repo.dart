@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 import '../core/supabase.dart';
 import '../models/enums.dart';
 import '../models/shop.dart';
@@ -161,11 +162,16 @@ class ShopRepo {
     required List<RawLineDraft> lines,
   }) async {
     final ws = await workshopId();
+    // Challan number is auto-assigned from the configurable series (Shop settings).
+    final chNo = (challanNo != null && challanNo.isNotEmpty)
+        ? challanNo
+        : '${await sb.rpc('next_challan_no', params: {'p_ws': ws})}';
+    final isFactory = jobType == 'factory';
     int? factoryLot;
-    if (jobType == 'factory') factoryLot = await _nextFactoryLot(ws);
+    if (isFactory) factoryLot = await _nextFactoryLot(ws);
     final ch = await sb.from('raw_challan').insert({
       'workshop_id': ws,
-      if (challanNo != null && challanNo.isNotEmpty) 'challan_no': challanNo,
+      'challan_no': chNo,
       if (designNo != null && designNo.isNotEmpty) 'design_no': designNo,
       'ch_date': _d(date),
       if (returnDate != null) 'return_date': _d(returnDate),
@@ -195,6 +201,68 @@ class ShopRepo {
       };
     }).toList();
     if (rows.isNotEmpty) await sb.from('raw_challan_line').insert(rows);
+
+    // A Factory challan flows straight into the stitching side: create the lot now.
+    if (isFactory) {
+      final lotId = await _createFactoryLot(ws, designNo: designNo, challanNo: chNo, lines: lines);
+      await sb.from('raw_challan').update({'lot_id': lotId, 'closed': true}).eq('id', chId);
+    }
+  }
+
+  /// Create a Factory-side lot (lots + groups + lines) from challan lines so the
+  /// cloth enters the stitching workflow without re-entry. Returns the lot id.
+  Future<String?> _createFactoryLot(String ws,
+      {String? designNo, String? challanNo, required List<RawLineDraft> lines, String photoUrl = ''}) async {
+    final colours = <String>[];
+    for (final l in lines) {
+      if (l.colour.isNotEmpty && !colours.contains(l.colour)) colours.add(l.colour);
+    }
+    final cno = (challanNo == null || challanNo.isEmpty) ? 'SH' : challanNo;
+    final dno = (designNo == null || designNo.isEmpty) ? cno : designNo;
+    Map<String, dynamic>? lotRow;
+    for (var attempt = 0; attempt < 25; attempt++) {
+      final suffix = attempt == 0 ? '' : '-S$attempt';
+      try {
+        lotRow = await sb.from('lots').insert({
+          'workshop_id': ws,
+          'challan_no': 'SH-$cno$suffix',
+          'design_no': '$dno$suffix',
+          'colours': colours,
+          'photo_url': photoUrl,
+        }).select().single();
+        break;
+      } on PostgrestException catch (e) {
+        if (e.code == '23505') continue; // duplicate challan/design — try a suffix
+        rethrow;
+      }
+    }
+    if (lotRow == null) return null;
+    final lotId = lotRow['id'] as String;
+    const sizeLabels = ['M', 'L', 'XL', 'XXL'];
+    final groupByKey = <String, String>{};
+    var gi = 0, lineIdx = 0;
+    for (final l in lines) {
+      final key = '${l.colour}|${l.cat}';
+      var groupId = groupByKey[key];
+      if (groupId == null) {
+        final g = await sb.from('lot_groups').insert({
+          'lot_id': lotId,
+          'idx': gi++,
+          'colour': l.colour,
+          'type': l.cat == 'bottom' ? 'pant' : 'top',
+        }).select('id').single();
+        groupId = g['id'] as String;
+        groupByKey[key] = groupId;
+      }
+      final lineRows = <Map<String, dynamic>>[];
+      for (var i = 0; i < 4; i++) {
+        if (l.sizes[i] > 0) {
+          lineRows.add({'lot_id': lotId, 'group_id': groupId, 'idx': lineIdx++, 'size': sizeLabels[i], 'qty': l.sizes[i], 'stage': 0});
+        }
+      }
+      if (lineRows.isNotEmpty) await sb.from('lot_lines').insert(lineRows);
+    }
+    return lotId;
   }
 
   Future<int> _nextFactoryLot(String ws) async {
@@ -222,6 +290,7 @@ class ShopRepo {
       'recv_date': _d(date),
       if (note != null && note.isNotEmpty) 'recv_note': note,
       'factory_lot_no': lot,
+      'closed': true, // received goods → challan is closed
     }).eq('id', challanId);
     for (final e in recv.entries) {
       await sb.from('raw_challan_line').update({'recv_sizes': e.value}).eq('id', e.key);
@@ -243,6 +312,7 @@ class ShopRepo {
       'firm_gst': s.firmGst,
       'firm_mobile': s.firmMobile,
       'terms': s.terms,
+      'challan_next': s.challanNext,
     });
   }
 }
