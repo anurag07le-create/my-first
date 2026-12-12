@@ -1,4 +1,5 @@
 import { dateDMY, numStr } from '@/lib/format';
+import { BUCKETS, signedUrl } from '@/lib/db/storage';
 import type { RawChallan, RawChallanLine, RawInward, RawJobber, RawLot, ShopSettings } from '@/lib/shopTypes';
 import { SIZE_LABELS } from '@/lib/shopTypes';
 
@@ -43,7 +44,7 @@ function detailsTable(title: string, lines: RawChallanLine[], lotsById: Record<s
   return `<table class="grid details">${head}${body}${totals}</table>`;
 }
 
-export function buildChallanHtml(inp: ChallanPrintInput): string {
+export function buildChallanHtml(inp: ChallanPrintInput, photoUrl?: string | null): string {
   const { settings, challan: c, jobber, lines, firstInward, fabricName } = inp;
   const firm = settings?.firm || 'My First';
   const topLines = lines.filter((l) => l.cat === 'top');
@@ -126,10 +127,13 @@ export function buildChallanHtml(inp: ChallanPrintInput): string {
   .summary .lbl { font-size: 10px; font-weight: 700; color: #333; }
   .summary .val { font-size: 14px; font-weight: 800; margin-top: 2px; }
   .size td.k { font-weight: 700; background: #f3f3f3; text-align: left; }
-  .rules { margin-top: 12px; }
+  .rules { margin-top: 12px; break-inside: avoid; page-break-inside: avoid; }
   .rules h4 { margin: 0 0 4px; font-size: 13px; font-weight: 800; }
   .rules ol { margin: 0; padding-left: 20px; }
   .rules li { font-size: 12px; line-height: 1.6; }
+  .photo { margin-top: 12px; break-inside: avoid; page-break-inside: avoid; }
+  .photo h4 { margin: 0 0 4px; font-size: 13px; font-weight: 800; }
+  .photo img { max-width: 100%; max-height: 360px; object-fit: contain; display: block; border: 1px solid #000; }
   @media print { body { padding: 10px; } .noprint { display: none; } }
   .noprint { text-align: center; margin-bottom: 12px; }
   .noprint button { font-size: 14px; padding: 8px 20px; cursor: pointer; }
@@ -159,15 +163,28 @@ ${banner ? `<div class="banner">${esc(banner)}</div>` : ''}
 
 <table class="grid size" style="margin-top:8px">${sizeHead}${sizeBody}${sizeTotal}</table>
 
+${photoUrl ? `<div class="photo"><h4>PHOTO</h4><img src="${esc(photoUrl)}" alt="" /></div>` : ''}
+
 ${rules.length ? `<div class="rules"><h4>RULES :</h4><ol>${rules.map((r) => `<li>${esc(r)}</li>`).join('')}</ol></div>` : ''}
 </body></html>`;
 }
 
-/** Open the challan in a new window ready to print / save as PDF. */
-export function printChallan(inp: ChallanPrintInput): void {
-  const html = buildChallanHtml(inp);
+/** Open the challan in a new window ready to print / save as PDF. Resolves a
+ *  signed URL for the optional challan photo (private bucket) before writing. */
+export async function printChallan(inp: ChallanPrintInput): Promise<void> {
+  // Open the window synchronously (inside the click) so it isn't popup-blocked,
+  // then fill it once the photo's signed URL (if any) has resolved.
   const w = window.open('', '_blank');
   if (!w) return;
+  let photoUrl: string | null = null;
+  if (inp.challan.photoUrl) {
+    try {
+      photoUrl = await signedUrl(BUCKETS.lot, inp.challan.photoUrl);
+    } catch {
+      photoUrl = null;
+    }
+  }
+  const html = buildChallanHtml(inp, photoUrl);
   w.document.open();
   w.document.write(html);
   w.document.close();

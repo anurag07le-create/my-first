@@ -9,6 +9,8 @@ import { Badge } from '@/components/ui/Badge';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorView, LoadingView } from '@/components/ui/Spinner';
 import { IconPlus, IconScissors, IconChevronRight } from '@/components/icons';
+import { SupaImage } from '@/components/SupaImage';
+import { BUCKETS } from '@/lib/db/storage';
 import { useRawChallan, useRawChallanLines, useRawJobbers } from '@/lib/hooks/data';
 import { useT } from '@/lib/i18n/context';
 import { dateDMY } from '@/lib/format';
@@ -44,6 +46,9 @@ export default function ChallanPage() {
     return (
       <Link key={c.id} href={`/shop/challan/${c.id}`}>
         <Card interactive className="flex items-center gap-3">
+          {c.photoUrl && (
+            <SupaImage bucket={BUCKETS.lot} path={c.photoUrl} width={48} height={48} className="shrink-0" zoomable={false} />
+          )}
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <p className="font-bold text-ink">

@@ -143,7 +143,7 @@ export interface ChallanDraft {
   astar: string;
   topCut: number | null; // per-piece metres used for top (default 1.40)
   bottomCut: number | null; // per-piece metres used for bottom (default 1.45)
-  lotPhoto?: Blob | null; // Factory only: becomes the created lot's photo
+  challanPhoto?: Blob | null; // optional; stored on the challan (Factory: also the lot's photo)
   lines: ChallanLineDraft[];
 }
 
@@ -252,6 +252,13 @@ export async function createChallan(d: ChallanDraft): Promise<string> {
     challanNo = `${next ?? ''}`;
   }
 
+  // An optional photo applies to both job types: upload it to the lot-photos
+  // bucket and store its path on the challan (Factory also reuses it on the lot).
+  let photoPath = '';
+  if (d.challanPhoto) {
+    photoPath = await uploadFile(BUCKETS.lot, d.challanPhoto, `challan/${Date.now()}.jpg`);
+  }
+
   const factoryLotNo = isFactory ? await nextFactoryLotNo() : null;
   const { data: ch, error } = await sb
     .from('raw_challan')
@@ -269,6 +276,7 @@ export async function createChallan(d: ChallanDraft): Promise<string> {
       astar: d.astar.trim(),
       length_inch: d.lengthInch,
       factory_lot_no: factoryLotNo,
+      photo_url: photoPath || null,
       created_by: await currentUid(),
     })
     .select('id')
@@ -294,13 +302,10 @@ export async function createChallan(d: ChallanDraft): Promise<string> {
   }
 
   // A Factory challan flows straight into stitching: create the lot now, then
-  // link it and close the challan. An optional photo becomes the lot's image.
+  // link it and close the challan. The challan photo (if any) becomes the lot's
+  // image too, so the lot isn't blank.
   if (isFactory) {
-    let lotPhotoPath = '';
-    if (d.lotPhoto) {
-      lotPhotoPath = await uploadFile(BUCKETS.lot, d.lotPhoto, `shoplot/${Date.now()}.jpg`);
-    }
-    const lotId = await createFactoryLot(ws, challanNo, d.designNo, d.lines, lotPhotoPath);
+    const lotId = await createFactoryLot(ws, challanNo, d.designNo, d.lines, photoPath);
     const { error: uErr } = await sb
       .from('raw_challan')
       .update({ lot_id: lotId, closed: true })

@@ -10,6 +10,8 @@ import { ConfirmDialog } from '@/components/ui/Dialog';
 import { LoadingView } from '@/components/ui/Spinner';
 import { useToast } from '@/components/ui/Toast';
 import { IconDownload, IconChevronLeft, IconTrash, IconCheck } from '@/components/icons';
+import { SupaImage } from '@/components/SupaImage';
+import { BUCKETS } from '@/lib/db/storage';
 import {
   useFabricTypes,
   useRawChallan,
@@ -165,6 +167,15 @@ export default function ChallanDetailPage() {
         <p className="mt-3 text-sm text-muted">
           {t('Receive note')}: {challan.recvNote}
         </p>
+      )}
+
+      {challan.photoUrl && (
+        <div className="mt-6">
+          <SectionTitle>{t('Photo')}</SectionTitle>
+          <Card>
+            <SupaImage bucket={BUCKETS.lot} path={challan.photoUrl} className="max-h-80 w-auto" fit="contain" />
+          </Card>
+        </div>
       )}
 
       <div className="mt-6">

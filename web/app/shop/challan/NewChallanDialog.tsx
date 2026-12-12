@@ -53,8 +53,8 @@ export function NewChallanDialog({ open, onClose, onSaved }: { open: boolean; on
   const [topPer, setTopPer] = useState(String(DEFAULT_PER_PIECE.top));
   const [bottomPer, setBottomPer] = useState(String(DEFAULT_PER_PIECE.bottom));
   const [useM, setUseM] = useState<Record<string, string>>({}); // rawLotId -> "metres to use"
-  const [lotPhoto, setLotPhoto] = useState<Blob | null>(null); // Factory only
-  const [lotPhotoPreview, setLotPhotoPreview] = useState<string | null>(null);
+  const [challanPhoto, setChallanPhoto] = useState<Blob | null>(null); // optional, both job types
+  const [challanPhotoPreview, setChallanPhotoPreview] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -74,8 +74,8 @@ export function NewChallanDialog({ open, onClose, onSaved }: { open: boolean; on
     setTopPer(String(DEFAULT_PER_PIECE.top));
     setBottomPer(String(DEFAULT_PER_PIECE.bottom));
     setUseM({});
-    setLotPhoto(null);
-    setLotPhotoPreview(null);
+    setChallanPhoto(null);
+    setChallanPhotoPreview(null);
     setBusy(false);
     setErr(null);
   }, [open]);
@@ -192,7 +192,7 @@ export function NewChallanDialog({ open, onClose, onSaved }: { open: boolean; on
         astar,
         topCut: topLines.length ? parseFloat(topPer) : null,
         bottomCut: botLines.length ? parseFloat(bottomPer) : null,
-        lotPhoto: jobType === 'factory' ? lotPhoto : null,
+        challanPhoto,
         lines,
       });
       toast.show(jobType === 'factory' ? t('Factory challan saved — lot created') : t('Challan created'));
@@ -358,13 +358,11 @@ export function NewChallanDialog({ open, onClose, onSaved }: { open: boolean; on
           )}
         </div>
 
-        {jobType === 'factory' && (
-          <PhotoField
-            label={t('Lot photo (optional)')}
-            previewUrl={lotPhotoPreview}
-            onPicked={(blob, preview) => { setLotPhoto(blob); setLotPhotoPreview(preview); }}
-          />
-        )}
+        <PhotoField
+          label={t('Challan photo (optional)')}
+          previewUrl={challanPhotoPreview}
+          onPicked={(blob, preview) => { setChallanPhoto(blob); setChallanPhotoPreview(preview); }}
+        />
 
         <MaterialSection title={t('Top material')} options={topOptions} value={topInwardId} onPick={setTopInwardId} per={topPer} onPer={setPer(setTopPer)} />
         <MaterialSection title={t('Bottom material')} options={botOptions} value={bottomInwardId} onPick={setBottomInwardId} per={bottomPer} onPer={setPer(setBottomPer)} />
