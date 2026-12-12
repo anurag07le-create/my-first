@@ -159,7 +159,7 @@ class ShopRepo {
     num? bottomCut,
     String? astar,
     String? lengthInch,
-    Uint8List? lotPhoto, // Factory: becomes the created lot's photo
+    Uint8List? challanPhoto, // optional; shown on the challan/PDF, and (Factory) on the lot
     required List<RawLineDraft> lines,
   }) async {
     final ws = await workshopId();
@@ -170,9 +170,15 @@ class ShopRepo {
     final isFactory = jobType == 'factory';
     int? factoryLot;
     if (isFactory) factoryLot = await _nextFactoryLot(ws);
+    String? photoPath;
+    if (challanPhoto != null) {
+      photoPath = await StorageRepo()
+          .upload(StorageRepo.lotBucket, challanPhoto, 'challan/${DateTime.now().millisecondsSinceEpoch}.jpg');
+    }
     final ch = await sb.from('raw_challan').insert({
       'workshop_id': ws,
       'challan_no': chNo,
+      if (photoPath != null) 'photo_url': photoPath,
       if (designNo != null && designNo.isNotEmpty) 'design_no': designNo,
       'ch_date': _d(date),
       if (returnDate != null) 'return_date': _d(returnDate),
@@ -206,12 +212,7 @@ class ShopRepo {
     // A Factory challan flows straight into the stitching side: create the lot now,
     // with the challan's photo (so the lot isn't blank).
     if (isFactory) {
-      var photoUrl = '';
-      if (lotPhoto != null) {
-        photoUrl = await StorageRepo()
-            .upload(StorageRepo.lotBucket, lotPhoto, 'shoplot/${DateTime.now().millisecondsSinceEpoch}.jpg');
-      }
-      final lotId = await _createFactoryLot(ws, designNo: designNo, challanNo: chNo, lines: lines, photoUrl: photoUrl);
+      final lotId = await _createFactoryLot(ws, designNo: designNo, challanNo: chNo, lines: lines, photoUrl: photoPath ?? '');
       await sb.from('raw_challan').update({'lot_id': lotId, 'closed': true}).eq('id', chId);
     }
   }

@@ -125,6 +125,7 @@ class RawChallan {
   final String? recvNote;
   final bool closed;
   final String? lotId; // Factory lot created from this challan
+  final String? photoUrl; // challan photo (lot-photos bucket)
   final List<RawChallanLine> lines;
   final RawJobber? jobber; // joined
 
@@ -146,6 +147,7 @@ class RawChallan {
     this.recvNote,
     this.closed = false,
     this.lotId,
+    this.photoUrl,
     this.lines = const [],
     this.jobber,
   });
@@ -174,6 +176,7 @@ class RawChallan {
         recvNote: m['recv_note'] as String?,
         closed: (m['closed'] as bool?) ?? false,
         lotId: m['lot_id'] as String?,
+        photoUrl: m['photo_url'] as String?,
         jobber: m['jobber'] is Map
             ? RawJobber.fromMap(Map<String, dynamic>.from(m['jobber']))
             : null,

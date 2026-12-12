@@ -7,6 +7,7 @@ import 'package:my_first/core/i18n.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:share_plus/share_plus.dart';
+import '../../core/supabase.dart';
 import '../../models/shop.dart';
 import '../../providers/providers.dart';
 import '../common/widgets.dart';
@@ -29,7 +30,13 @@ Future<void> sharePdf(BuildContext context, WidgetRef ref, RawChallan ch) async 
     // Hindi rules are drawn with Flutter's text engine (correct Devanagari
     // shaping) and embedded as an image — PDF fonts can't shape Hindi.
     final rulesImg = await _rulesImage(settings.terms);
-    final bytes = await _build(ch, settings, lotById, rulesImg);
+    Uint8List? photoBytes;
+    if (ch.photoUrl != null && ch.photoUrl!.isNotEmpty) {
+      try {
+        photoBytes = await sb.storage.from('lot-photos').download(ch.photoUrl!);
+      } catch (_) {}
+    }
+    final bytes = await _build(ch, settings, lotById, rulesImg, photoBytes);
     final dir = Directory.systemTemp;
     final safe = (ch.challanNo ?? ch.id).replaceAll(RegExp(r'[^\w-]'), '');
     final file = File('${dir.path}/Challan-$safe.pdf');
@@ -61,7 +68,7 @@ Future<Uint8List?> _rulesImage(String terms) async {
 }
 
 Future<Uint8List> _build(
-    RawChallan ch, ShopSettings s, Map<String, RawLot> lotById, Uint8List? rulesImg) async {
+    RawChallan ch, ShopSettings s, Map<String, RawLot> lotById, Uint8List? rulesImg, Uint8List? photoBytes) async {
   final doc = pw.Document(); // built-in Helvetica — reliable for Latin + digits
   final firm = s.firm.isEmpty ? 'TM TEXTILES' : s.firm;
 
@@ -148,10 +155,10 @@ Future<Uint8List> _build(
 
   const twoCol = {0: pw.FlexColumnWidth(1), 1: pw.FlexColumnWidth(1)};
 
-  doc.addPage(pw.Page(
+  doc.addPage(pw.MultiPage(
     pageFormat: PdfPageFormat.a4,
     margin: const pw.EdgeInsets.all(22),
-    build: (ctx) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [
+    build: (ctx) => [
       pw.Center(child: pw.Text(firm, style: pw.TextStyle(fontSize: 22, fontWeight: pw.FontWeight.bold))),
       if (s.address.isNotEmpty)
         pw.Center(child: pw.Text(s.address, textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 8.5))),
@@ -202,8 +209,14 @@ Future<Uint8List> _build(
           pw.Padding(padding: const pw.EdgeInsets.only(left: 3), child: sizeTable()),
         ]),
       ]),
+      if (photoBytes != null) ...[
+        pw.SizedBox(height: 8),
+        pw.Text('PHOTO', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
+        pw.SizedBox(height: 3),
+        pw.Center(child: pw.Image(pw.MemoryImage(photoBytes), height: 150, fit: pw.BoxFit.contain)),
+      ],
       rulesWidget(),
-    ]),
+    ],
   ));
   return doc.save();
 }

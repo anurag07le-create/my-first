@@ -8,6 +8,7 @@ import '../../data/shop_repo.dart';
 import '../../models/shop.dart';
 import '../../providers/providers.dart';
 import '../common/photo_field.dart';
+import '../common/supa_image.dart';
 import '../common/widgets.dart';
 import 'challan_pdf.dart';
 import 'cut_plan.dart';
@@ -71,10 +72,18 @@ class _ChallanCard extends ConsumerWidget {
             Text('${dateOnly(ch.chDate)} · $jobber · ${tr(context, 'Design')} ${ch.designNo?.isNotEmpty == true ? ch.designNo : '–'}',
                 style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13)),
             const VGap(4),
-            Wrap(spacing: 6, runSpacing: 6, children: [
-              for (final l in ch.lines)
-                StatusPill('${l.colour.isEmpty ? '' : '${l.colour} · '}${l.pieces} ${tr(context, 'pcs')}',
-                    fg: Theme.of(context).colorScheme.onSurfaceVariant, bg: Theme.of(context).colorScheme.surfaceContainerHighest),
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (ch.photoUrl != null && ch.photoUrl!.isNotEmpty) ...[
+                SupaImage(bucket: 'lot-photos', path: ch.photoUrl!, width: 48, height: 48, radius: 8),
+                const HGap(Gap.sm),
+              ],
+              Expanded(
+                child: Wrap(spacing: 6, runSpacing: 6, children: [
+                  for (final l in ch.lines)
+                    StatusPill('${l.colour.isEmpty ? '' : '${l.colour} · '}${l.pieces} ${tr(context, 'pcs')}',
+                        fg: Theme.of(context).colorScheme.onSurfaceVariant, bg: Theme.of(context).colorScheme.surfaceContainerHighest),
+                ]),
+              ),
             ]),
             const VGap(Gap.sm),
             if (ch.isFactory && ch.lotId != null)
@@ -125,7 +134,7 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
   final _topPer = TextEditingController(text: '1.40');
   final _bottomPer = TextEditingController(text: '1.45');
   final Map<String, TextEditingController> _useM = {}; // per-lot "metres to use"
-  Uint8List? _lotPhoto; // Factory: photo for the created lot
+  Uint8List? _challanPhoto; // optional; shown on the card/PDF (Factory: also the lot)
   bool _busy = false;
 
   @override
@@ -203,7 +212,7 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
             bottomCut: bottomPer,
             astar: _astar.text,
             lengthInch: _length.text,
-            lotPhoto: isFactory ? _lotPhoto : null,
+            challanPhoto: _challanPhoto,
             lines: lines,
           );
       if (!mounted) return;
@@ -273,11 +282,9 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
             onChanged: (v) => setState(() => _jobberId = v),
           ),
           TextButton.icon(onPressed: _addJobber, icon: const Icon(Icons.add, size: 18), label: Text(tr(context, 'Add name'))),
-          if (_jobType == 'factory') ...[
-            const VGap(Gap.sm),
-            PhotoField(label: tr(context, 'Lot photo (optional)'), required: false, onChanged: (b) => _lotPhoto = b),
-            const VGap(Gap.sm),
-          ],
+          const VGap(Gap.sm),
+          PhotoField(label: tr(context, 'Challan photo (optional)'), required: false, onChanged: (b) => _challanPhoto = b),
+          const VGap(Gap.sm),
           _text(_length, tr(context, 'Length in inches (optional)')),
           _text(_astar, tr(context, 'Astar (optional)')),
           const Divider(height: Gap.xl),
