@@ -12,6 +12,7 @@ import '../common/photo_field.dart';
 import '../common/supa_image.dart';
 import '../common/widgets.dart';
 import 'cut_plan.dart';
+import 'shop_search_screen.dart';
 
 class ShopInwardScreen extends ConsumerWidget {
   const ShopInwardScreen({super.key});
@@ -20,7 +21,7 @@ class ShopInwardScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final lotsA = ref.watch(shopLotsProvider);
     return Scaffold(
-      appBar: AppBar(title: Text(tr(context, 'Stock inward'))),
+      appBar: AppBar(title: Text(tr(context, 'Stock inward')), actions: [shopSearchButton(context)]),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const InwardFormScreen())),
         icon: const Icon(Icons.add),

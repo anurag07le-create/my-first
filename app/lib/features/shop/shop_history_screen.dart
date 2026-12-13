@@ -6,6 +6,7 @@ import '../../core/tokens.dart';
 import '../../models/shop.dart';
 import '../../providers/providers.dart';
 import '../common/widgets.dart';
+import 'shop_search_screen.dart';
 
 class ShopHistoryScreen extends ConsumerWidget {
   const ShopHistoryScreen({super.key});
@@ -16,7 +17,7 @@ class ShopHistoryScreen extends ConsumerWidget {
     final lots = ref.watch(shopLotsProvider).valueOrNull ?? const [];
 
     return Scaffold(
-      appBar: AppBar(title: Text(tr(context, 'History'))),
+      appBar: AppBar(title: Text(tr(context, 'History')), actions: [shopSearchButton(context)]),
       body: challansA.when(
         loading: () => const LoadingView(),
         error: (e, _) => ErrorView(message: '$e', onRetry: () => refreshShop(ref)),

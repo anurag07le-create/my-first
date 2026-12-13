@@ -16,6 +16,7 @@ import { Avatar } from '@/components/ui/Avatar';
 import { BrandMark } from '@/components/BrandMark';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { SwitchSection } from '@/components/shell/SwitchSection';
+import { GlobalSearch, SearchTrigger } from '@/components/GlobalSearch';
 import { Dialog } from '@/components/ui/Dialog';
 import { DropdownMenu } from '@/components/ui/Menu';
 import { Tooltip } from '@/components/ui/Tooltip';
@@ -160,6 +161,7 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
       {/* ---------- Content column ---------- */}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 hidden h-16 items-center justify-end gap-2 border-b border-line glass px-6 lg:flex">
+          <SearchTrigger />
           <SwitchSection compact />
           <LanguageSwitcher compact />
           <div className="mx-1 h-6 w-px bg-line" />
@@ -172,6 +174,7 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
             <span className="font-head text-[15px] font-extrabold text-ink">{workshop?.name || 'My First'}</span>
           </div>
           <div className="flex items-center gap-1">
+            <SearchTrigger compact />
             <SwitchSection compact />
             <LanguageSwitcher compact />
           </div>
@@ -229,6 +232,8 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
           {t('Sign out')}
         </button>
       </Dialog>
+
+      <GlobalSearch base="shop" />
     </div>
   );
 }
