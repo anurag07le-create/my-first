@@ -28,12 +28,14 @@ class ShopMoreScreen extends ConsumerWidget {
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const JobbersScreen())),
           ),
-          ListTile(
-            leading: const Icon(Icons.description_outlined),
-            title: Text(tr(context, 'Challan header & rules')),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ShopSettingsScreen())),
-          ),
+          if (prof?.canEditShopSettings ?? false)
+            ListTile(
+              leading: const Icon(Icons.description_outlined),
+              title: Text(tr(context, 'Challan header & rules')),
+              subtitle: Text(tr(context, 'Challan number series + firm letterhead')),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ShopSettingsScreen())),
+            ),
           const Divider(),
           if (prof?.canFactory ?? false)
             ListTile(

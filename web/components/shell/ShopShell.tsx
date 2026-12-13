@@ -7,6 +7,7 @@ import { motion } from 'framer-motion';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n/context';
 import { useAuth } from '@/components/providers/AuthProvider';
+import { canEditShopSettings } from '@/lib/types';
 import { signOut } from '@/lib/db/auth';
 import { useWorkshop } from '@/lib/hooks/data';
 import { shopGroups, shopPrimary, shopSecondary } from '@/lib/shopNav';
@@ -55,6 +56,15 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
   };
 
   const name = profile?.fullName || 'Shop';
+
+  // Shop Settings (challan series + firm letterhead) is Shop-admin only; hide the
+  // nav entry for a Shop manager (the Settings page also guards itself).
+  const canSettings = canEditShopSettings(profile);
+  const dropSettings = (items: NavItem[]) => (canSettings ? items : items.filter((i) => i.href !== '/shop/settings'));
+  const groups = canSettings
+    ? shopGroups
+    : shopGroups.map((g) => ({ ...g, items: dropSettings(g.items) }));
+  const secondary = dropSettings(shopSecondary);
 
   const NavLink = ({ item }: { item: NavItem }) => {
     const active = isActive(pathname, item.href);
@@ -119,7 +129,7 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
         </div>
 
         <nav aria-label="Main" className="scroll-thin flex-1 overflow-y-auto overflow-x-visible px-3 py-4">
-          {shopGroups.map((g, gi) => (
+          {groups.map((g, gi) => (
             <div key={gi} className={cn(gi > 0 && 'mt-5')}>
               {!collapsed && g.labelKey && <div className="overline mb-1.5 px-3">{t(g.labelKey)}</div>}
               <div className="space-y-0.5">
@@ -196,7 +206,7 @@ export function ShopShell({ children }: { children: React.ReactNode }) {
       {/* ---------- "More" sheet ---------- */}
       <Dialog open={moreOpen} onClose={() => setMoreOpen(false)} title={t('More')}>
         <div className="grid grid-cols-3 gap-2.5">
-          {shopSecondary.map((item) => {
+          {secondary.map((item) => {
             const Icon = item.icon;
             return (
               <Link

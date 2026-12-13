@@ -45,7 +45,8 @@ export type AppRole =
   | 'stitch_incharge'
   | 'trim_incharge'
   | 'pack_incharge'
-  | 'shop';
+  | 'shop'
+  | 'shop_manager';
 export const APP_ROLES: AppRole[] = [
   'admin',
   'cutting',
@@ -57,6 +58,7 @@ export const APP_ROLES: AppRole[] = [
   'trim_incharge',
   'pack_incharge',
   'shop',
+  'shop_manager',
 ];
 export const appRoleLabel: Record<AppRole, string> = {
   admin: 'Admin',
@@ -68,7 +70,8 @@ export const appRoleLabel: Record<AppRole, string> = {
   stitch_incharge: 'Stitching manager',
   trim_incharge: 'Trimming manager',
   pack_incharge: 'Packing manager',
-  shop: 'Shop (raw material)',
+  shop: 'Shop admin (full access)',
+  shop_manager: 'Shop manager',
 };
 /** Managers assign work + approve; they never see money. */
 export function isManagerRole(r: AppRole): boolean {
@@ -173,11 +176,17 @@ export function roleList(p?: Profile | null): AppRole[] {
   if (!p) return [];
   return p.roles.length ? p.roles : p.role ? [p.role] : [];
 }
-/** Can use the Shop (raw-material) side: admin, or holds the 'shop' role. */
-export const canShop = (p?: Profile | null) => isAdmin(p) || roleList(p).includes('shop');
-/** Can use the Factory side: admin, or holds any non-'shop' role. */
+/** A shop-side role (either the full Shop admin or the limited Shop manager). */
+export const isShopRole = (r: AppRole) => r === 'shop' || r === 'shop_manager';
+/** Can use the Shop (raw-material) side: admin, or holds either shop role. */
+export const canShop = (p?: Profile | null) => isAdmin(p) || roleList(p).some(isShopRole);
+/** Can use the Factory side: admin, or holds any non-shop role. */
 export const canFactory = (p?: Profile | null) =>
-  isAdmin(p) || roleList(p).some((r) => r !== 'shop');
+  isAdmin(p) || roleList(p).some((r) => !isShopRole(r));
+/** Can open Shop Settings (challan series + firm letterhead): workspace admin or
+ *  the full 'shop' (Shop admin) role — never the limited Shop manager. */
+export const canEditShopSettings = (p?: Profile | null) =>
+  isAdmin(p) || roleList(p).includes('shop');
 /** Factory landing for this person (admins → /admin, workers → /worker). */
 export const factoryHome = (p?: Profile | null) => (isAdmin(p) ? '/admin' : '/worker');
 

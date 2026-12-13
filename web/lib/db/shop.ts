@@ -52,56 +52,64 @@ export interface InwardColourDraft {
   rolls: number[];
   metres: number;
 }
+/** One fabric within a receipt — a receipt can carry Top AND Bottom together. */
+export interface InwardBlock {
+  fabricTypeId: string;
+  colours: InwardColourDraft[];
+}
 export interface InwardDraft {
   inwDate: string; // yyyy-mm-dd
   party: string;
   partyChallanNo: string;
   partyBillNo: string;
   billDate: string | null;
-  fabricTypeId: string;
   photo?: Blob | null;
-  colours: InwardColourDraft[];
+  blocks: InwardBlock[];
 }
 
-/** Create one raw_inward + one raw_lots row per colour. */
+/** Create one raw_inward per fabric block (sharing party/bill/date/photo), each
+ *  with one raw_lots row per colour. Returns the first inward id. */
 export async function createInward(d: InwardDraft): Promise<string> {
   const ws = await workshopId();
   let photoPath: string | null = null;
   if (d.photo) {
     photoPath = await uploadFile(RAW_PHOTOS_BUCKET, d.photo, `${ws}/${newUuid()}.jpg`);
   }
-  const { data: inw, error } = await sb
-    .from('raw_inward')
-    .insert({
-      workshop_id: ws,
-      inw_date: d.inwDate,
-      party: d.party.trim(),
-      party_challan_no: d.partyChallanNo.trim(),
-      party_bill_no: d.partyBillNo.trim(),
-      bill_date: d.billDate || null,
-      fabric_type_id: d.fabricTypeId,
-      photo_url: photoPath,
-      created_by: await currentUid(),
-    })
-    .select('id')
-    .single();
-  if (error) throw error;
-  const inwardId = inw.id as string;
+  const by = await currentUid();
+  let firstId = '';
+  for (const b of d.blocks) {
+    const colours = b.colours.filter((c) => c.colour.trim() && c.rolls.length);
+    if (!colours.length || !b.fabricTypeId) continue;
+    const { data: inw, error } = await sb
+      .from('raw_inward')
+      .insert({
+        workshop_id: ws,
+        inw_date: d.inwDate,
+        party: d.party.trim(),
+        party_challan_no: d.partyChallanNo.trim(),
+        party_bill_no: d.partyBillNo.trim(),
+        bill_date: d.billDate || null,
+        fabric_type_id: b.fabricTypeId,
+        photo_url: photoPath,
+        created_by: by,
+      })
+      .select('id')
+      .single();
+    if (error) throw error;
+    const inwardId = inw.id as string;
+    if (!firstId) firstId = inwardId;
 
-  const rows = d.colours
-    .filter((c) => c.colour.trim() && c.rolls.length)
-    .map((c) => ({
+    const rows = colours.map((c) => ({
       inward_id: inwardId,
       workshop_id: ws,
       colour: c.colour.trim(),
       metres: c.metres,
       rolls: c.rolls,
     }));
-  if (rows.length) {
     const { error: lErr } = await sb.from('raw_lots').insert(rows);
     if (lErr) throw lErr;
   }
-  return inwardId;
+  return firstId;
 }
 
 export async function deleteInward(id: string): Promise<void> {
@@ -301,14 +309,14 @@ export async function createChallan(d: ChallanDraft): Promise<string> {
     if (lErr) throw lErr;
   }
 
-  // A Factory challan flows straight into stitching: create the lot now, then
-  // link it and close the challan. The challan photo (if any) becomes the lot's
-  // image too, so the lot isn't blank.
+  // A Factory challan flows straight into stitching: create the lot now and link
+  // it. The challan photo (if any) becomes the lot's image too. The challan stays
+  // OPEN until the factory lot is completed — a DB trigger then closes it.
   if (isFactory) {
     const lotId = await createFactoryLot(ws, challanNo, d.designNo, d.lines, photoPath);
     const { error: uErr } = await sb
       .from('raw_challan')
-      .update({ lot_id: lotId, closed: true })
+      .update({ lot_id: lotId })
       .eq('id', challanId);
     if (uErr) throw uErr;
   }
@@ -326,7 +334,9 @@ export interface ReceiveLine {
   recvSizes: number[]; // [M, L, XL, XXL]
 }
 /** Record received goods for an outside challan: per-line recv_sizes, the
- *  challan's recv date/note, and a factory_lot_no (max+1) if it has none yet. */
+ *  challan's recv date/note, and a factory_lot_no (max+1) if it has none yet.
+ *  The challan is closed ONLY when the full sent quantity is back; a partial
+ *  receipt leaves it Open so more can be received later. */
 export async function receiveChallan(
   challanId: string,
   lines: ReceiveLine[],
@@ -334,15 +344,26 @@ export async function receiveChallan(
   recvNote: string,
   hasFactoryLotNo: boolean,
 ): Promise<void> {
+  // Sent totals (to decide completeness).
+  const { data: sentRows } = await sb
+    .from('raw_challan_line')
+    .select('sizes')
+    .eq('challan_id', challanId);
+  let sent = 0;
+  for (const r of sentRows ?? []) {
+    for (const v of (r.sizes as number[] | null) ?? []) sent += Number(v) || 0;
+  }
+  let got = 0;
   for (const l of lines) {
+    for (const v of l.recvSizes) got += Number(v) || 0;
     const { error } = await sb
       .from('raw_challan_line')
       .update({ recv_sizes: l.recvSizes })
       .eq('id', l.lineId);
     if (error) throw error;
   }
-  // Received goods close the challan.
-  const upd: Record<string, any> = { recv_date: recvDate, recv_note: recvNote.trim(), closed: true };
+  const complete = sent > 0 && got >= sent;
+  const upd: Record<string, any> = { recv_date: recvDate, recv_note: recvNote.trim(), closed: complete };
   if (!hasFactoryLotNo) upd.factory_lot_no = await nextFactoryLotNo();
   const { error } = await sb.from('raw_challan').update(upd).eq('id', challanId);
   if (error) throw error;

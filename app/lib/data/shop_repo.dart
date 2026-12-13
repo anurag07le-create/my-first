@@ -30,6 +30,13 @@ class RawLineDraft {
   });
 }
 
+/// One fabric within a stock-inward receipt (a receipt can carry Top + Bottom).
+class InwardBlock {
+  final String fabricTypeId;
+  final List<({String colour, List<num> rolls})> colours;
+  const InwardBlock({required this.fabricTypeId, required this.colours});
+}
+
 class ShopRepo {
   static String? _ws;
   Future<String> workshopId() async {
@@ -106,15 +113,17 @@ class ShopRepo {
   }
 
   // ------------------------------ stock inward ----------------------------
+  /// Record a stock-inward receipt. One receipt can carry several fabrics (e.g.
+  /// Top AND Bottom together): each [InwardBlock] becomes its own raw_inward row
+  /// sharing the same party / bill / date / photo.
   Future<void> createInward({
     required DateTime date,
     String? party,
     String? partyChallan,
     String? partyBill,
     DateTime? billDate,
-    required String fabricTypeId,
     Uint8List? photo,
-    required List<({String colour, List<num> rolls})> colours,
+    required List<InwardBlock> blocks,
   }) async {
     final ws = await workshopId();
     String? photoUrl;
@@ -122,28 +131,32 @@ class ShopRepo {
       final path = 'inward/${DateTime.now().millisecondsSinceEpoch}.jpg';
       photoUrl = await StorageRepo().upload('raw-photos', photo, path);
     }
-    final inw = await sb.from('raw_inward').insert({
-      'workshop_id': ws,
-      'inw_date': _d(date),
-      if (party != null && party.isNotEmpty) 'party': party,
-      if (partyChallan != null && partyChallan.isNotEmpty) 'party_challan_no': partyChallan,
-      if (partyBill != null && partyBill.isNotEmpty) 'party_bill_no': partyBill,
-      if (billDate != null) 'bill_date': _d(billDate),
-      'fabric_type_id': fabricTypeId,
-      if (photoUrl != null) 'photo_url': photoUrl,
-      'created_by': uid,
-    }).select('id').single();
-    final inwId = inw['id'] as String;
-    final rows = colours.where((c) => c.rolls.isNotEmpty).map((c) {
-      return {
-        'inward_id': inwId,
+    for (final b in blocks) {
+      final colours = b.colours.where((c) => c.rolls.isNotEmpty).toList();
+      if (colours.isEmpty) continue;
+      final inw = await sb.from('raw_inward').insert({
         'workshop_id': ws,
-        'colour': c.colour,
-        'metres': c.rolls.fold<num>(0, (a, b) => a + b),
-        'rolls': c.rolls,
-      };
-    }).toList();
-    if (rows.isNotEmpty) await sb.from('raw_lots').insert(rows);
+        'inw_date': _d(date),
+        if (party != null && party.isNotEmpty) 'party': party,
+        if (partyChallan != null && partyChallan.isNotEmpty) 'party_challan_no': partyChallan,
+        if (partyBill != null && partyBill.isNotEmpty) 'party_bill_no': partyBill,
+        if (billDate != null) 'bill_date': _d(billDate),
+        'fabric_type_id': b.fabricTypeId,
+        if (photoUrl != null) 'photo_url': photoUrl,
+        'created_by': uid,
+      }).select('id').single();
+      final inwId = inw['id'] as String;
+      final rows = colours.map((c) {
+        return {
+          'inward_id': inwId,
+          'workshop_id': ws,
+          'colour': c.colour,
+          'metres': c.rolls.fold<num>(0, (a, b) => a + b),
+          'rolls': c.rolls,
+        };
+      }).toList();
+      if (rows.isNotEmpty) await sb.from('raw_lots').insert(rows);
+    }
   }
 
   // ------------------------------ stock challan ---------------------------
@@ -210,10 +223,11 @@ class ShopRepo {
     if (rows.isNotEmpty) await sb.from('raw_challan_line').insert(rows);
 
     // A Factory challan flows straight into the stitching side: create the lot now,
-    // with the challan's photo (so the lot isn't blank).
+    // with the challan's photo (so the lot isn't blank). The challan stays OPEN
+    // until that factory lot is completed — a DB trigger then closes it.
     if (isFactory) {
       final lotId = await _createFactoryLot(ws, designNo: designNo, challanNo: chNo, lines: lines, photoUrl: photoPath ?? '');
-      await sb.from('raw_challan').update({'lot_id': lotId, 'closed': true}).eq('id', chId);
+      await sb.from('raw_challan').update({'lot_id': lotId}).eq('id', chId);
     }
   }
 
@@ -293,19 +307,36 @@ class ShopRepo {
     return asInt(list.first['factory_lot_no']) + 1;
   }
 
-  /// Record goods received back from a jobber (per-line sizes) → factory lot.
+  /// Record goods received back from a jobber (per-line sizes). The challan is
+  /// closed ONLY when the full sent quantity has come back; a partial receipt
+  /// leaves it Open so more can be received later.
   Future<void> receiveGoods(
       String challanId, Map<String, List<int>> recv, DateTime date, String? note) async {
     final ws = await workshopId();
-    final ch =
-        await sb.from('raw_challan').select('factory_lot_no').eq('id', challanId).single();
+    final ch = await sb
+        .from('raw_challan')
+        .select('factory_lot_no, lines:raw_challan_line(sizes)')
+        .eq('id', challanId)
+        .single();
     int? lot = ch['factory_lot_no'] == null ? null : asInt(ch['factory_lot_no']);
     lot ??= await _nextFactoryLot(ws);
+    // sent vs received totals → only a complete receipt closes the challan.
+    num sent = 0;
+    for (final l in (ch['lines'] as List? ?? const [])) {
+      for (final v in (l['sizes'] as List? ?? const [])) {
+        sent += asNum(v);
+      }
+    }
+    num got = 0;
+    for (final e in recv.entries) {
+      got += e.value.fold<int>(0, (a, b) => a + b);
+    }
+    final complete = sent > 0 && got >= sent;
     await sb.from('raw_challan').update({
       'recv_date': _d(date),
       if (note != null && note.isNotEmpty) 'recv_note': note,
       'factory_lot_no': lot,
-      'closed': true, // received goods → challan is closed
+      'closed': complete, // full quantity back → closed; partial → stays Open
     }).eq('id', challanId);
     for (final e in recv.entries) {
       await sb.from('raw_challan_line').update({'recv_sizes': e.value}).eq('id', e.key);
