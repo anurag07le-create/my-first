@@ -32,9 +32,10 @@ export function PhotoField({
     setBusy(true);
     try {
       const compressed = await imageCompression(file, {
-        maxSizeMB: 0.6,
-        maxWidthOrHeight: 1600,
+        maxSizeMB: 0.4,
+        maxWidthOrHeight: 1280,
         useWebWorker: true,
+        initialQuality: 0.65,
       });
       const dataUrl = await imageCompression.getDataUrlFromFile(compressed);
       setLocalPreview(dataUrl);

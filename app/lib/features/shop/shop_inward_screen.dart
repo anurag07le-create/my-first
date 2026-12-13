@@ -112,7 +112,7 @@ class ShopInwardScreen extends ConsumerWidget {
       ),
     );
     if (source == null) return;
-    final x = await ImagePicker().pickImage(source: source, maxWidth: 1280, imageQuality: 70);
+    final x = await ImagePicker().pickImage(source: source, maxWidth: 1280, maxHeight: 1280, imageQuality: 65);
     if (x == null) return;
     final bytes = await x.readAsBytes();
     try {
