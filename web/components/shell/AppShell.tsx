@@ -16,6 +16,7 @@ import { Avatar } from '@/components/ui/Avatar';
 import { BrandMark } from '@/components/BrandMark';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { SwitchSection } from '@/components/shell/SwitchSection';
+import { GlobalSearch, SearchTrigger } from '@/components/GlobalSearch';
 import { Dialog } from '@/components/ui/Dialog';
 import { DropdownMenu } from '@/components/ui/Menu';
 import { Tooltip } from '@/components/ui/Tooltip';
@@ -186,6 +187,7 @@ export function AppShell({ variant, children }: { variant: 'admin' | 'worker'; c
               )}
             </Link>
           )}
+          {variant === 'admin' && <SearchTrigger />}
           <SwitchSection compact />
           <LanguageSwitcher compact />
           <div className="mx-1 h-6 w-px bg-line" />
@@ -205,6 +207,7 @@ export function AppShell({ variant, children }: { variant: 'admin' | 'worker'; c
                 {approvalsCount > 0 && <span className="absolute right-1 top-1"><CountBadge count={approvalsCount} /></span>}
               </Link>
             )}
+            {variant === 'admin' && <SearchTrigger compact />}
             <SwitchSection compact />
             <LanguageSwitcher compact />
           </div>
@@ -271,6 +274,8 @@ export function AppShell({ variant, children }: { variant: 'admin' | 'worker'; c
           </button>
         </Dialog>
       )}
+
+      {variant === 'admin' && <GlobalSearch base="admin" />}
     </div>
   );
 }

@@ -6,6 +6,7 @@ import '../../core/tokens.dart';
 import '../../models/shop.dart';
 import '../../providers/providers.dart';
 import '../common/widgets.dart';
+import 'shop_search_screen.dart';
 
 class ShopStockScreen extends ConsumerWidget {
   const ShopStockScreen({super.key});
@@ -20,6 +21,7 @@ class ShopStockScreen extends ConsumerWidget {
       appBar: AppBar(
         title: Text(tr(context, 'Stock')),
         actions: [
+          shopSearchButton(context),
           IconButton(
             tooltip: tr(context, 'Refresh'),
             icon: const Icon(Icons.refresh),
