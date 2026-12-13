@@ -25,11 +25,12 @@ truncate table
   worker_private, workers, patterns
   restart identity cascade;
 
--- 2) uploaded photos / slips in storage
-delete from storage.objects
- where bucket_id in ('lot-photos', 'worker-photos', 'payment-slips', 'raw-photos');
+-- NOTE: uploaded photos/slips in storage are NOT deleted here — Supabase blocks
+-- direct deletes on storage.objects (use the Storage API instead). The old files
+-- just become harmless orphans (no DB row points to them). Clear them separately
+-- via the Storage dashboard or API if you want the buckets empty.
 
--- 3) remove every login EXCEPT the two admins (profiles cascade on user delete)
+-- 2) remove every login EXCEPT the two admins (profiles cascade on user delete)
 delete from auth.users
  where lower(email) not in ('bharatranwani@gmail.com', 'demo.admin@myfirst.app');
 

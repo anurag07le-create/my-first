@@ -31,7 +31,8 @@ class _PhotoFieldState extends State<PhotoField> {
       final x = await ImagePicker().pickImage(
         source: source,
         maxWidth: 1280,
-        imageQuality: 70,
+        maxHeight: 1280, // cap both sides so tall phone photos stay small
+        imageQuality: 65,
       );
       if (x != null) {
         final b = await x.readAsBytes();
