@@ -111,9 +111,20 @@ export default function ChallanDetailPage() {
           {challan.jobType === 'factory' ? t('Factory') : t('Outside job')}
         </Badge>
         {challan.factoryLotNo != null && <Badge tone="neutral">FL-{challan.factoryLotNo}</Badge>}
-        {challan.jobType === 'factory' && challan.lotId && <Badge tone="success">{t('Sent to Factory as a lot')}</Badge>}
-        {received && <Badge tone="success">{t('Received')} · {dateDMY(challan.recvDate)}</Badge>}
-        {challan.closed && !received && challan.jobType !== 'factory' && <Badge tone="neutral">{t('Closed')}</Badge>}
+        {challan.jobType === 'factory' && challan.lotId && (
+          challan.closed ? (
+            <Badge tone="success">{t('Lot completed')}</Badge>
+          ) : (
+            <Badge tone="info">{t('Open — lot in progress')}</Badge>
+          )
+        )}
+        {received && (
+          <Badge tone={challan.closed ? 'success' : 'neutral'}>
+            {t('Received')} · {dateDMY(challan.recvDate)}
+            {challan.closed ? '' : ` · ${t('partial')}`}
+          </Badge>
+        )}
+        {!challan.closed && !received && challan.jobType !== 'factory' && <Badge tone="neutral">{t('Open')}</Badge>}
         {jobber && <span className="text-sm text-muted">{jobber.name}</span>}
       </div>
 

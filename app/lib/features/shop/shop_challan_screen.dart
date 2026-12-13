@@ -89,14 +89,24 @@ class _ChallanCard extends ConsumerWidget {
             if (ch.isFactory && ch.lotId != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: 4),
-                child: Text(tr(context, 'Sent to Factory as a lot'),
-                    style: const TextStyle(color: AppColors.success, fontWeight: FontWeight.w600, fontSize: 13)),
+                child: Text(
+                    ch.closed
+                        ? tr(context, 'Factory lot completed · Closed')
+                        : tr(context, 'Sent to Factory as a lot · Open until the lot is completed'),
+                    style: TextStyle(
+                        color: ch.closed ? AppColors.success : Theme.of(context).colorScheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13)),
               )
             else if (ch.received)
               Padding(
                 padding: const EdgeInsets.only(bottom: 4),
-                child: Text('${tr(context, 'Received')} ${ch.piecesReceived}/${ch.piecesSent} ${tr(context, 'pcs')} · ${tr(context, 'Closed')}',
-                    style: const TextStyle(color: AppColors.success, fontWeight: FontWeight.w600, fontSize: 13)),
+                child: Text(
+                    '${tr(context, 'Received')} ${ch.piecesReceived}/${ch.piecesSent} ${tr(context, 'pcs')} · ${ch.closed ? tr(context, 'Closed') : tr(context, 'Open (partial)')}',
+                    style: TextStyle(
+                        color: ch.closed ? AppColors.success : AppColors.danger,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13)),
               ),
             Wrap(spacing: Gap.sm, children: [
               TextButton.icon(onPressed: () => sharePdf(context, ref, ch), icon: const Icon(Icons.picture_as_pdf_outlined, size: 18), label: Text(tr(context, 'Challan PDF'))),
@@ -510,7 +520,12 @@ class _ReceiveGoodsScreenState extends ConsumerState<ReceiveGoodsScreen> {
       if (!mounted) return;
       refreshShop(ref);
       Navigator.of(context).pop();
-      showSnack(context, tr(context, 'Goods received. Challan closed'));
+      // Full quantity back → challan closes; a partial receipt keeps it Open.
+      final sent = widget.challan.piecesSent;
+      final got = _recv.values.fold<int>(0, (a, s) => a + s.fold(0, (x, y) => x + y));
+      showSnack(context, (sent > 0 && got >= sent)
+          ? tr(context, 'Goods received. Challan closed')
+          : tr(context, 'Partial goods received. Challan stays Open'));
     } catch (e) {
       if (mounted) showSnack(context, '$e', error: true);
     } finally {

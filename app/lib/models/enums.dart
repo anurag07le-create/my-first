@@ -10,7 +10,8 @@ enum AppRole {
   trim_incharge,
   pack_incharge,
   // shop side: raw-material / cloth tracking (stock, inward, challans)
-  shop;
+  shop, // "Shop admin" — full shop access incl. Settings (series + letterhead)
+  shop_manager; // full day-to-day shop access, but not the Settings screen
 
   String get db => name;
 
@@ -25,11 +26,16 @@ enum AppRole {
         AppRole.stitching => 'Stitching worker',
         AppRole.trimming => 'Trimming worker',
         AppRole.packing => 'Packing worker',
-        AppRole.shop => 'Shop (raw material)',
+        AppRole.shop => 'Shop admin (full access)',
+        AppRole.shop_manager => 'Shop manager',
       };
 
-  /// Shop-side access: the raw-material / cloth tracking side.
-  bool get isShop => this == AppRole.shop;
+  /// Shop-side access: the raw-material / cloth tracking side (either shop role).
+  bool get isShop => this == AppRole.shop || this == AppRole.shop_manager;
+
+  /// The full "Shop admin" role (can also open Shop Settings). The limited
+  /// Shop manager does everything else but not Settings.
+  bool get isShopAdmin => this == AppRole.shop;
 
   /// Managers assign work and approve; they never see money.
   bool get isManager =>

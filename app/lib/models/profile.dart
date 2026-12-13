@@ -41,6 +41,11 @@ class Profile {
   /// True when this person has access to both sides (needs a chooser).
   bool get hasBothSides => canShop && canFactory;
 
+  /// Can open Shop Settings (challan-number series + firm letterhead):
+  /// workspace admin or the full "Shop admin" role, never a Shop manager.
+  bool get canEditShopSettings =>
+      isAdmin || allRoles.any((r) => r.isShopAdmin);
+
   factory Profile.fromMap(Map<String, dynamic> m) {
     final single = AppRole.fromDb(m['role'] as String?);
     final parsed = (m['roles'] as List?)

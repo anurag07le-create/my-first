@@ -10,11 +10,15 @@ import { useToast } from '@/components/ui/Toast';
 import { useShopSettings } from '@/lib/hooks/data';
 import { upsertShopSettings } from '@/lib/db/shop';
 import { useT } from '@/lib/i18n/context';
+import { useAuth } from '@/components/providers/AuthProvider';
+import { canEditShopSettings } from '@/lib/types';
 
 export default function ShopSettingsPage() {
   const t = useT();
   const toast = useToast();
+  const { profile } = useAuth();
   const { data, loading, error, reload } = useShopSettings();
+  const canEdit = canEditShopSettings(profile);
 
   const [firm, setFirm] = useState('');
   const [address, setAddress] = useState('');
@@ -60,7 +64,11 @@ export default function ShopSettingsPage() {
     <div className="mx-auto max-w-2xl pb-10">
       <PageHeader title={t('Shop settings')} subtitle={t('The letterhead and rules printed on every challan.')} />
 
-      {loading ? (
+      {!canEdit ? (
+        <Card>
+          <p className="text-sm text-muted">{t('Only a Shop admin can change the challan series and firm letterhead.')}</p>
+        </Card>
+      ) : loading ? (
         <LoadingView />
       ) : error ? (
         <ErrorView message={error} onRetry={reload} />

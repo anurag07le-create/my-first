@@ -59,9 +59,18 @@ export default function ChallanPage() {
               </Badge>
               {c.factoryLotNo != null && <Badge tone="neutral">FL-{c.factoryLotNo}</Badge>}
               {c.jobType === 'factory' && c.lotId ? (
-                <Badge tone="success">{t('Sent to Factory as a lot')}</Badge>
+                c.closed ? (
+                  <Badge tone="success">{t('Lot completed')}</Badge>
+                ) : (
+                  <Badge tone="info">{t('Open — lot in progress')}</Badge>
+                )
               ) : (
-                received && <Badge tone="success">{t('Received')}</Badge>
+                received &&
+                (c.closed ? (
+                  <Badge tone="success">{t('Received')}</Badge>
+                ) : (
+                  <Badge tone="neutral">{t('Partial — open')}</Badge>
+                ))
               )}
             </div>
             <p className="mt-0.5 text-sm text-muted">

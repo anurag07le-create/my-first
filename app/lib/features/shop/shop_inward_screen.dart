@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:my_first/core/i18n.dart';
 import '../../core/format.dart';
 import '../../core/tokens.dart';
+import '../../data/shop_repo.dart';
 import '../../models/shop.dart';
 import '../../providers/providers.dart';
 import '../common/photo_field.dart';
@@ -135,16 +136,22 @@ class _ColourRow {
   final TextEditingController rolls = TextEditingController();
 }
 
+/// One fabric within the receipt (a receipt can hold Top AND Bottom together).
+class _FabricBlock {
+  String cat; // top | bottom
+  String? fabricId;
+  final List<_ColourRow> cols;
+  _FabricBlock({this.cat = 'top', this.fabricId}) : cols = [_ColourRow(), _ColourRow()];
+}
+
 class _InwardFormScreenState extends ConsumerState<InwardFormScreen> {
   DateTime _date = DateTime.now();
   DateTime? _billDate;
   final _party = TextEditingController();
   final _challan = TextEditingController();
   final _bill = TextEditingController();
-  String _cat = 'top';
-  String? _fabricId;
   Uint8List? _photo;
-  final List<_ColourRow> _cols = [_ColourRow(), _ColourRow()];
+  final List<_FabricBlock> _blocks = [_FabricBlock(cat: 'top')];
   bool _busy = false;
 
   @override
@@ -152,33 +159,42 @@ class _InwardFormScreenState extends ConsumerState<InwardFormScreen> {
     _party.dispose();
     _challan.dispose();
     _bill.dispose();
-    for (final c in _cols) {
-      c.colour.dispose();
-      c.rolls.dispose();
+    for (final b in _blocks) {
+      for (final c in b.cols) {
+        c.colour.dispose();
+        c.rolls.dispose();
+      }
     }
     super.dispose();
   }
 
   num get _total {
     num g = 0;
-    for (final c in _cols) {
-      g += parseRolls(c.rolls.text).fold<num>(0, (a, b) => a + b);
+    for (final b in _blocks) {
+      for (final c in b.cols) {
+        g += parseRolls(c.rolls.text).fold<num>(0, (a, b) => a + b);
+      }
     }
     return g;
   }
 
   Future<void> _save() async {
-    if (_fabricId == null) {
-      showSnack(context, tr(context, 'Pick a fabric first.'), error: true);
-      return;
+    final blocks = <InwardBlock>[];
+    for (final b in _blocks) {
+      final colours = <({String colour, List<num> rolls})>[];
+      for (final c in b.cols) {
+        final r = parseRolls(c.rolls.text);
+        if (r.isNotEmpty) colours.add((colour: c.colour.text.trim(), rolls: r));
+      }
+      if (colours.isEmpty) continue; // nothing entered for this fabric
+      if (b.fabricId == null) {
+        showSnack(context, tr(context, 'Pick a fabric for each material.'), error: true);
+        return;
+      }
+      blocks.add(InwardBlock(fabricTypeId: b.fabricId!, colours: colours));
     }
-    final colours = <({String colour, List<num> rolls})>[];
-    for (final c in _cols) {
-      final r = parseRolls(c.rolls.text);
-      if (r.isNotEmpty) colours.add((colour: c.colour.text.trim(), rolls: r));
-    }
-    if (colours.isEmpty) {
-      showSnack(context, tr(context, 'Enter the lump lengths for at least one colour.'), error: true);
+    if (blocks.isEmpty) {
+      showSnack(context, tr(context, 'Pick a fabric and enter the lumps for at least one colour.'), error: true);
       return;
     }
     setState(() => _busy = true);
@@ -189,9 +205,8 @@ class _InwardFormScreenState extends ConsumerState<InwardFormScreen> {
             partyChallan: _challan.text,
             partyBill: _bill.text,
             billDate: _billDate,
-            fabricTypeId: _fabricId!,
             photo: _photo,
-            colours: colours,
+            blocks: blocks,
           );
       if (!mounted) return;
       refreshShop(ref);
@@ -206,7 +221,6 @@ class _InwardFormScreenState extends ConsumerState<InwardFormScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final fabrics = (ref.watch(fabricTypesProvider).valueOrNull ?? const []).where((f) => f.cat == _cat).toList();
     return Scaffold(
       appBar: AppBar(title: Text(tr(context, 'New inward'))),
       body: ListView(
@@ -219,41 +233,14 @@ class _InwardFormScreenState extends ConsumerState<InwardFormScreen> {
           _dateField(context, tr(context, 'Bill date'), _billDate, (d) => setState(() => _billDate = d), optional: true),
           const VGap(Gap.md),
           PhotoField(label: tr(context, 'Picture (optional)'), required: false, onChanged: (b) => _photo = b),
-          const VGap(Gap.md),
-          Text(tr(context, 'Category'), style: _lblStyle(context)),
-          const VGap(Gap.xs),
-          SegmentedButton<String>(
-            segments: [
-              ButtonSegment(value: 'top', label: Text(tr(context, 'Top'))),
-              ButtonSegment(value: 'bottom', label: Text(tr(context, 'Bottom'))),
-            ],
-            selected: {_cat},
-            onSelectionChanged: (s) => setState(() {
-              _cat = s.first;
-              _fabricId = null;
-            }),
-          ),
-          const VGap(Gap.md),
-          Text(tr(context, 'Fabric (material type)'), style: _lblStyle(context)),
-          const VGap(Gap.xs),
-          DropdownButtonFormField<String>(
-            value: _fabricId,
-            isExpanded: true,
-            decoration: const InputDecoration(border: OutlineInputBorder()),
-            hint: Text(tr(context, 'Select fabric')),
-            items: [for (final f in fabrics) DropdownMenuItem(value: f.id, child: Text(f.name))],
-            onChanged: (v) => setState(() => _fabricId = v),
-          ),
-          TextButton.icon(
-            onPressed: _addFabric,
-            icon: const Icon(Icons.add, size: 18),
-            label: Text('${tr(context, 'Add new fabric under')} ${_cat == 'top' ? tr(context, 'Top') : tr(context, 'Bottom')}'),
-          ),
           const Divider(height: Gap.xl),
-          SectionTitle(tr(context, 'Colours & lumps')),
-          for (var i = 0; i < _cols.length; i++) _colourCard(context, i),
-          TextButton.icon(onPressed: () => setState(() => _cols.add(_ColourRow())), icon: const Icon(Icons.add, size: 18), label: Text(tr(context, 'Add colour'))),
-          const VGap(Gap.sm),
+          for (var i = 0; i < _blocks.length; i++) _blockCard(context, i),
+          OutlinedButton.icon(
+            onPressed: () => setState(() => _blocks.add(_FabricBlock(cat: 'bottom'))),
+            icon: const Icon(Icons.add, size: 18),
+            label: Text(tr(context, 'Add another fabric (Top / Bottom)')),
+          ),
+          const VGap(Gap.md),
           Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
             Text(tr(context, 'Total received'), style: const TextStyle(fontWeight: FontWeight.w600)),
             Text('${metres(_total)} m', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
@@ -266,8 +253,66 @@ class _InwardFormScreenState extends ConsumerState<InwardFormScreen> {
     );
   }
 
-  Widget _colourCard(BuildContext context, int i) {
-    final c = _cols[i];
+  Widget _blockCard(BuildContext context, int bi) {
+    final b = _blocks[bi];
+    final fabrics = (ref.watch(fabricTypesProvider).valueOrNull ?? const []).where((f) => f.cat == b.cat).toList();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: Gap.lg),
+      child: AppCard(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            Text('${tr(context, 'Material')} ${bi + 1}', style: const TextStyle(fontWeight: FontWeight.w800)),
+            if (_blocks.length > 1)
+              IconButton(
+                icon: const Icon(Icons.close, size: 20),
+                tooltip: tr(context, 'Remove'),
+                onPressed: () => setState(() {
+                  for (final c in b.cols) {
+                    c.colour.dispose();
+                    c.rolls.dispose();
+                  }
+                  _blocks.removeAt(bi);
+                }),
+              ),
+          ]),
+          const VGap(Gap.xs),
+          SegmentedButton<String>(
+            segments: [
+              ButtonSegment(value: 'top', label: Text(tr(context, 'Top'))),
+              ButtonSegment(value: 'bottom', label: Text(tr(context, 'Bottom'))),
+            ],
+            selected: {b.cat},
+            onSelectionChanged: (s) => setState(() {
+              b.cat = s.first;
+              b.fabricId = null;
+            }),
+          ),
+          const VGap(Gap.md),
+          Text(tr(context, 'Fabric (material type)'), style: _lblStyle(context)),
+          const VGap(Gap.xs),
+          DropdownButtonFormField<String>(
+            value: b.fabricId,
+            isExpanded: true,
+            decoration: const InputDecoration(border: OutlineInputBorder()),
+            hint: Text(tr(context, 'Select fabric')),
+            items: [for (final f in fabrics) DropdownMenuItem(value: f.id, child: Text(f.name))],
+            onChanged: (v) => setState(() => b.fabricId = v),
+          ),
+          TextButton.icon(
+            onPressed: () => _addFabric(b),
+            icon: const Icon(Icons.add, size: 18),
+            label: Text('${tr(context, 'Add new fabric under')} ${b.cat == 'top' ? tr(context, 'Top') : tr(context, 'Bottom')}'),
+          ),
+          const VGap(Gap.sm),
+          SectionTitle(tr(context, 'Colours & lumps')),
+          for (final c in b.cols) _colourCard(context, c),
+          TextButton.icon(onPressed: () => setState(() => b.cols.add(_ColourRow())), icon: const Icon(Icons.add, size: 18), label: Text(tr(context, 'Add colour'))),
+        ]),
+      ),
+    );
+  }
+
+  Widget _colourCard(BuildContext context, _ColourRow c) {
     final rolls = parseRolls(c.rolls.text);
     final sum = rolls.fold<num>(0, (a, b) => a + b);
     return Padding(
@@ -291,12 +336,12 @@ class _InwardFormScreenState extends ConsumerState<InwardFormScreen> {
     );
   }
 
-  Future<void> _addFabric() async {
+  Future<void> _addFabric(_FabricBlock b) async {
     final ctrl = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,
       builder: (dctx) => AlertDialog(
-        title: Text('${tr(dctx, 'New fabric')} (${_cat == 'top' ? tr(dctx, 'Top') : tr(dctx, 'Bottom')})'),
+        title: Text('${tr(dctx, 'New fabric')} (${b.cat == 'top' ? tr(dctx, 'Top') : tr(dctx, 'Bottom')})'),
         content: TextField(controller: ctrl, autofocus: true, decoration: InputDecoration(hintText: tr(dctx, 'Fabric name'))),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dctx, false), child: Text(tr(dctx, 'Cancel'))),
@@ -305,7 +350,7 @@ class _InwardFormScreenState extends ConsumerState<InwardFormScreen> {
       ),
     );
     if (ok == true && ctrl.text.trim().isNotEmpty) {
-      await ref.read(shopRepo).addFabricType(ctrl.text.trim(), _cat);
+      await ref.read(shopRepo).addFabricType(ctrl.text.trim(), b.cat);
     }
   }
 
