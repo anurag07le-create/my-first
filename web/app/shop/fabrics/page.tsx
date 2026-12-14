@@ -12,6 +12,8 @@ import { ErrorView, LoadingView } from '@/components/ui/Spinner';
 import { useToast } from '@/components/ui/Toast';
 import { IconPlus, IconShirt, IconTrash } from '@/components/icons';
 import { useFabricTypes } from '@/lib/hooks/data';
+import { useAuth } from '@/components/providers/AuthProvider';
+import { isAdmin } from '@/lib/types';
 import { addFabricType, removeFabricType } from '@/lib/db/shop';
 import { useT } from '@/lib/i18n/context';
 import { FABRIC_CATS, fabricCatLabel, type FabricCat, type FabricType } from '@/lib/shopTypes';
@@ -19,6 +21,8 @@ import { FABRIC_CATS, fabricCatLabel, type FabricCat, type FabricType } from '@/
 export default function FabricsPage() {
   const t = useT();
   const toast = useToast();
+  const { profile } = useAuth();
+  const admin = isAdmin(profile);
   const { data, loading, error, reload } = useFabricTypes();
   const [name, setName] = useState('');
   const [cat, setCat] = useState<FabricCat>('top');
@@ -106,13 +110,15 @@ export default function FabricsPage() {
                   {list.map((f) => (
                     <span key={f.id} className="inline-flex items-center gap-2 rounded-pill border border-line bg-surface-2 py-1.5 pl-3.5 pr-2 text-sm font-semibold text-ink">
                       {f.name}
-                      <button
-                        onClick={() => setDeleting(f)}
-                        aria-label={t('Delete')}
-                        className="rounded-full p-1 text-muted transition hover:bg-danger/10 hover:text-danger"
-                      >
-                        <IconTrash size={14} />
-                      </button>
+                      {admin && (
+                        <button
+                          onClick={() => setDeleting(f)}
+                          aria-label={t('Delete')}
+                          className="rounded-full p-1 text-muted transition hover:bg-danger/10 hover:text-danger"
+                        >
+                          <IconTrash size={14} />
+                        </button>
+                      )}
                     </span>
                   ))}
                 </div>

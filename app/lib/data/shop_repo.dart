@@ -231,6 +231,12 @@ class ShopRepo {
     }
   }
 
+  /// Delete a stock-inward receipt (and its colour lots cascade). Admin-only in
+  /// the UI; any challan lines that used these lots keep their numbers but lose
+  /// the lot link.
+  Future<void> deleteInward(String inwardId) =>
+      sb.from('raw_inward').delete().eq('id', inwardId);
+
   /// Attach or change the picture on an existing stock inward (add it later).
   Future<void> setInwardPhoto(String inwardId, Uint8List bytes) async {
     final path = await StorageRepo()

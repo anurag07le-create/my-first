@@ -11,6 +11,8 @@ import { ErrorView, LoadingView } from '@/components/ui/Spinner';
 import { useToast } from '@/components/ui/Toast';
 import { IconPlus, IconTeam, IconTrash, IconPhone } from '@/components/icons';
 import { useRawJobbers } from '@/lib/hooks/data';
+import { useAuth } from '@/components/providers/AuthProvider';
+import { isAdmin } from '@/lib/types';
 import { addRawJobber, removeRawJobber } from '@/lib/db/shop';
 import { useT } from '@/lib/i18n/context';
 import type { RawJobber } from '@/lib/shopTypes';
@@ -18,6 +20,8 @@ import type { RawJobber } from '@/lib/shopTypes';
 export default function JobbersPage() {
   const t = useT();
   const toast = useToast();
+  const { profile } = useAuth();
+  const admin = isAdmin(profile);
   const { data, loading, error, reload } = useRawJobbers();
   const [name, setName] = useState('');
   const [gst, setGst] = useState('');
@@ -100,9 +104,11 @@ export default function JobbersPage() {
                   </p>
                 )}
               </div>
-              <Button variant="ghost" size="sm" icon={<IconTrash size={16} />} className="text-danger" onClick={() => setDeleting(j)}>
-                {t('Delete')}
-              </Button>
+              {admin && (
+                <Button variant="ghost" size="sm" icon={<IconTrash size={16} />} className="text-danger" onClick={() => setDeleting(j)}>
+                  {t('Delete')}
+                </Button>
+              )}
             </Card>
           ))}
         </div>

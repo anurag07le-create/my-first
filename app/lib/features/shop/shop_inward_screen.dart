@@ -59,6 +59,7 @@ class ShopInwardScreen extends ConsumerWidget {
     final total = lots.fold<num>(0, (a, l) => a + l.metres);
     final f = inw.fabric;
     final hasPhoto = inw.photoUrl != null && inw.photoUrl!.isNotEmpty;
+    final isAdmin = ref.watch(profileProvider).valueOrNull?.isAdmin ?? false;
     return Padding(
       padding: const EdgeInsets.only(bottom: Gap.md),
       child: AppCard(
@@ -70,7 +71,16 @@ class ShopInwardScreen extends ConsumerWidget {
                 child: Text('${f?.name ?? tr(context, 'Fabric')} · ${f?.catLabel ?? ''}',
                     style: const TextStyle(fontWeight: FontWeight.w700)),
               ),
-              Text('${metres(total)} m', style: const TextStyle(fontWeight: FontWeight.w800)),
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Text('${metres(total)} m', style: const TextStyle(fontWeight: FontWeight.w800)),
+                if (isAdmin)
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.delete_outline, color: AppColors.danger, size: 20),
+                    tooltip: tr(context, 'Delete'),
+                    onPressed: () => _confirmDeleteInward(context, ref, inw),
+                  ),
+              ]),
             ]),
             const VGap(2),
             Text(
@@ -99,6 +109,33 @@ class ShopInwardScreen extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _confirmDeleteInward(BuildContext context, WidgetRef ref, RawInward inw) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text(tr(d, 'Delete stock inward?')),
+        content: Text(
+            '${inw.fabric?.name ?? tr(d, 'Fabric')} · ${inw.party?.isNotEmpty == true ? inw.party : tr(d, 'No party')}\n\n${tr(d, 'This removes the receipt and its cloth. It cannot be undone.')}'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: Text(tr(d, 'Cancel'))),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            onPressed: () => Navigator.pop(d, true),
+            child: Text(tr(d, 'Delete')),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await ref.read(shopRepo).deleteInward(inw.id);
+      refreshShop(ref);
+      if (context.mounted) showSnack(context, tr(context, 'Stock inward deleted'));
+    } catch (e) {
+      if (context.mounted) showSnack(context, '$e', error: true);
+    }
   }
 
   Future<void> _changePhoto(BuildContext context, WidgetRef ref, String inwardId) async {

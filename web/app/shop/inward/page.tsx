@@ -7,21 +7,39 @@ import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorView, LoadingView } from '@/components/ui/Spinner';
 import { SupaImage } from '@/components/SupaImage';
-import { IconPlus, IconDownload } from '@/components/icons';
+import { useToast } from '@/components/ui/Toast';
+import { IconPlus, IconDownload, IconTrash } from '@/components/icons';
 import { useFabricTypes, useRawInward, useRawLots } from '@/lib/hooks/data';
+import { useAuth } from '@/components/providers/AuthProvider';
+import { isAdmin } from '@/lib/types';
 import { useT } from '@/lib/i18n/context';
 import { dateDMY, numStr } from '@/lib/format';
 import { fabricCatLabel, round2 } from '@/lib/shopTypes';
-import { RAW_PHOTOS_BUCKET } from '@/lib/db/shop';
+import { RAW_PHOTOS_BUCKET, deleteInward } from '@/lib/db/shop';
 import { NewInwardDialog } from './NewInwardDialog';
 import { InwardPhotoAction } from './InwardPhotoAction';
 
 export default function InwardPage() {
   const t = useT();
+  const toast = useToast();
+  const { profile } = useAuth();
+  const admin = isAdmin(profile);
   const inwH = useRawInward();
   const lotsH = useRawLots();
   const fabH = useFabricTypes();
   const [open, setOpen] = useState(false);
+
+  const del = async (id: string) => {
+    if (!window.confirm(t('Delete this stock inward? This removes the receipt and its cloth and cannot be undone.'))) return;
+    try {
+      await deleteInward(id);
+      toast.show(t('Stock inward deleted'));
+      inwH.reload();
+      lotsH.reload();
+    } catch (e: any) {
+      toast.show(e?.message ?? `${e}`, { error: true });
+    }
+  };
 
   const fabMap = useMemo(() => Object.fromEntries(fabH.data.map((f) => [f.id, f])), [fabH.data]);
   const lotsByInward = useMemo(() => {
@@ -97,7 +115,19 @@ export default function InwardPage() {
                   </div>
                   <div className="mt-2 flex items-center justify-between gap-2">
                     <InwardPhotoAction inwardId={inw.id} hasPhoto={!!inw.photoUrl} />
-                    <p className="text-sm font-bold text-primary">{numStr(total)} m</p>
+                    <div className="flex items-center gap-2">
+                      <p className="text-sm font-bold text-primary">{numStr(total)} m</p>
+                      {admin && (
+                        <button
+                          type="button"
+                          onClick={() => del(inw.id)}
+                          aria-label={t('Delete')}
+                          className="rounded-md p-1.5 text-muted transition hover:bg-danger/10 hover:text-danger"
+                        >
+                          <IconTrash size={16} />
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               </Card>
