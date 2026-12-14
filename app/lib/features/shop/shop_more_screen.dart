@@ -94,7 +94,9 @@ class FabricTypesScreen extends ConsumerWidget {
         margin: const EdgeInsets.symmetric(vertical: 4),
         child: ListTile(
           title: Text(f.name),
-          trailing: IconButton(
+          trailing: !(ref.watch(profileProvider).valueOrNull?.isAdmin ?? false)
+              ? null
+              : IconButton(
             icon: const Icon(Icons.delete_outline, color: AppColors.danger),
             onPressed: () async {
               final ok = await showDialog<bool>(
