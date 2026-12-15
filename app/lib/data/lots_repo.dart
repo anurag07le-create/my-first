@@ -184,6 +184,12 @@ class LotsRepo {
     return s.isEmpty ? null : s;
   }
 
+  /// The caller's own per-worker rate overrides (lot rates are the fallback).
+  Future<Map<String, num>> myWorkerRates() async {
+    final res = await sb.rpc('my_worker_rates');
+    return asRates(res);
+  }
+
   /// Worker/admin SUBMITS received pieces for admin approval (no stage change).
   /// When [workerId] is given (a worker submitting via the worker app), that
   /// person is stamped as the worker for this stage so Pay credits them.

@@ -3,6 +3,7 @@ import { currentUid } from '@/lib/db/auth';
 import { workshopId } from '@/lib/db/workshop';
 import { uploadFile, BUCKETS } from '@/lib/db/storage';
 import {
+  asRates,
   parseLot,
   parseLotGroup,
   type Lot,
@@ -218,6 +219,13 @@ export async function ensureMyWorker(): Promise<string | null> {
   if (error) throw error;
   const s = `${data ?? ''}`;
   return s === '' ? null : s;
+}
+
+/** The caller's own rate overrides (lot rates are the fallback). */
+export async function myWorkerRates(): Promise<Record<string, number>> {
+  const { data, error } = await sb.rpc('my_worker_rates');
+  if (error) throw error;
+  return asRates(data);
 }
 
 /** Admin approves a pending submission: applies the pieces and advances. */

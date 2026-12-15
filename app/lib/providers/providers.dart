@@ -59,6 +59,13 @@ final lotActivityProvider = StreamProvider.family<List<ActivityEvent>, String>(
 /// Lines (across all lots) submitted by a worker and awaiting admin approval.
 final pendingLinesProvider = StreamProvider<List<LotLine>>((ref) => ref.read(lotsRepo).pendingLines());
 
+/// The logged-in worker's own payable worker id (find-or-create by login).
+final myWorkerIdProvider = FutureProvider<String?>((ref) => ref.read(lotsRepo).ensureMyWorker());
+
+/// The logged-in worker's own rate overrides (for showing their own pay).
+final myWorkerRatesProvider =
+    FutureProvider<Map<String, num>>((ref) => ref.read(lotsRepo).myWorkerRates());
+
 // dues (admin). Invalidate after recording a payment.
 final duesProvider = FutureProvider<List<PayItem>>((ref) => ref.read(paymentsRepo).computeDues());
 
