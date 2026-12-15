@@ -46,7 +46,9 @@ export type AppRole =
   | 'trim_incharge'
   | 'pack_incharge'
   | 'shop'
-  | 'shop_manager';
+  | 'shop_manager'
+  | 'sample_approver'
+  | 'viewer';
 export const APP_ROLES: AppRole[] = [
   'admin',
   'cutting',
@@ -59,6 +61,8 @@ export const APP_ROLES: AppRole[] = [
   'pack_incharge',
   'shop',
   'shop_manager',
+  'sample_approver',
+  'viewer',
 ];
 export const appRoleLabel: Record<AppRole, string> = {
   admin: 'Admin',
@@ -72,6 +76,8 @@ export const appRoleLabel: Record<AppRole, string> = {
   pack_incharge: 'Packing manager',
   shop: 'Shop admin (full access)',
   shop_manager: 'Shop manager',
+  sample_approver: 'Sample approver',
+  viewer: 'View only',
 };
 /** Managers assign work + approve; they never see money. */
 export function isManagerRole(r: AppRole): boolean {
@@ -178,11 +184,22 @@ export function roleList(p?: Profile | null): AppRole[] {
 }
 /** A shop-side role (either the full Shop admin or the limited Shop manager). */
 export const isShopRole = (r: AppRole) => r === 'shop' || r === 'shop_manager';
-/** Can use the Shop (raw-material) side: admin, or holds either shop role. */
-export const canShop = (p?: Profile | null) => isAdmin(p) || roleList(p).some(isShopRole);
+/** Can use the Shop (raw-material) side: admin, a shop role, or a viewer. */
+export const canShop = (p?: Profile | null) =>
+  isAdmin(p) || roleList(p).some((r) => isShopRole(r) || r === 'viewer');
 /** Can use the Factory side: admin, or holds any non-shop role. */
 export const canFactory = (p?: Profile | null) =>
   isAdmin(p) || roleList(p).some((r) => !isShopRole(r));
+/** Approves cutting samples (admin or the sample-approver role). */
+export const isSampleApprover = (p?: Profile | null) =>
+  isAdmin(p) || roleList(p).includes('sample_approver');
+/** A pure view-only login: holds only the viewer role (admins are never read-only). */
+export const readOnly = (p?: Profile | null) => {
+  const roles = roleList(p);
+  return !isAdmin(p) && roles.length > 0 && roles.every((r) => r === 'viewer');
+};
+/** Editing existing records (stock inward, rates, patterns…) is admin-only. */
+export const canEditData = (p?: Profile | null) => isAdmin(p);
 /** Can open Shop Settings (challan series + firm letterhead): workspace admin or
  *  the full 'shop' (Shop admin) role — never the limited Shop manager. */
 export const canEditShopSettings = (p?: Profile | null) =>
@@ -306,6 +323,10 @@ export interface Lot {
   invoicedAt: Date | null;
   closedAt: Date | null;
   createdAt: Date | null;
+  sampleRequired: boolean;
+  sampleStatus: string; // none | pending | approved
+  samplePhotoUrl: string | null;
+  sampleAt: Date | null;
 }
 export function parseLot(m: Record<string, any>): Lot {
   return {
@@ -324,9 +345,15 @@ export function parseLot(m: Record<string, any>): Lot {
     invoicedAt: asDate(m.invoiced_at),
     closedAt: asDate(m.closed_at),
     createdAt: asDate(m.created_at),
+    sampleRequired: m.sample_required === true,
+    sampleStatus: m.sample_status ?? 'none',
+    samplePhotoUrl: m.sample_photo_url ?? null,
+    sampleAt: asDate(m.sample_at),
   };
 }
 export const lotIsClosed = (l: Lot) => l.closedAt != null;
+export const sampleBlocked = (l: Lot) => l.sampleRequired && l.sampleStatus !== 'approved';
+export const sampleApproved = (l: Lot) => l.sampleStatus === 'approved';
 
 export interface LotGroup {
   id: string;

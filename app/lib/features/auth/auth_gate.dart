@@ -35,7 +35,9 @@ class AuthGate extends ConsumerWidget {
         if (p.mustResetPin) return const SetPinScreen(); // forced reset of a temp PIN
         if (p.role == null && p.roles.isEmpty) return const OnboardingScreen();
 
-        Widget factoryShell() => p.isAdmin ? const AdminShell() : const WorkerShell();
+        // Admins and read-only viewers both use the admin shell (the viewer sees
+        // a money-free, read-only subset); other roles get the worker shell.
+        Widget factoryShell() => (p.isAdmin || p.readOnly) ? const AdminShell() : const WorkerShell();
 
         // Shop-only user: straight into the shop.
         if (p.canShop && !p.canFactory) return const ShopShell();

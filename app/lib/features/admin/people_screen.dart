@@ -48,14 +48,17 @@ class PeopleScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final workers = ref.watch(workersProvider);
+    final readOnly = ref.watch(profileProvider).valueOrNull?.readOnly ?? false;
     return Scaffold(
       appBar: AppBar(title: Text(tr(context, 'Team'))),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => Navigator.push(
-            context, MaterialPageRoute(builder: (_) => const WorkerFormScreen())),
-        icon: const Icon(Icons.person_add_alt_1),
-        label: Text(tr(context, 'Add person')),
-      ),
+      floatingActionButton: readOnly
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: () => Navigator.push(
+                  context, MaterialPageRoute(builder: (_) => const WorkerFormScreen())),
+              icon: const Icon(Icons.person_add_alt_1),
+              label: Text(tr(context, 'Add person')),
+            ),
       body: workers.when(
         loading: () => const LoadingView(),
         error: (e, _) => ErrorView(

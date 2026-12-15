@@ -55,6 +55,7 @@ export function NewChallanDialog({ open, onClose, onSaved }: { open: boolean; on
   const [useM, setUseM] = useState<Record<string, string>>({}); // rawLotId -> "metres to use"
   const [challanPhoto, setChallanPhoto] = useState<Blob | null>(null); // optional, both job types
   const [challanPhotoPreview, setChallanPhotoPreview] = useState<string | null>(null);
+  const [sampleRequired, setSampleRequired] = useState(false); // Factory: hold lot until sample approved
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -193,6 +194,7 @@ export function NewChallanDialog({ open, onClose, onSaved }: { open: boolean; on
         topCut: topLines.length ? parseFloat(topPer) : null,
         bottomCut: botLines.length ? parseFloat(bottomPer) : null,
         challanPhoto,
+        sampleRequired: jobType === 'factory' && sampleRequired,
         lines,
       });
       toast.show(jobType === 'factory' ? t('Factory challan saved — lot created') : t('Challan created'));
@@ -328,7 +330,21 @@ export function NewChallanDialog({ open, onClose, onSaved }: { open: boolean; on
         </div>
 
         {jobType === 'factory' && (
-          <p className="text-sm font-semibold text-muted">{t('Cutting: Shop cutting')}</p>
+          <>
+            <p className="text-sm font-semibold text-muted">{t('Cutting: Shop cutting')}</p>
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-line bg-surface-2 p-3">
+              <input
+                type="checkbox"
+                checked={sampleRequired}
+                onChange={(e) => setSampleRequired(e.target.checked)}
+                className="mt-0.5 h-4 w-4 accent-primary"
+              />
+              <span>
+                <span className="block text-sm font-semibold text-ink">{t('Sample approval required')}</span>
+                <span className="block text-xs text-muted">{t('Hold the lot in cutting until a sample is approved before stitching.')}</span>
+              </span>
+            </label>
+          </>
         )}
 
         <div>

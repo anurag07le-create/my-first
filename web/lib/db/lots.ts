@@ -1,6 +1,7 @@
 import { sb } from '@/lib/supabase/client';
 import { currentUid } from '@/lib/db/auth';
 import { workshopId } from '@/lib/db/workshop';
+import { uploadFile, BUCKETS } from '@/lib/db/storage';
 import {
   parseLot,
   parseLotGroup,
@@ -374,6 +375,24 @@ export async function closeLot(lotId: string): Promise<void> {
   const { error } = await sb.from('lots').update({ closed_at: nowIso() }).eq('id', lotId);
   if (error) throw error;
   await logEvent(lotId, 'Lot closed');
+}
+
+// ------------------------------ sample approval -----------------------------
+export async function setSamplePhoto(lotId: string, photo: Blob): Promise<void> {
+  const path = await uploadFile(BUCKETS.lot, photo, `sample/${lotId}-${Date.now()}.jpg`);
+  const { error } = await sb.rpc('set_sample_photo', { p_lot_id: lotId, p_url: path });
+  if (error) throw error;
+  await logEvent(lotId, 'Sample photo uploaded');
+}
+export async function approveSample(lotId: string): Promise<void> {
+  const { error } = await sb.rpc('approve_sample', { p_lot_id: lotId });
+  if (error) throw error;
+  await logEvent(lotId, 'Sample approved');
+}
+export async function rejectSample(lotId: string): Promise<void> {
+  const { error } = await sb.rpc('reject_sample', { p_lot_id: lotId });
+  if (error) throw error;
+  await logEvent(lotId, 'Sample sent back');
 }
 
 export async function deleteLot(lotId: string): Promise<void> {

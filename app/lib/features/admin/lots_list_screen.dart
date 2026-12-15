@@ -33,14 +33,17 @@ class _LotsListScreenState extends ConsumerState<LotsListScreen> {
   Widget build(BuildContext context) {
     final lots = ref.watch(lotsProvider);
     final workers = ref.watch(workerMapProvider);
+    final readOnly = ref.watch(profileProvider).valueOrNull?.readOnly ?? false;
     return Scaffold(
       appBar: AppBar(title: Text(tr(context, 'Lots'))),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => Navigator.push(
-            context, MaterialPageRoute(builder: (_) => const NewLotScreen())),
-        icon: const Icon(Icons.add),
-        label: Text(tr(context, 'New lot')),
-      ),
+      floatingActionButton: readOnly
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: () => Navigator.push(
+                  context, MaterialPageRoute(builder: (_) => const NewLotScreen())),
+              icon: const Icon(Icons.add),
+              label: Text(tr(context, 'New lot')),
+            ),
       body: Column(
         children: [
           Padding(

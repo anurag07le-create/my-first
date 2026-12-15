@@ -117,6 +117,24 @@ export async function deleteInward(id: string): Promise<void> {
   if (error) throw error;
 }
 
+/** Edit a stock-inward receipt's header details (admin-only in the UI). */
+export async function updateInward(
+  id: string,
+  d: { inwDate: string; party: string; partyChallanNo: string; partyBillNo: string; billDate: string | null },
+): Promise<void> {
+  const { error } = await sb
+    .from('raw_inward')
+    .update({
+      inw_date: d.inwDate,
+      party: d.party.trim() || null,
+      party_challan_no: d.partyChallanNo.trim() || null,
+      party_bill_no: d.partyBillNo.trim() || null,
+      bill_date: d.billDate || null,
+    })
+    .eq('id', id);
+  if (error) throw error;
+}
+
 /** Attach or replace the photo on an existing inward. Uploads the image to the
  *  'raw-photos' bucket and points raw_inward.photo_url at it. Mirrors the app's
  *  ShopRepo.setInwardPhoto. */
@@ -152,6 +170,7 @@ export interface ChallanDraft {
   topCut: number | null; // per-piece metres used for top (default 1.40)
   bottomCut: number | null; // per-piece metres used for bottom (default 1.45)
   challanPhoto?: Blob | null; // optional; stored on the challan (Factory: also the lot's photo)
+  sampleRequired?: boolean; // Factory: hold the lot in cutting until sample approved
   lines: ChallanLineDraft[];
 }
 
@@ -182,6 +201,7 @@ async function createFactoryLot(
   designNo: string,
   lines: ChallanLineDraft[],
   photoUrl: string,
+  sampleRequired = false,
 ): Promise<string | null> {
   const colours: string[] = [];
   for (const l of lines) {
@@ -201,6 +221,8 @@ async function createFactoryLot(
         design_no: `${dno}${suffix}`,
         colours,
         photo_url: photoUrl,
+        sample_required: sampleRequired,
+        sample_status: sampleRequired ? 'pending' : 'none',
       })
       .select('id')
       .single();
@@ -285,6 +307,7 @@ export async function createChallan(d: ChallanDraft): Promise<string> {
       length_inch: d.lengthInch,
       factory_lot_no: factoryLotNo,
       photo_url: photoPath || null,
+      sample_required: isFactory ? !!d.sampleRequired : false,
       created_by: await currentUid(),
     })
     .select('id')
@@ -313,7 +336,7 @@ export async function createChallan(d: ChallanDraft): Promise<string> {
   // it. The challan photo (if any) becomes the lot's image too. The challan stays
   // OPEN until the factory lot is completed — a DB trigger then closes it.
   if (isFactory) {
-    const lotId = await createFactoryLot(ws, challanNo, d.designNo, d.lines, photoPath);
+    const lotId = await createFactoryLot(ws, challanNo, d.designNo, d.lines, photoPath, !!d.sampleRequired);
     const { error: uErr } = await sb
       .from('raw_challan')
       .update({ lot_id: lotId })

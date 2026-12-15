@@ -1,7 +1,9 @@
+import 'dart:typed_data';
 import '../core/supabase.dart';
 import '../models/activity.dart';
 import '../models/enums.dart';
 import '../models/lot.dart';
+import 'storage_repo.dart';
 
 String _now() => DateTime.now().toUtc().toIso8601String();
 
@@ -296,6 +298,27 @@ class LotsRepo {
     await sb.from('lot_lines').update({field: null, 'ts': ts}).eq('id', x.id);
     final noun = field == 'trimmer_id' ? 'Trimmer' : 'Packer';
     await logEvent(x.lotId, '$noun removed: $label');
+  }
+
+  // ------------------------------ sample approval -------------------------
+  /// Upload the cutting sample photo (cutting/admin). Sets status -> pending.
+  Future<void> setSamplePhoto(String lotId, Uint8List bytes) async {
+    final path = await StorageRepo()
+        .upload('lot-photos', bytes, 'sample/$lotId-${DateTime.now().millisecondsSinceEpoch}.jpg');
+    await sb.rpc('set_sample_photo', params: {'p_lot_id': lotId, 'p_url': path});
+    await logEvent(lotId, 'Sample photo uploaded');
+  }
+
+  /// Sample approver (or admin) approves the sample — the lot can now be stitched.
+  Future<void> approveSample(String lotId) async {
+    await sb.rpc('approve_sample', params: {'p_lot_id': lotId});
+    await logEvent(lotId, 'Sample approved');
+  }
+
+  /// Send the sample back (status -> pending) so a new photo can be uploaded.
+  Future<void> rejectSample(String lotId) async {
+    await sb.rpc('reject_sample', params: {'p_lot_id': lotId});
+    await logEvent(lotId, 'Sample sent back');
   }
 
   Future<void> saveInvoice(String lotId, String inv) async {

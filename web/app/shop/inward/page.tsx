@@ -4,18 +4,23 @@ import { useMemo, useState } from 'react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
+import { Dialog } from '@/components/ui/Dialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorView, LoadingView } from '@/components/ui/Spinner';
 import { SupaImage } from '@/components/SupaImage';
 import { useToast } from '@/components/ui/Toast';
-import { IconPlus, IconDownload, IconTrash } from '@/components/icons';
+import { IconPlus, IconDownload, IconTrash, IconEdit } from '@/components/icons';
 import { useFabricTypes, useRawInward, useRawLots } from '@/lib/hooks/data';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { isAdmin } from '@/lib/types';
 import { useT } from '@/lib/i18n/context';
 import { dateDMY, numStr } from '@/lib/format';
-import { fabricCatLabel, round2 } from '@/lib/shopTypes';
-import { RAW_PHOTOS_BUCKET, deleteInward } from '@/lib/db/shop';
+import { fabricCatLabel, round2, type RawInward } from '@/lib/shopTypes';
+import { RAW_PHOTOS_BUCKET, deleteInward, updateInward } from '@/lib/db/shop';
+
+/** A Date -> yyyy-mm-dd string for <input type="date"> (dates are stored UTC-midnight). */
+const ymd = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : '');
 import { NewInwardDialog } from './NewInwardDialog';
 import { InwardPhotoAction } from './InwardPhotoAction';
 
@@ -28,6 +33,40 @@ export default function InwardPage() {
   const lotsH = useRawLots();
   const fabH = useFabricTypes();
   const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<RawInward | null>(null);
+  const [ef, setEf] = useState({ party: '', challan: '', bill: '', inwDate: '', billDate: '' });
+  const [editBusy, setEditBusy] = useState(false);
+
+  const openEdit = (inw: RawInward) => {
+    setEf({
+      party: inw.party,
+      challan: inw.partyChallanNo,
+      bill: inw.partyBillNo,
+      inwDate: ymd(inw.inwDate) || ymd(new Date()),
+      billDate: ymd(inw.billDate),
+    });
+    setEditing(inw);
+  };
+  const saveEdit = async () => {
+    if (!editing) return;
+    setEditBusy(true);
+    try {
+      await updateInward(editing.id, {
+        inwDate: ef.inwDate,
+        party: ef.party,
+        partyChallanNo: ef.challan,
+        partyBillNo: ef.bill,
+        billDate: ef.billDate || null,
+      });
+      toast.show(t('Stock inward updated'));
+      setEditing(null);
+      inwH.reload();
+    } catch (e: any) {
+      toast.show(e?.message ?? `${e}`, { error: true });
+    } finally {
+      setEditBusy(false);
+    }
+  };
 
   const del = async (id: string) => {
     if (!window.confirm(t('Delete this stock inward? This removes the receipt and its cloth and cannot be undone.'))) return;
@@ -120,6 +159,16 @@ export default function InwardPage() {
                       {admin && (
                         <button
                           type="button"
+                          onClick={() => openEdit(inw)}
+                          aria-label={t('Edit')}
+                          className="rounded-md p-1.5 text-muted transition hover:bg-surface-2 hover:text-ink"
+                        >
+                          <IconEdit size={16} />
+                        </button>
+                      )}
+                      {admin && (
+                        <button
+                          type="button"
                           onClick={() => del(inw.id)}
                           aria-label={t('Delete')}
                           className="rounded-md p-1.5 text-muted transition hover:bg-danger/10 hover:text-danger"
@@ -137,6 +186,32 @@ export default function InwardPage() {
       )}
 
       <NewInwardDialog open={open} onClose={() => setOpen(false)} onSaved={() => setOpen(false)} />
+
+      <Dialog
+        open={!!editing}
+        onClose={editBusy ? () => {} : () => setEditing(null)}
+        title={t('Edit stock inward')}
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setEditing(null)} disabled={editBusy}>
+              {t('Cancel')}
+            </Button>
+            <Button onClick={saveEdit} busy={editBusy}>
+              {t('Save')}
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          <Input label={t('Party')} value={ef.party} onChange={(e) => setEf({ ...ef, party: e.target.value })} />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Input label={t('Party challan no.')} value={ef.challan} onChange={(e) => setEf({ ...ef, challan: e.target.value })} />
+            <Input label={t('Party bill no.')} value={ef.bill} onChange={(e) => setEf({ ...ef, bill: e.target.value })} />
+            <Input label={t('Inward date')} type="date" value={ef.inwDate} onChange={(e) => setEf({ ...ef, inwDate: e.target.value })} />
+            <Input label={t('Bill date')} type="date" value={ef.billDate} onChange={(e) => setEf({ ...ef, billDate: e.target.value })} />
+          </div>
+        </div>
+      </Dialog>
     </div>
   );
 }
