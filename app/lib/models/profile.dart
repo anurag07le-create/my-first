@@ -32,11 +32,22 @@ class Profile {
   List<AppRole> get allRoles =>
       {if (role != null) role!, ...roles}.toList();
 
-  /// Can enter the Shop (raw-material) side.
-  bool get canShop => isAdmin || allRoles.any((r) => r.isShop);
+  /// Can enter the Shop (raw-material) side (shop roles, or a viewer).
+  bool get canShop => isAdmin || allRoles.any((r) => r.isShop || r.isViewer);
 
   /// Can enter the Factory (stitching) side: admin, or any non-shop access.
   bool get canFactory => isAdmin || allRoles.any((r) => !r.isShop);
+
+  /// Approves cutting samples (admin or the sample-approver role).
+  bool get isSampleApprover => isAdmin || allRoles.any((r) => r.isSampleApprover);
+
+  /// A pure view-only login: holds only the viewer role, so every create / edit
+  /// / assign / approve / delete control is hidden. (Admins are never read-only.)
+  bool get readOnly =>
+      !isAdmin && allRoles.isNotEmpty && allRoles.every((r) => r.isViewer);
+
+  /// Editing existing records (stock inward, rates, patterns, …) is admin-only.
+  bool get canEditData => isAdmin;
 
   /// True when this person has access to both sides (needs a chooser).
   bool get hasBothSides => canShop && canFactory;

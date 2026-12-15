@@ -16,6 +16,12 @@ class Lot {
   final DateTime? invoicedAt;
   final DateTime? closedAt;
   final DateTime? createdAt;
+  // sample approval (patch-030): a lot may need a cutting sample approved before
+  // it can enter stitching. status: none | pending | approved.
+  final bool sampleRequired;
+  final String sampleStatus;
+  final String? samplePhotoUrl;
+  final DateTime? sampleAt;
 
   const Lot({
     required this.id,
@@ -33,9 +39,17 @@ class Lot {
     this.invoicedAt,
     this.closedAt,
     this.createdAt,
+    this.sampleRequired = false,
+    this.sampleStatus = 'none',
+    this.samplePhotoUrl,
+    this.sampleAt,
   });
 
   bool get isClosed => closedAt != null;
+
+  /// True when this lot is held in cutting waiting for sample approval.
+  bool get sampleBlocked => sampleRequired && sampleStatus != 'approved';
+  bool get sampleApproved => sampleStatus == 'approved';
 
   factory Lot.fromMap(Map<String, dynamic> m) => Lot(
         id: m['id'] as String,
@@ -53,6 +67,10 @@ class Lot {
         invoicedAt: asDate(m['invoiced_at']),
         closedAt: asDate(m['closed_at']),
         createdAt: asDate(m['created_at']),
+        sampleRequired: (m['sample_required'] as bool?) ?? false,
+        sampleStatus: (m['sample_status'] as String?) ?? 'none',
+        samplePhotoUrl: m['sample_photo_url'] as String?,
+        sampleAt: asDate(m['sample_at']),
       );
 
   Map<String, dynamic> toMap() => {

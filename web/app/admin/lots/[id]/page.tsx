@@ -30,12 +30,17 @@ import {
   rejectPending,
   saveInvoice,
   setRates,
+  setSamplePhoto,
+  approveSample,
+  rejectSample,
 } from '@/lib/db/lots';
 import { BUCKETS } from '@/lib/db/storage';
+import { PhotoField } from '@/components/PhotoField';
+import { useAuth } from '@/components/providers/AuthProvider';
 import { useT } from '@/lib/i18n/context';
-import { lotLabel } from '@/lib/format';
+import { lotLabel, dateDMY } from '@/lib/format';
 import { Stage } from '@/lib/stages';
-import { garmentLabel, lotIsClosed, type LotGroup, type LotLine, type WorkType } from '@/lib/types';
+import { garmentLabel, lotIsClosed, isAdmin, isSampleApprover, roleList, type Lot, type LotGroup, type LotLine, type WorkType } from '@/lib/types';
 import { ActivityList, PendingBox, RatesCard, ReceiveDialog, WorkerSelect, type Row } from './_parts';
 
 type Tab = 'cutting' | 'stitching' | 'qc' | 'trimming' | 'packing';
@@ -505,6 +510,8 @@ export default function LotDetailPage() {
         </div>
       </Card>
 
+      {lot.sampleRequired && <SampleCard lot={lot} onChanged={() => lots.reload()} />}
+
       {/* stage tabs */}
       <div className="scroll-thin -mx-1 mt-4 overflow-x-auto px-1 pb-1">
         <Segmented
@@ -590,5 +597,72 @@ function BackHeader({ title }: { title: string }) {
         </Link>
       }
     />
+  );
+}
+
+/** Sample-approval card: upload the cutting sample (cutting/admin) and approve
+ *  it (sample_approver/admin). The lot can't be stitched until it's approved. */
+function SampleCard({ lot, onChanged }: { lot: Lot; onChanged: () => void }) {
+  const t = useT();
+  const toast = useToast();
+  const { profile } = useAuth();
+  const [busy, setBusy] = useState(false);
+  const approved = lot.sampleStatus === 'approved';
+  const hasPhoto = !!lot.samplePhotoUrl;
+  const canUpload = isAdmin(profile) || roleList(profile).includes('cutting');
+  const canApprove = isSampleApprover(profile);
+
+  const run = async (fn: () => Promise<void>, ok: string) => {
+    setBusy(true);
+    try {
+      await fn();
+      toast.show(ok);
+      onChanged();
+    } catch (e: any) {
+      toast.show(e?.message ?? `${e}`, { error: true });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Card className="mt-4">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="font-head text-base font-bold text-ink">{t('Sample approval')}</h3>
+        <StatusPill fg={approved ? '#059669' : '#B45309'} bg={approved ? '#D1FAE5' : '#FEF3C7'}>
+          {approved ? t('Approved') : t('Pending')}
+        </StatusPill>
+      </div>
+      {!approved && <p className="mt-1 text-sm text-muted">{t('This lot cannot enter stitching until the sample is approved.')}</p>}
+      <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-start">
+        {hasPhoto && <SupaImage bucket={BUCKETS.lot} path={lot.samplePhotoUrl!} width={120} height={120} className="shrink-0" />}
+        <div className="min-w-0 flex-1 space-y-2">
+          {approved && lot.sampleAt && (
+            <p className="text-sm font-semibold text-emerald-600">
+              {t('Approved on')} {dateDMY(lot.sampleAt)}
+            </p>
+          )}
+          {canUpload && (
+            <PhotoField
+              label={hasPhoto ? t('Change sample photo') : t('Upload sample photo')}
+              onPicked={(blob) => run(() => setSamplePhoto(lot.id, blob), t('Sample photo uploaded'))}
+            />
+          )}
+          <div className="flex flex-wrap gap-2">
+            {canApprove && hasPhoto && !approved && (
+              <Button busy={busy} onClick={() => run(() => approveSample(lot.id), t('Sample approved'))}>
+                {t('Approve sample')}
+              </Button>
+            )}
+            {canApprove && approved && (
+              <Button variant="outline" busy={busy} onClick={() => run(() => rejectSample(lot.id), t('Sample sent back'))}>
+                {t('Send back')}
+              </Button>
+            )}
+          </div>
+          {!hasPhoto && !canUpload && <p className="text-sm text-muted">{t('Waiting for the cutting sample photo.')}</p>}
+        </div>
+      </div>
+    </Card>
   );
 }

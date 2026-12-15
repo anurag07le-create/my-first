@@ -20,13 +20,16 @@ class ShopChallanScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final challansA = ref.watch(shopChallansProvider);
+    final readOnly = ref.watch(profileProvider).valueOrNull?.readOnly ?? false;
     return Scaffold(
       appBar: AppBar(title: Text(tr(context, 'Stock challans')), actions: [shopSearchButton(context)]),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ChallanFormScreen())),
-        icon: const Icon(Icons.add),
-        label: Text(tr(context, 'New challan')),
-      ),
+      floatingActionButton: readOnly
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ChallanFormScreen())),
+              icon: const Icon(Icons.add),
+              label: Text(tr(context, 'New challan')),
+            ),
       body: challansA.when(
         loading: () => const LoadingView(),
         error: (e, _) => ErrorView(message: '$e', onRetry: () => refreshShop(ref)),
@@ -146,6 +149,7 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
   final _bottomPer = TextEditingController(text: '1.45');
   final Map<String, TextEditingController> _useM = {}; // per-lot "metres to use"
   Uint8List? _challanPhoto; // optional; shown on the card/PDF (Factory: also the lot)
+  bool _sampleRequired = false; // Factory: hold the lot in cutting until sample approved
   bool _busy = false;
 
   @override
@@ -224,6 +228,7 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
             astar: _astar.text,
             lengthInch: _length.text,
             challanPhoto: _challanPhoto,
+            sampleRequired: isFactory && _sampleRequired,
             lines: lines,
           );
       if (!mounted) return;
@@ -275,12 +280,21 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
           ),
           _text(_design, tr(context, 'Design number')),
           _dateField(context, tr(context, 'Return date'), _returnDate, (d) => setState(() => _returnDate = d), optional: true),
-          if (_jobType == 'factory')
+          if (_jobType == 'factory') ...[
             Padding(
               padding: const EdgeInsets.only(top: Gap.xs, bottom: Gap.sm),
               child: Text(tr(context, 'Cutting: Shop cutting'),
                   style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: FontWeight.w600)),
             ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _sampleRequired,
+              onChanged: (v) => setState(() => _sampleRequired = v),
+              title: Text(tr(context, 'Sample approval required')),
+              subtitle: Text(tr(context, 'Hold the lot in cutting until a sample is approved before stitching.'),
+                  style: const TextStyle(fontSize: 12)),
+            ),
+          ],
           const VGap(Gap.xs),
           Text(_jobType == 'factory' ? tr(context, 'Cutting master') : tr(context, "Jobber's name"), style: _lblStyle(context)),
           const VGap(Gap.xs),

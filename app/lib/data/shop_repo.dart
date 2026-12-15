@@ -173,6 +173,7 @@ class ShopRepo {
     String? astar,
     String? lengthInch,
     Uint8List? challanPhoto, // optional; shown on the challan/PDF, and (Factory) on the lot
+    bool sampleRequired = false, // Factory: hold the lot in cutting until sample approved
     required List<RawLineDraft> lines,
   }) async {
     final ws = await workshopId();
@@ -203,6 +204,7 @@ class ShopRepo {
       if (astar != null && astar.isNotEmpty) 'astar': astar,
       if (lengthInch != null && lengthInch.isNotEmpty) 'length_inch': lengthInch,
       if (factoryLot != null) 'factory_lot_no': factoryLot,
+      if (isFactory) 'sample_required': sampleRequired,
       'created_by': uid,
     }).select('id').single();
     final chId = ch['id'] as String;
@@ -226,7 +228,8 @@ class ShopRepo {
     // with the challan's photo (so the lot isn't blank). The challan stays OPEN
     // until that factory lot is completed — a DB trigger then closes it.
     if (isFactory) {
-      final lotId = await _createFactoryLot(ws, designNo: designNo, challanNo: chNo, lines: lines, photoUrl: photoPath ?? '');
+      final lotId = await _createFactoryLot(ws,
+          designNo: designNo, challanNo: chNo, lines: lines, photoUrl: photoPath ?? '', sampleRequired: sampleRequired);
       await sb.from('raw_challan').update({'lot_id': lotId}).eq('id', chId);
     }
   }
@@ -236,6 +239,24 @@ class ShopRepo {
   /// the lot link.
   Future<void> deleteInward(String inwardId) =>
       sb.from('raw_inward').delete().eq('id', inwardId);
+
+  /// Edit a stock-inward receipt's header details (admin-only in the UI).
+  Future<void> updateInward(
+    String inwardId, {
+    required DateTime date,
+    String? party,
+    String? partyChallan,
+    String? partyBill,
+    DateTime? billDate,
+  }) async {
+    await sb.from('raw_inward').update({
+      'inw_date': _d(date),
+      'party': (party ?? '').trim().isEmpty ? null : party!.trim(),
+      'party_challan_no': (partyChallan ?? '').trim().isEmpty ? null : partyChallan!.trim(),
+      'party_bill_no': (partyBill ?? '').trim().isEmpty ? null : partyBill!.trim(),
+      'bill_date': billDate == null ? null : _d(billDate),
+    }).eq('id', inwardId);
+  }
 
   /// Attach or change the picture on an existing stock inward (add it later).
   Future<void> setInwardPhoto(String inwardId, Uint8List bytes) async {
@@ -247,7 +268,7 @@ class ShopRepo {
   /// Create a Factory-side lot (lots + groups + lines) from challan lines so the
   /// cloth enters the stitching workflow without re-entry. Returns the lot id.
   Future<String?> _createFactoryLot(String ws,
-      {String? designNo, String? challanNo, required List<RawLineDraft> lines, String photoUrl = ''}) async {
+      {String? designNo, String? challanNo, required List<RawLineDraft> lines, String photoUrl = '', bool sampleRequired = false}) async {
     final colours = <String>[];
     for (final l in lines) {
       if (l.colour.isNotEmpty && !colours.contains(l.colour)) colours.add(l.colour);
@@ -264,6 +285,8 @@ class ShopRepo {
           'design_no': '$dno$suffix',
           'colours': colours,
           'photo_url': photoUrl,
+          'sample_required': sampleRequired,
+          'sample_status': sampleRequired ? 'pending' : 'none',
         }).select().single();
         break;
       } on PostgrestException catch (e) {

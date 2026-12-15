@@ -20,13 +20,16 @@ class ShopInwardScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final lotsA = ref.watch(shopLotsProvider);
+    final readOnly = ref.watch(profileProvider).valueOrNull?.readOnly ?? false;
     return Scaffold(
       appBar: AppBar(title: Text(tr(context, 'Stock inward')), actions: [shopSearchButton(context)]),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const InwardFormScreen())),
-        icon: const Icon(Icons.add),
-        label: Text(tr(context, 'New inward')),
-      ),
+      floatingActionButton: readOnly
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const InwardFormScreen())),
+              icon: const Icon(Icons.add),
+              label: Text(tr(context, 'New inward')),
+            ),
       body: lotsA.when(
         loading: () => const LoadingView(),
         error: (e, _) => ErrorView(message: '$e', onRetry: () => refreshShop(ref)),
@@ -73,13 +76,20 @@ class ShopInwardScreen extends ConsumerWidget {
               ),
               Row(mainAxisSize: MainAxisSize.min, children: [
                 Text('${metres(total)} m', style: const TextStyle(fontWeight: FontWeight.w800)),
-                if (isAdmin)
+                if (isAdmin) ...[
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.edit_outlined, size: 20),
+                    tooltip: tr(context, 'Edit'),
+                    onPressed: () => _editInward(context, ref, inw),
+                  ),
                   IconButton(
                     visualDensity: VisualDensity.compact,
                     icon: const Icon(Icons.delete_outline, color: AppColors.danger, size: 20),
                     tooltip: tr(context, 'Delete'),
                     onPressed: () => _confirmDeleteInward(context, ref, inw),
                   ),
+                ],
               ]),
             ]),
             const VGap(2),
@@ -109,6 +119,67 @@ class ShopInwardScreen extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _editInward(BuildContext context, WidgetRef ref, RawInward inw) async {
+    final party = TextEditingController(text: inw.party ?? '');
+    final challan = TextEditingController(text: inw.partyChallanNo ?? '');
+    final bill = TextEditingController(text: inw.partyBillNo ?? '');
+    DateTime date = inw.inwDate ?? DateTime.now();
+    DateTime? billDate = inw.billDate;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => StatefulBuilder(
+        builder: (d, setS) => AlertDialog(
+          title: Text(tr(d, 'Edit stock inward')),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              TextField(controller: party, decoration: InputDecoration(labelText: tr(d, 'Party name'))),
+              TextField(controller: challan, decoration: InputDecoration(labelText: tr(d, 'Party challan number'))),
+              TextField(controller: bill, decoration: InputDecoration(labelText: tr(d, 'Party bill number'))),
+              const VGap(Gap.sm),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(tr(d, 'Date')),
+                subtitle: Text(dateOnly(date)),
+                trailing: const Icon(Icons.calendar_today, size: 18),
+                onTap: () async {
+                  final x = await showDatePicker(context: d, initialDate: date, firstDate: DateTime(2020), lastDate: DateTime(2100));
+                  if (x != null) setS(() => date = x);
+                },
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(tr(d, 'Bill date')),
+                subtitle: Text(billDate == null ? tr(d, 'Optional') : dateOnly(billDate)),
+                trailing: const Icon(Icons.calendar_today, size: 18),
+                onTap: () async {
+                  final x = await showDatePicker(context: d, initialDate: billDate ?? DateTime.now(), firstDate: DateTime(2020), lastDate: DateTime(2100));
+                  if (x != null) setS(() => billDate = x);
+                },
+              ),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(d, false), child: Text(tr(d, 'Cancel'))),
+            FilledButton(onPressed: () => Navigator.pop(d, true), child: Text(tr(d, 'Save'))),
+          ],
+        ),
+      ),
+    );
+    if (ok == true) {
+      try {
+        await ref.read(shopRepo).updateInward(inw.id,
+            date: date, party: party.text, partyChallan: challan.text, partyBill: bill.text, billDate: billDate);
+        refreshShop(ref);
+        if (context.mounted) showSnack(context, tr(context, 'Stock inward updated'));
+      } catch (e) {
+        if (context.mounted) showSnack(context, '$e', error: true);
+      }
+    }
+    party.dispose();
+    challan.dispose();
+    bill.dispose();
   }
 
   Future<void> _confirmDeleteInward(BuildContext context, WidgetRef ref, RawInward inw) async {

@@ -8,6 +8,7 @@ const GROUPS: { title: string; roles: AppRole[] }[] = [
   { title: 'Managers — assign work, no money', roles: ['cutting', 'stitch_incharge', 'qc', 'trim_incharge', 'pack_incharge'] },
   { title: 'Workers — do the work, get paid', roles: ['stitching', 'trimming', 'packing'] },
   { title: 'Shop — raw material', roles: ['shop', 'shop_manager'] },
+  { title: 'Sample & view-only', roles: ['sample_approver', 'viewer'] },
   { title: 'Admin — everything', roles: ['admin'] },
 ];
 

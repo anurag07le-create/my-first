@@ -19,21 +19,27 @@ class MoreScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final prof = ref.watch(profileProvider).valueOrNull;
-    final items = <(IconData, String, Widget)>[
-      (Icons.grid_view, 'Rate patterns', const PatternsScreen()),
-      (Icons.insights_outlined, 'Analytics', const AnalyticsScreen()),
-      (Icons.description_outlined, 'Reports', const ReportsScreen()),
-      (Icons.receipt_long_outlined, 'Expenses & salaries', const ExpensesScreen()),
-      (Icons.account_balance_wallet_outlined, 'Advances', const AdvancesScreen()),
-      (Icons.history, 'History', const HistoryScreen()),
-      (Icons.badge_outlined, 'Logins & access', const TeamScreen()),
-      (Icons.settings_outlined, 'Settings', const SettingsScreen()),
-    ];
+    final readOnly = prof?.readOnly ?? false;
+    // Read-only viewers see only History (money, config & admin actions hidden).
+    final items = readOnly
+        ? const <(IconData, String, Widget)>[
+            (Icons.history, 'History', HistoryScreen()),
+          ]
+        : <(IconData, String, Widget)>[
+            (Icons.grid_view, 'Rate patterns', const PatternsScreen()),
+            (Icons.insights_outlined, 'Analytics', const AnalyticsScreen()),
+            (Icons.description_outlined, 'Reports', const ReportsScreen()),
+            (Icons.receipt_long_outlined, 'Expenses & salaries', const ExpensesScreen()),
+            (Icons.account_balance_wallet_outlined, 'Advances', const AdvancesScreen()),
+            (Icons.history, 'History', const HistoryScreen()),
+            (Icons.badge_outlined, 'Logins & access', const TeamScreen()),
+            (Icons.settings_outlined, 'Settings', const SettingsScreen()),
+          ];
     return Scaffold(
       appBar: AppBar(title: Text(tr(context, 'More'))),
       body: ListView(
         children: [
-          _approvalsTile(context, ref),
+          if (!readOnly) _approvalsTile(context, ref),
           for (final it in items)
             ListTile(
               leading: Icon(it.$1),

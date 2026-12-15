@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:share_plus/share_plus.dart';
@@ -108,11 +109,97 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
     );
   }
 
+  Widget _sampleCard(Lot lot) {
+    final prof = ref.watch(profileProvider).valueOrNull;
+    final canUpload = (prof?.isAdmin ?? false) || (prof?.allRoles.contains(AppRole.cutting) ?? false);
+    final canApprove = prof?.isSampleApprover ?? false;
+    final approved = lot.sampleApproved;
+    final hasPhoto = (lot.samplePhotoUrl ?? '').isNotEmpty;
+    final scheme = Theme.of(context).colorScheme;
+    return AppCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          Text(tr(context, 'Sample approval'), style: const TextStyle(fontWeight: FontWeight.w800)),
+          StatusPill(approved ? tr(context, 'Approved') : tr(context, 'Pending'),
+              fg: approved ? AppColors.success : AppColors.warning,
+              bg: (approved ? AppColors.success : AppColors.warning).withValues(alpha: 0.14)),
+        ]),
+        if (!approved) ...[
+          const VGap(Gap.xs),
+          Text(tr(context, 'This lot cannot enter stitching until the sample is approved.'),
+              style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13)),
+        ],
+        const VGap(Gap.sm),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (hasPhoto) ...[
+            SupaImage(bucket: 'lot-photos', path: lot.samplePhotoUrl!, width: 72, height: 72, radius: 8),
+            const HGap(Gap.md),
+          ],
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (approved && lot.sampleAt != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Text('${tr(context, 'Approved on')} ${dateOnly(lot.sampleAt)}',
+                      style: const TextStyle(color: AppColors.success, fontSize: 13, fontWeight: FontWeight.w600)),
+                ),
+              Wrap(spacing: Gap.sm, runSpacing: Gap.sm, children: [
+                if (canUpload)
+                  OutlinedButton.icon(
+                    onPressed: () => _pickSample(lot.id),
+                    icon: Icon(hasPhoto ? Icons.edit_outlined : Icons.add_a_photo_outlined, size: 18),
+                    label: Text(hasPhoto ? tr(context, 'Change sample photo') : tr(context, 'Upload sample photo')),
+                  ),
+                if (canApprove && hasPhoto && !approved)
+                  FilledButton.icon(
+                    onPressed: () => _run(() => ref.read(lotsRepo).approveSample(lot.id), ok: tr(context, 'Sample approved')),
+                    icon: const Icon(Icons.check, size: 18),
+                    label: Text(tr(context, 'Approve sample')),
+                  ),
+                if (canApprove && approved)
+                  TextButton.icon(
+                    onPressed: () => _run(() => ref.read(lotsRepo).rejectSample(lot.id), ok: tr(context, 'Sample sent back')),
+                    icon: const Icon(Icons.undo, size: 18),
+                    label: Text(tr(context, 'Send back')),
+                  ),
+              ]),
+              if (!hasPhoto && !canUpload)
+                Text(tr(context, 'Waiting for the cutting sample photo.'),
+                    style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13)),
+            ]),
+          ),
+        ]),
+      ]),
+    );
+  }
+
+  Future<void> _pickSample(String lotId) async {
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      builder: (_) => SafeArea(
+        child: Wrap(children: [
+          ListTile(leading: const Icon(Icons.photo_camera_outlined), title: Text(tr(context, 'Take a photo')), onTap: () => Navigator.pop(context, ImageSource.camera)),
+          ListTile(leading: const Icon(Icons.photo_library_outlined), title: Text(tr(context, 'Choose from gallery')), onTap: () => Navigator.pop(context, ImageSource.gallery)),
+        ]),
+      ),
+    );
+    if (source == null) return;
+    final x = await ImagePicker().pickImage(source: source, maxWidth: 1280, maxHeight: 1280, imageQuality: 65);
+    if (x == null) return;
+    final bytes = await x.readAsBytes();
+    await _run(() => ref.read(lotsRepo).setSamplePhoto(lotId, bytes), ok: tr(context, 'Sample photo uploaded'));
+  }
+
   Widget _body(Lot lot, List<LotLine> lines, List<LotGroup> groups) {
+    final readOnly = ref.watch(profileProvider).valueOrNull?.readOnly ?? false;
     return ListView(
       padding: const EdgeInsets.all(Gap.lg),
       children: [
         _header(lot, lines),
+        if (lot.sampleRequired) ...[
+          const VGap(Gap.md),
+          _sampleCard(lot),
+        ],
         const VGap(Gap.lg),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
@@ -131,16 +218,23 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
         // Lot-management sections live on the Cutting (overview) tab only,
         // so rates/billing/activity don't repeat under every stage tab.
         if (_tab == _Tab.cutting) ...[
-          SectionTitle(tr(context, 'Rates')),
-          _RatesCard(key: ValueKey('rates-${lot.id}'), lot: lot, onSave: (r) => _run(() => ref.read(lotsRepo).setRates(lot.id, r), ok: tr(context, 'Rates saved'))),
+          // Money (rates, billing) and deletion are hidden from read-only viewers.
+          if (!readOnly) ...[
+            SectionTitle(tr(context, 'Rates')),
+            _RatesCard(key: ValueKey('rates-${lot.id}'), lot: lot, onSave: (r) => _run(() => ref.read(lotsRepo).setRates(lot.id, r), ok: tr(context, 'Rates saved'))),
+          ],
           SectionTitle(tr(context, 'Lot slip')),
           _slip(lot, lines, groups),
-          SectionTitle(tr(context, 'Billing & closing')),
-          _billing(lot, lines),
+          if (!readOnly) ...[
+            SectionTitle(tr(context, 'Billing & closing')),
+            _billing(lot, lines),
+          ],
           SectionTitle(tr(context, 'Activity')),
           _activity(),
-          const VGap(Gap.xl),
-          _deleteButton(lot),
+          if (!readOnly) ...[
+            const VGap(Gap.xl),
+            _deleteButton(lot),
+          ],
         ],
         const VGap(Gap.xl),
       ],
