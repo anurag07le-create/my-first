@@ -62,6 +62,7 @@ class _ChallanCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final jobber = ch.isFactory ? tr(context, 'Factory') : (ch.jobber?.name ?? '—');
+    final isAdmin = ref.watch(profileProvider).valueOrNull?.isAdmin ?? false;
     return Padding(
       padding: const EdgeInsets.only(bottom: Gap.md),
       child: AppCard(
@@ -120,11 +121,127 @@ class _ChallanCard extends ConsumerWidget {
                   icon: const Icon(Icons.inventory_2_outlined, size: 18),
                   label: Text(ch.received ? tr(context, 'Edit receipt') : tr(context, 'Receive goods')),
                 ),
+              if (isAdmin)
+                TextButton.icon(
+                  onPressed: () => _editChallan(context, ref),
+                  icon: const Icon(Icons.edit_outlined, size: 18),
+                  label: Text(tr(context, 'Edit')),
+                ),
+              if (isAdmin)
+                TextButton.icon(
+                  onPressed: () => _confirmDeleteChallan(context, ref),
+                  icon: const Icon(Icons.delete_outline, size: 18, color: AppColors.danger),
+                  label: Text(tr(context, 'Delete'), style: const TextStyle(color: AppColors.danger)),
+                ),
             ]),
           ],
         ),
       ),
     );
+  }
+
+  Future<void> _editChallan(BuildContext context, WidgetRef ref) async {
+    final challanNo = TextEditingController(text: ch.challanNo ?? '');
+    final design = TextEditingController(text: ch.designNo ?? '');
+    final length = TextEditingController(text: ch.lengthInch ?? '');
+    final astar = TextEditingController(text: ch.astar ?? '');
+    DateTime date = ch.chDate ?? DateTime.now();
+    DateTime? returnDate = ch.returnDate;
+    String? jobberId = ch.jobberId;
+    final jobbers = ref.read(jobbersProvider).valueOrNull ?? const <RawJobber>[];
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => StatefulBuilder(
+        builder: (d, setS) => AlertDialog(
+          title: Text(tr(d, 'Edit challan')),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              TextField(controller: challanNo, decoration: InputDecoration(labelText: tr(d, 'Challan number'))),
+              TextField(controller: design, decoration: InputDecoration(labelText: tr(d, 'Design number'))),
+              const VGap(Gap.sm),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(tr(d, 'Date')),
+                subtitle: Text(dateOnly(date)),
+                trailing: const Icon(Icons.calendar_today, size: 18),
+                onTap: () async {
+                  final x = await showDatePicker(context: d, initialDate: date, firstDate: DateTime(2020), lastDate: DateTime(2100));
+                  if (x != null) setS(() => date = x);
+                },
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(tr(d, 'Return date')),
+                subtitle: Text(returnDate == null ? tr(d, 'Optional') : dateOnly(returnDate)),
+                trailing: const Icon(Icons.calendar_today, size: 18),
+                onTap: () async {
+                  final x = await showDatePicker(context: d, initialDate: returnDate ?? DateTime.now(), firstDate: DateTime(2020), lastDate: DateTime(2100));
+                  if (x != null) setS(() => returnDate = x);
+                },
+              ),
+              const VGap(Gap.sm),
+              DropdownButtonFormField<String>(
+                value: jobberId,
+                isExpanded: true,
+                decoration: InputDecoration(
+                    labelText: ch.isFactory ? tr(d, 'Cutting master') : tr(d, "Jobber's name"), border: const OutlineInputBorder()),
+                items: [for (final j in jobbers) DropdownMenuItem(value: j.id, child: Text(j.name))],
+                onChanged: (v) => setS(() => jobberId = v),
+              ),
+              const VGap(Gap.sm),
+              TextField(controller: length, decoration: InputDecoration(labelText: tr(d, 'Length in inches (optional)'))),
+              TextField(controller: astar, decoration: InputDecoration(labelText: tr(d, 'Astar (optional)'))),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(d, false), child: Text(tr(d, 'Cancel'))),
+            FilledButton(onPressed: () => Navigator.pop(d, true), child: Text(tr(d, 'Save'))),
+          ],
+        ),
+      ),
+    );
+    if (ok == true) {
+      try {
+        await ref.read(shopRepo).updateChallan(ch.id,
+            challanNo: challanNo.text, designNo: design.text, date: date, returnDate: returnDate,
+            jobberId: jobberId, lengthInch: length.text, astar: astar.text);
+        refreshShop(ref);
+        if (context.mounted) showSnack(context, tr(context, 'Challan updated'));
+      } catch (e) {
+        if (context.mounted) showSnack(context, '$e', error: true);
+      }
+    }
+    challanNo.dispose();
+    design.dispose();
+    length.dispose();
+    astar.dispose();
+  }
+
+  Future<void> _confirmDeleteChallan(BuildContext context, WidgetRef ref) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text(tr(d, 'Delete challan?')),
+        content: Text('${tr(d, 'Challan')} ${ch.challanNo ?? '–'}\n\n${tr(d, 'This removes the challan and its lines. It cannot be undone.')}'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: Text(tr(d, 'Cancel'))),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            onPressed: () => Navigator.pop(d, true),
+            child: Text(tr(d, 'Delete')),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      try {
+        await ref.read(shopRepo).deleteChallan(ch.id);
+        refreshShop(ref);
+        if (context.mounted) showSnack(context, tr(context, 'Challan deleted'));
+      } catch (e) {
+        if (context.mounted) showSnack(context, '$e', error: true);
+      }
+    }
   }
 }
 

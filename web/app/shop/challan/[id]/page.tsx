@@ -6,11 +6,15 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { Card, SectionTitle } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
-import { ConfirmDialog } from '@/components/ui/Dialog';
+import { ConfirmDialog, Dialog } from '@/components/ui/Dialog';
+import { Input } from '@/components/ui/Input';
+import { Select } from '@/components/ui/Select';
 import { LoadingView } from '@/components/ui/Spinner';
 import { useToast } from '@/components/ui/Toast';
-import { IconDownload, IconChevronLeft, IconTrash, IconCheck } from '@/components/icons';
+import { IconDownload, IconChevronLeft, IconTrash, IconCheck, IconEdit } from '@/components/icons';
 import { SupaImage } from '@/components/SupaImage';
+import { useAuth } from '@/components/providers/AuthProvider';
+import { isAdmin } from '@/lib/types';
 import { BUCKETS } from '@/lib/db/storage';
 import {
   useFabricTypes,
@@ -21,7 +25,7 @@ import {
   useRawLots,
   useShopSettings,
 } from '@/lib/hooks/data';
-import { deleteChallan } from '@/lib/db/shop';
+import { deleteChallan, updateChallan } from '@/lib/db/shop';
 import { useT } from '@/lib/i18n/context';
 import { dateDMY, numStr } from '@/lib/format';
 import { SIZE_LABELS, fabricCatLabel } from '@/lib/shopTypes';
@@ -43,9 +47,14 @@ export default function ChallanDetailPage() {
   const fabH = useFabricTypes();
   const { data: settings } = useShopSettings();
 
+  const { profile } = useAuth();
+  const admin = isAdmin(profile);
   const [receiving, setReceiving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [ef, setEf] = useState({ challanNo: '', designNo: '', chDate: '', returnDate: '', jobberId: '', lengthInch: '', astar: '' });
+  const ymd = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : '');
 
   const challan = chH.data.find((c) => c.id === id) ?? null;
   const lines = useMemo(() => lineH.data.filter((l) => l.challanId === id), [lineH.data, id]);
@@ -86,6 +95,40 @@ export default function ChallanDetailPage() {
     }
   };
 
+  const openEdit = () => {
+    setEf({
+      challanNo: challan.challanNo,
+      designNo: challan.designNo,
+      chDate: ymd(challan.chDate) || ymd(new Date()),
+      returnDate: ymd(challan.returnDate),
+      jobberId: challan.jobberId ?? '',
+      lengthInch: challan.lengthInch != null ? String(challan.lengthInch) : '',
+      astar: challan.astar,
+    });
+    setEditing(true);
+  };
+  const saveEdit = async () => {
+    setBusy(true);
+    try {
+      await updateChallan(challan.id, {
+        challanNo: ef.challanNo,
+        designNo: ef.designNo,
+        chDate: ef.chDate,
+        returnDate: ef.returnDate || null,
+        jobberId: ef.jobberId || null,
+        lengthInch: ef.lengthInch.trim() ? parseFloat(ef.lengthInch) : null,
+        astar: ef.astar,
+      });
+      toast.show(t('Challan updated'));
+      setEditing(false);
+      chH.reload();
+    } catch (e: any) {
+      toast.show(e?.message ?? `${e}`, { error: true });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="pb-10">
       <PageHeader
@@ -100,6 +143,11 @@ export default function ChallanDetailPage() {
             {challan.jobType === 'outside' && !received && (
               <Button icon={<IconCheck size={18} />} onClick={() => setReceiving(true)}>
                 {t('Receive goods')}
+              </Button>
+            )}
+            {admin && (
+              <Button variant="outline" icon={<IconEdit size={18} />} onClick={openEdit}>
+                {t('Edit')}
               </Button>
             )}
           </>
@@ -189,11 +237,49 @@ export default function ChallanDetailPage() {
         </div>
       )}
 
-      <div className="mt-6">
-        <Button variant="ghost" size="sm" icon={<IconTrash size={16} />} className="text-danger" onClick={() => setDeleting(true)}>
-          {t('Delete challan')}
-        </Button>
-      </div>
+      {admin && (
+        <div className="mt-6">
+          <Button variant="ghost" size="sm" icon={<IconTrash size={16} />} className="text-danger" onClick={() => setDeleting(true)}>
+            {t('Delete challan')}
+          </Button>
+        </div>
+      )}
+
+      <Dialog
+        open={editing}
+        onClose={busy ? () => {} : () => setEditing(false)}
+        title={t('Edit challan')}
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setEditing(false)} disabled={busy}>
+              {t('Cancel')}
+            </Button>
+            <Button onClick={saveEdit} busy={busy}>
+              {t('Save')}
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Input label={t('Challan number')} value={ef.challanNo} onChange={(e) => setEf({ ...ef, challanNo: e.target.value })} />
+            <Input label={t('Design number')} value={ef.designNo} onChange={(e) => setEf({ ...ef, designNo: e.target.value })} />
+            <Input label={t('Date')} type="date" value={ef.chDate} onChange={(e) => setEf({ ...ef, chDate: e.target.value })} />
+            <Input label={t('Return date')} type="date" value={ef.returnDate} onChange={(e) => setEf({ ...ef, returnDate: e.target.value })} />
+          </div>
+          <Select
+            label={challan.jobType === 'factory' ? t('Cutting master') : t("Jobber's name")}
+            value={ef.jobberId}
+            onChange={(e) => setEf({ ...ef, jobberId: e.target.value })}
+            placeholder={t('Select name')}
+            options={jobH.data.map((j) => ({ value: j.id, label: j.name }))}
+          />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Input label={t('Length in inches (optional)')} value={ef.lengthInch} onChange={(e) => setEf({ ...ef, lengthInch: e.target.value })} />
+            <Input label={t('Astar (optional)')} value={ef.astar} onChange={(e) => setEf({ ...ef, astar: e.target.value })} />
+          </div>
+        </div>
+      </Dialog>
 
       <ReceiveDialog
         open={receiving}

@@ -351,6 +351,34 @@ export async function deleteChallan(id: string): Promise<void> {
   if (error) throw error;
 }
 
+/** Edit a stock challan's header details (admin-only in the UI). Lines unchanged. */
+export async function updateChallan(
+  id: string,
+  d: {
+    challanNo: string;
+    designNo: string;
+    chDate: string;
+    returnDate: string | null;
+    jobberId: string | null;
+    lengthInch: number | null;
+    astar: string;
+  },
+): Promise<void> {
+  const { error } = await sb
+    .from('raw_challan')
+    .update({
+      challan_no: d.challanNo.trim() || null,
+      design_no: d.designNo.trim() || null,
+      ch_date: d.chDate,
+      return_date: d.returnDate || null,
+      jobber_id: d.jobberId,
+      length_inch: d.lengthInch,
+      astar: d.astar.trim() || null,
+    })
+    .eq('id', id);
+  if (error) throw error;
+}
+
 // ------------------------------- receive goods ------------------------------
 export interface ReceiveLine {
   lineId: string;
