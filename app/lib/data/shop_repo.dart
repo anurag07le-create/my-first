@@ -240,6 +240,32 @@ class ShopRepo {
   Future<void> deleteInward(String inwardId) =>
       sb.from('raw_inward').delete().eq('id', inwardId);
 
+  /// Edit a stock challan's header details (admin-only in the UI). Cloth lines
+  /// are left unchanged.
+  Future<void> updateChallan(
+    String id, {
+    String? challanNo,
+    String? designNo,
+    required DateTime date,
+    DateTime? returnDate,
+    String? jobberId,
+    String? lengthInch,
+    String? astar,
+  }) async {
+    await sb.from('raw_challan').update({
+      'challan_no': (challanNo ?? '').trim().isEmpty ? null : challanNo!.trim(),
+      'design_no': (designNo ?? '').trim().isEmpty ? null : designNo!.trim(),
+      'ch_date': _d(date),
+      'return_date': returnDate == null ? null : _d(returnDate),
+      'jobber_id': jobberId,
+      'length_inch': (lengthInch ?? '').trim().isEmpty ? null : lengthInch!.trim(),
+      'astar': (astar ?? '').trim().isEmpty ? null : astar!.trim(),
+    }).eq('id', id);
+  }
+
+  /// Delete a stock challan (and its lines cascade). Admin-only in the UI.
+  Future<void> deleteChallan(String id) => sb.from('raw_challan').delete().eq('id', id);
+
   /// Edit a stock-inward receipt's header details (admin-only in the UI).
   Future<void> updateInward(
     String inwardId, {
