@@ -40,7 +40,7 @@ import { useAuth } from '@/components/providers/AuthProvider';
 import { useT } from '@/lib/i18n/context';
 import { lotLabel, dateDMY } from '@/lib/format';
 import { Stage } from '@/lib/stages';
-import { garmentLabel, lotIsClosed, isAdmin, isSampleApprover, roleList, type Lot, type LotGroup, type LotLine, type WorkType } from '@/lib/types';
+import { garmentLabel, lotIsClosed, isAdmin, isSampleApprover, readOnly, roleList, type Lot, type LotGroup, type LotLine, type WorkType } from '@/lib/types';
 import { ActivityList, PendingBox, RatesCard, ReceiveDialog, WorkerSelect, type Row } from './_parts';
 
 type Tab = 'cutting' | 'stitching' | 'qc' | 'trimming' | 'packing';
@@ -76,6 +76,8 @@ export default function LotDetailPage() {
   const params = useParams<{ id: string }>();
   const id = params?.id as string;
 
+  const { profile } = useAuth();
+  const ro = readOnly(profile);
   const lots = useLots();
   const linesQ = useLotLines(id);
   const groupsQ = useLotGroups(id);
@@ -180,6 +182,7 @@ export default function LotDetailPage() {
   );
 
   const actionsFor = (r: Row): React.ReactNode => {
+    if (ro) return null; // read-only viewers get no action controls
     const { x, label: lb } = r;
     if (tab === 'stitching') {
       if (x.stage === Stage.pending) {
@@ -393,14 +396,18 @@ export default function LotDetailPage() {
   const overview = (
     <div className="mt-2 grid gap-x-6 lg:grid-cols-2">
       <div>
-        <SectionTitle>{t('Rates')}</SectionTitle>
-        <RatesCard
-          key={`rates-${lot.id}`}
-          lot={lot}
-          onSave={async (r) => {
-            await run(() => setRates(lot.id, r), t('Rates saved'));
-          }}
-        />
+        {!ro && (
+          <>
+            <SectionTitle>{t('Rates')}</SectionTitle>
+            <RatesCard
+              key={`rates-${lot.id}`}
+              lot={lot}
+              onSave={async (r) => {
+                await run(() => setRates(lot.id, r), t('Rates saved'));
+              }}
+            />
+          </>
+        )}
         <SectionTitle>{t('Lot slip')}</SectionTitle>
         <Card className="space-y-2">
           {pdfBtn('bill', 'Share bill (PDF)')}
@@ -409,6 +416,7 @@ export default function LotDetailPage() {
         </Card>
       </div>
       <div>
+        {!ro && (<>
         <SectionTitle>{t('Billing & closing')}</SectionTitle>
         <Card className="space-y-3">
           <Input
@@ -442,6 +450,7 @@ export default function LotDetailPage() {
             </>
           )}
         </Card>
+        </>)}
         <SectionTitle>{t('Activity')}</SectionTitle>
         <Card padding="p-0" className="overflow-hidden">
           <button
@@ -458,11 +467,13 @@ export default function LotDetailPage() {
             </div>
           )}
         </Card>
-        <div className="pt-6">
-          <Button variant="outline" fullWidth className="!border-danger !text-danger" icon={<IconTrash size={18} />} onClick={() => setConfirm('delete')}>
-            {t('Delete lot')}
-          </Button>
-        </div>
+        {!ro && (
+          <div className="pt-6">
+            <Button variant="outline" fullWidth className="!border-danger !text-danger" icon={<IconTrash size={18} />} onClick={() => setConfirm('delete')}>
+              {t('Delete lot')}
+            </Button>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -634,6 +645,11 @@ function SampleCard({ lot, onChanged }: { lot: Lot; onChanged: () => void }) {
         </StatusPill>
       </div>
       {!approved && <p className="mt-1 text-sm text-muted">{t('This lot cannot enter stitching until the sample is approved.')}</p>}
+      {!approved && lot.sampleNote && (
+        <p className="mt-1 text-sm font-semibold text-danger">
+          {t('Sent back')}: {lot.sampleNote}
+        </p>
+      )}
       <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-start">
         {hasPhoto && <SupaImage bucket={BUCKETS.lot} path={lot.samplePhotoUrl!} width={120} height={120} className="shrink-0" />}
         <div className="min-w-0 flex-1 space-y-2">
@@ -654,8 +670,27 @@ function SampleCard({ lot, onChanged }: { lot: Lot; onChanged: () => void }) {
                 {t('Approve sample')}
               </Button>
             )}
+            {canApprove && hasPhoto && !approved && (
+              <Button
+                variant="outline"
+                busy={busy}
+                onClick={() => {
+                  const n = window.prompt(t('Reason / remarks'));
+                  if (n !== null) run(() => rejectSample(lot.id, n.trim()), t('Sample sent back'));
+                }}
+              >
+                {t('Disapprove')}
+              </Button>
+            )}
             {canApprove && approved && (
-              <Button variant="outline" busy={busy} onClick={() => run(() => rejectSample(lot.id), t('Sample sent back'))}>
+              <Button
+                variant="outline"
+                busy={busy}
+                onClick={() => {
+                  const n = window.prompt(t('Reason / remarks'));
+                  if (n !== null) run(() => rejectSample(lot.id, n.trim()), t('Sample sent back'));
+                }}
+              >
                 {t('Send back')}
               </Button>
             )}

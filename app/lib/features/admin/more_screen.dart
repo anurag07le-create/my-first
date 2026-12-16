@@ -12,6 +12,7 @@ import 'patterns_screen.dart';
 import 'reports_screen.dart';
 import 'settings_screen.dart';
 import 'team_screen.dart';
+import '../worker/sample_approvals_screen.dart';
 
 class MoreScreen extends ConsumerWidget {
   const MoreScreen({super.key});
@@ -26,6 +27,7 @@ class MoreScreen extends ConsumerWidget {
             (Icons.history, 'History', HistoryScreen()),
           ]
         : <(IconData, String, Widget)>[
+            (Icons.fact_check_outlined, 'Sample approvals', const SampleApprovalsScreen()),
             (Icons.grid_view, 'Rate patterns', const PatternsScreen()),
             (Icons.insights_outlined, 'Analytics', const AnalyticsScreen()),
             (Icons.description_outlined, 'Reports', const ReportsScreen()),

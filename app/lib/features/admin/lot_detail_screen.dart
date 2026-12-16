@@ -143,6 +143,12 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
                   child: Text('${tr(context, 'Approved on')} ${dateOnly(lot.sampleAt)}',
                       style: const TextStyle(color: AppColors.success, fontSize: 13, fontWeight: FontWeight.w600)),
                 ),
+              if (!approved && (lot.sampleNote ?? '').isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Text('${tr(context, 'Sent back')}: ${lot.sampleNote}',
+                      style: const TextStyle(color: AppColors.danger, fontSize: 13, fontWeight: FontWeight.w600)),
+                ),
               Wrap(spacing: Gap.sm, runSpacing: Gap.sm, children: [
                 if (canUpload)
                   OutlinedButton.icon(
@@ -156,9 +162,15 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
                     icon: const Icon(Icons.check, size: 18),
                     label: Text(tr(context, 'Approve sample')),
                   ),
+                if (canApprove && hasPhoto && !approved)
+                  OutlinedButton.icon(
+                    onPressed: () => _disapproveSample(lot.id),
+                    icon: const Icon(Icons.close, size: 18),
+                    label: Text(tr(context, 'Disapprove')),
+                  ),
                 if (canApprove && approved)
                   TextButton.icon(
-                    onPressed: () => _run(() => ref.read(lotsRepo).rejectSample(lot.id), ok: tr(context, 'Sample sent back')),
+                    onPressed: () => _disapproveSample(lot.id),
                     icon: const Icon(Icons.undo, size: 18),
                     label: Text(tr(context, 'Send back')),
                   ),
@@ -171,6 +183,35 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
         ]),
       ]),
     );
+  }
+
+  Future<void> _disapproveSample(String lotId) async {
+    final note = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text(tr(d, 'Disapprove sample')),
+        content: TextField(
+          controller: note,
+          autofocus: true,
+          minLines: 2,
+          maxLines: 4,
+          decoration: InputDecoration(labelText: tr(d, 'Reason / remarks'), hintText: tr(d, 'What should be changed?'), border: const OutlineInputBorder()),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: Text(tr(d, 'Cancel'))),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            onPressed: () => Navigator.pop(d, true),
+            child: Text(tr(d, 'Send back')),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      await _run(() => ref.read(lotsRepo).rejectSample(lotId, note: note.text.trim()), ok: tr(context, 'Sample sent back'));
+    }
+    note.dispose();
   }
 
   Future<void> _pickSample(String lotId) async {

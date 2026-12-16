@@ -9,7 +9,7 @@ import { useT } from '@/lib/i18n/context';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { signOut } from '@/lib/db/auth';
 import { usePendingLines, useWorkshop } from '@/lib/hooks/data';
-import { appRoleLabel, isJobberRole } from '@/lib/types';
+import { appRoleLabel, isJobberRole, readOnly } from '@/lib/types';
 import { adminGroups, adminPrimary, adminSecondary, moreItem, workerNav, type NavItem } from '@/lib/nav';
 import { CountBadge } from '@/components/ui/Badge';
 import { Avatar } from '@/components/ui/Avatar';
@@ -72,8 +72,14 @@ export function AppShell({ variant, children }: { variant: 'admin' | 'worker'; c
   // Managers see no money: "My pay" only for a person with a worker (jobber) role.
   const hasWorkerPay = (profile?.roles ?? []).some(isJobberRole);
   const wNav = hasWorkerPay ? workerNav : workerNav.filter((i) => i.href !== '/worker/pay');
-  const groups = variant === 'admin' ? adminGroups : [{ labelKey: '', items: wNav }];
-  const primary = variant === 'admin' ? adminPrimary : wNav;
+  // A read-only viewer sees a money-free subset: Lots, Team, History.
+  const ro = readOnly(profile);
+  const VIEWER_HREFS = ['/admin/lots', '/admin/team', '/admin/history'];
+  const keep = (items: NavItem[]) => (ro ? items.filter((i) => VIEWER_HREFS.includes(i.href)) : items);
+  const groups = variant === 'admin'
+    ? (ro ? adminGroups.map((g) => ({ ...g, items: keep(g.items) })).filter((g) => g.items.length) : adminGroups)
+    : [{ labelKey: '', items: wNav }];
+  const primary = variant === 'admin' ? keep(adminPrimary) : wNav;
 
   // --- sidebar nav link ---
   const NavLink = ({ item }: { item: NavItem }) => {
@@ -173,7 +179,7 @@ export function AppShell({ variant, children }: { variant: 'admin' | 'worker'; c
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Desktop topbar */}
         <header className="sticky top-0 z-30 hidden h-16 items-center justify-end gap-2 border-b border-line glass px-6 lg:flex">
-          {variant === 'admin' && (
+          {variant === 'admin' && !ro && (
             <Link
               href="/admin/approvals"
               className="relative inline-flex h-10 w-10 items-center justify-center rounded-md text-ink-2 transition hover:bg-surface-2 hover:text-ink"
@@ -191,7 +197,7 @@ export function AppShell({ variant, children }: { variant: 'admin' | 'worker'; c
           <SwitchSection compact />
           <LanguageSwitcher compact />
           <div className="mx-1 h-6 w-px bg-line" />
-          <UserMenu name={name} role={roleLabel} photo={profile?.photoUrl} onSettings={variant === 'admin' ? () => router.push('/admin/settings') : undefined} onSignOut={doSignOut} />
+          <UserMenu name={name} role={roleLabel} photo={profile?.photoUrl} onSettings={variant === 'admin' && !ro ? () => router.push('/admin/settings') : undefined} onSignOut={doSignOut} />
         </header>
 
         {/* Mobile top app bar */}
@@ -201,7 +207,7 @@ export function AppShell({ variant, children }: { variant: 'admin' | 'worker'; c
             <span className="font-head text-[15px] font-extrabold text-ink">{workshop?.name || 'My First'}</span>
           </div>
           <div className="flex items-center gap-1">
-            {variant === 'admin' && (
+            {variant === 'admin' && !ro && (
               <Link href="/admin/approvals" className="relative inline-flex h-11 w-11 items-center justify-center rounded-md text-ink-2" aria-label={t('Approvals')}>
                 <IconApprovals size={20} />
                 {approvalsCount > 0 && <span className="absolute right-1 top-1"><CountBadge count={approvalsCount} /></span>}
@@ -248,7 +254,7 @@ export function AppShell({ variant, children }: { variant: 'admin' | 'worker'; c
       {variant === 'admin' && (
         <Dialog open={moreOpen} onClose={() => setMoreOpen(false)} title={t('More')}>
           <div className="grid grid-cols-3 gap-2.5">
-            {adminSecondary.map((item) => {
+            {keep(adminSecondary).map((item) => {
               const Icon = item.icon;
               const show = item.badge === 'approvals' && approvalsCount > 0;
               return (

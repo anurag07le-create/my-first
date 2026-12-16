@@ -4,10 +4,11 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useLots, useWorkerMap } from '@/lib/hooks/data';
+import { useAuth } from '@/components/providers/AuthProvider';
 import { useT } from '@/lib/i18n/context';
 import { lotLabel } from '@/lib/format';
 import { BUCKETS } from '@/lib/db/storage';
-import type { Lot } from '@/lib/types';
+import { readOnly, type Lot } from '@/lib/types';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { SearchBar } from '@/components/ui/SearchBar';
 import { Button } from '@/components/ui/Button';
@@ -34,6 +35,7 @@ function matches(l: Lot, raw: string): boolean {
 export default function LotsPage() {
   const t = useT();
   const router = useRouter();
+  const { profile } = useAuth();
   const { data, loading, error, reload } = useLots();
   const workers = useWorkerMap();
   const [q, setQ] = useState('');
@@ -87,7 +89,8 @@ export default function LotsPage() {
     );
   };
 
-  const newLotBtn = (
+  const ro = readOnly(profile);
+  const newLotBtn = ro ? null : (
     <Link href="/admin/lots/new">
       <Button icon={<IconPlus size={18} />}>{t('New lot')}</Button>
     </Link>

@@ -397,10 +397,10 @@ export async function approveSample(lotId: string): Promise<void> {
   if (error) throw error;
   await logEvent(lotId, 'Sample approved');
 }
-export async function rejectSample(lotId: string): Promise<void> {
-  const { error } = await sb.rpc('reject_sample', { p_lot_id: lotId });
+export async function rejectSample(lotId: string, note?: string): Promise<void> {
+  const { error } = await sb.rpc('reject_sample', { p_lot_id: lotId, p_note: note ?? null });
   if (error) throw error;
-  await logEvent(lotId, 'Sample sent back');
+  await logEvent(lotId, note ? `Sample sent back: ${note}` : 'Sample sent back');
 }
 
 export async function deleteLot(lotId: string): Promise<void> {
