@@ -228,6 +228,17 @@ export async function myWorkerRates(): Promise<Record<string, number>> {
   return asRates(data);
 }
 
+/** Amount the caller has already been paid, summed per lot id. */
+export async function myPaidByLot(): Promise<Record<string, number>> {
+  const { data, error } = await sb.rpc('my_payments');
+  if (error) throw error;
+  const m: Record<string, number> = {};
+  for (const r of (data as { lot_id: string; amount: number }[]) ?? []) {
+    if (r.lot_id) m[r.lot_id] = (m[r.lot_id] ?? 0) + Number(r.amount ?? 0);
+  }
+  return m;
+}
+
 /** Admin approves a pending submission: applies the pieces and advances. */
 export async function approvePending(x: LotLine, label: string): Promise<void> {
   if (x.pendingQty == null) return;
