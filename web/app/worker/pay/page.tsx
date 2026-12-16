@@ -5,7 +5,7 @@ import { useT } from '@/lib/i18n/context';
 import { useRealtimeList } from '@/lib/hooks/useRealtime';
 import { useLots } from '@/lib/hooks/data';
 import { parseLotGroup, parseLotLine, type Lot, type LotGroup, type LotLine } from '@/lib/types';
-import { ensureMyWorker, myWorkerRates } from '@/lib/db/lots';
+import { ensureMyWorker, myWorkerRates, myPaidByLot } from '@/lib/db/lots';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Card } from '@/components/ui/Card';
 import { StatTile } from '@/components/ui/StatTile';
@@ -28,6 +28,7 @@ interface LotCard {
   lotNo: number;
   designNo: string;
   total: number;
+  paid: number;
   earns: Earn[];
 }
 
@@ -37,16 +38,18 @@ export default function WorkerPayPage() {
   const t = useT();
   const [myId, setMyId] = useState<string | null>(null);
   const [myRates, setMyRates] = useState<Record<string, number>>({});
+  const [myPaid, setMyPaid] = useState<Record<string, number>>({});
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
     let on = true;
     (async () => {
       try {
-        const [id, rates] = await Promise.all([ensureMyWorker(), myWorkerRates()]);
+        const [id, rates, paid] = await Promise.all([ensureMyWorker(), myWorkerRates(), myPaidByLot()]);
         if (on) {
           setMyId(id);
           setMyRates(rates);
+          setMyPaid(paid);
         }
       } catch {
         /* ignore */
@@ -63,16 +66,20 @@ export default function WorkerPayPage() {
   const linesH = useRealtimeList<LotLine>({ table: 'lot_lines', parse: parseLotLine });
   const groupsH = useRealtimeList<LotGroup>({ table: 'lot_groups', parse: parseLotGroup });
 
-  const { grand, cards } = useMemo(() => {
+  const { grand, grandPaid, cards } = useMemo(() => {
     const out: LotCard[] = [];
     let grand = 0;
-    if (!myId) return { grand, cards: out };
+    let grandPaid = 0;
+    if (!myId) return { grand, grandPaid, cards: out };
+    const cutoff = Date.now() - 45 * 24 * 60 * 60 * 1000;
     const linesByLot: Record<string, LotLine[]> = {};
     for (const x of linesH.data) (linesByLot[x.lotId] ??= []).push(x);
     const groupType: Record<string, string> = {};
     for (const g of groupsH.data) groupType[g.id] = g.type;
 
     for (const lot of lots.data as Lot[]) {
+      // Last 45 days on this screen; older earnings live in the admin reports.
+      if (lot.createdAt && lot.createdAt.getTime() < cutoff) continue;
       const ll = linesByLot[lot.id] ?? [];
       if (!ll.length) continue;
       const gt = (x: LotLine) => groupType[x.groupId] ?? 'top';
@@ -102,12 +109,14 @@ export default function WorkerPayPage() {
       for (const e of [stitch, trim, pack]) if (e.pieces > 0) earns.push(e);
       if (!earns.length) continue;
       const total = earns.reduce((a, e) => a + e.amount, 0);
+      const paid = myPaid[lot.id] ?? 0;
       grand += total;
-      out.push({ lotNo: lot.lotNo, designNo: lot.designNo, total, earns });
+      grandPaid += paid > total ? total : paid;
+      out.push({ lotNo: lot.lotNo, designNo: lot.designNo, total, paid, earns });
     }
     out.sort((a, b) => b.lotNo - a.lotNo);
-    return { grand, cards: out };
-  }, [myId, myRates, lots.data, linesH.data, groupsH.data, t]);
+    return { grand, grandPaid, cards: out };
+  }, [myId, myRates, myPaid, lots.data, linesH.data, groupsH.data, t]);
 
   if (!ready || lots.loading || linesH.loading || groupsH.loading) return <LoadingView />;
 
@@ -124,15 +133,33 @@ export default function WorkerPayPage() {
         </Card>
       ) : (
         <div className="flex flex-col gap-4">
-          <StatTile icon={<IconWallet size={24} />} label={t('Your total earned')} value={`₹${money(grand)}`} color="rgb(var(--success))" />
-          {cards.map((c) => (
+          <StatTile icon={<IconWallet size={24} />} label={t('Earned (last 45 days)')} value={`₹${money(grand)}`} color="rgb(var(--success))" />
+          <div className="grid grid-cols-2 gap-3">
+            <div className="rounded-lg bg-success/10 p-3">
+              <p className="text-xs font-semibold text-success">{t('Paid')}</p>
+              <p className="text-lg font-extrabold text-success">₹{money(grandPaid)}</p>
+            </div>
+            <div className="rounded-lg bg-danger/10 p-3">
+              <p className="text-xs font-semibold text-danger">{t('Unpaid')}</p>
+              <p className="text-lg font-extrabold text-danger">₹{money(grand - grandPaid)}</p>
+            </div>
+          </div>
+          {cards.map((c) => {
+            const fullyPaid = c.total > 0 && c.paid >= c.total;
+            const partPaid = c.paid > 0 && c.paid < c.total;
+            const cls = fullyPaid ? 'text-success' : partPaid ? 'text-warning' : 'text-danger';
+            const status = fullyPaid ? t('Paid') : partPaid ? t('Part paid') : t('Unpaid');
+            return (
             <Card key={c.lotNo}>
               <div className="flex items-center justify-between gap-2">
                 <p className="font-bold text-ink">
                   {t('Lot')} {c.lotNo}
                   {c.designNo ? ` · ${c.designNo}` : ''}
                 </p>
-                <p className="font-bold text-emerald-600">₹{money(c.total)}</p>
+                <div className="flex items-center gap-2">
+                  <span className={`rounded-pill px-2 py-0.5 text-xs font-bold ${cls}`}>{status}</span>
+                  <p className={`font-bold ${cls}`}>₹{money(c.total)}</p>
+                </div>
               </div>
               <div className="mt-2 space-y-1.5">
                 {c.earns.map((e) => (
@@ -152,8 +179,9 @@ export default function WorkerPayPage() {
                 ))}
               </div>
             </Card>
-          ))}
-          <p className="text-xs text-muted">{t('Amounts are what you earned. The admin records what has been paid.')}</p>
+            );
+          })}
+          <p className="text-xs text-muted">{t('Green is paid, red is unpaid. Showing the last 45 days — older earnings are in the admin reports.')}</p>
         </div>
       )}
     </div>

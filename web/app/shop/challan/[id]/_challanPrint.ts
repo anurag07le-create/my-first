@@ -105,6 +105,7 @@ export function buildChallanHtml(inp: ChallanPrintInput, photoUrl?: string | nul
   return `<!doctype html><html lang="hi"><head><meta charset="utf-8" />
 <title>${esc(firm)} — ${esc(c.challanNo)}</title>
 <style>
+  @page { size: A4; margin: 10mm; }
   * { box-sizing: border-box; }
   body { font-family: 'Noto Sans Devanagari', Arial, sans-serif; color: #000; margin: 0; padding: 18px; font-size: 12px; }
   .firm { text-align: center; font-size: 26px; font-weight: 800; letter-spacing: 0.5px; }
@@ -134,7 +135,7 @@ export function buildChallanHtml(inp: ChallanPrintInput, photoUrl?: string | nul
   .photo { margin-top: 12px; break-inside: avoid; page-break-inside: avoid; }
   .photo h4 { margin: 0 0 4px; font-size: 13px; font-weight: 800; }
   .photo img { max-width: 100%; max-height: 360px; object-fit: contain; display: block; border: 1px solid #000; }
-  @media print { body { padding: 10px; } .noprint { display: none; } }
+  @media print { body { padding: 0; } .noprint { display: none; } }
   .noprint { text-align: center; margin-bottom: 12px; }
   .noprint button { font-size: 14px; padding: 8px 20px; cursor: pointer; }
 </style></head><body>

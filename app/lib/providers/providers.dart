@@ -66,6 +66,10 @@ final myWorkerIdProvider = FutureProvider<String?>((ref) => ref.read(lotsRepo).e
 final myWorkerRatesProvider =
     FutureProvider<Map<String, num>>((ref) => ref.read(lotsRepo).myWorkerRates());
 
+/// Amount the logged-in worker has already been paid, per lot id.
+final myPaidByLotProvider =
+    FutureProvider<Map<String, num>>((ref) => ref.read(lotsRepo).myPaidByLot());
+
 // dues (admin). Invalidate after recording a payment.
 final duesProvider = FutureProvider<List<PayItem>>((ref) => ref.read(paymentsRepo).computeDues());
 

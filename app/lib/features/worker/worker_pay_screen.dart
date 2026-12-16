@@ -33,7 +33,9 @@ class WorkerPayScreen extends ConsumerWidget {
     final l = L.of(context);
     final myId = ref.watch(myWorkerIdProvider).valueOrNull;
     final myRates = ref.watch(myWorkerRatesProvider).valueOrNull ?? const <String, num>{};
+    final paidByLot = ref.watch(myPaidByLotProvider).valueOrNull ?? const <String, num>{};
     final lots = ref.watch(lotsProvider).valueOrNull ?? const <Lot>[];
+    final cutoff45 = DateTime.now().subtract(const Duration(days: 45));
 
     final scheme = Theme.of(context).colorScheme;
     if (myId == null) {
@@ -44,8 +46,11 @@ class WorkerPayScreen extends ConsumerWidget {
     }
 
     num grand = 0;
+    num grandPaid = 0;
     final cards = <Widget>[];
     for (final lot in lots) {
+      // Last 45 days on this screen; older earnings live in the admin's reports.
+      if (lot.createdAt != null && lot.createdAt!.isBefore(cutoff45)) continue;
       final lines = ref.watch(lotLinesProvider(lot.id)).valueOrNull ?? const <LotLine>[];
       final groups = ref.watch(lotGroupsProvider(lot.id)).valueOrNull ?? const <LotGroup>[];
       if (lines.isEmpty) continue;
@@ -85,9 +90,12 @@ class WorkerPayScreen extends ConsumerWidget {
 
       if (earns.isEmpty) continue;
       final lotTotal = earns.fold<num>(0, (a, e) => a + e.amount);
+      final paid = paidByLot[lot.id] ?? 0;
       grand += lotTotal;
-      cards.add(_lotCard(context, lot, earns, lotTotal));
+      grandPaid += (paid > lotTotal ? lotTotal : paid);
+      cards.add(_lotCard(context, lot, earns, lotTotal, paid));
     }
+    final outstanding = grand - grandPaid;
 
     return Scaffold(
       appBar: AppBar(title: Text(l.myPay)),
@@ -102,14 +110,20 @@ class WorkerPayScreen extends ConsumerWidget {
               children: [
                 StatTile(
                   icon: Icons.payments_outlined,
-                  label: tr(context, 'Your total earned'),
+                  label: tr(context, 'Earned (last 45 days)'),
                   value: '₹${_money(grand)}',
                   color: AppColors.success,
                 ),
+                const VGap(Gap.sm),
+                Row(children: [
+                  Expanded(child: _miniStat(context, tr(context, 'Paid'), '₹${_money(grandPaid)}', AppColors.success)),
+                  const HGap(Gap.sm),
+                  Expanded(child: _miniStat(context, tr(context, 'Unpaid'), '₹${_money(outstanding)}', AppColors.danger)),
+                ]),
                 const VGap(Gap.md),
                 ...cards,
                 const VGap(Gap.sm),
-                Text(tr(context, 'Amounts are what you earned. The admin records what has been paid.'),
+                Text(tr(context, 'Green is paid, red is unpaid. Showing the last 45 days — older earnings are in the admin reports.'),
                     style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
                 const VGap(80),
               ],
@@ -117,8 +131,21 @@ class WorkerPayScreen extends ConsumerWidget {
     );
   }
 
-  Widget _lotCard(BuildContext context, Lot lot, List<_Earn> earns, num total) {
+  Widget _miniStat(BuildContext context, String label, String value, Color color) => Container(
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+        decoration: BoxDecoration(color: color.withValues(alpha: 0.10), borderRadius: BorderRadius.circular(10)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(label, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w600)),
+          Text(value, style: TextStyle(color: color, fontSize: 18, fontWeight: FontWeight.w800)),
+        ]),
+      );
+
+  Widget _lotCard(BuildContext context, Lot lot, List<_Earn> earns, num total, num paid) {
     final scheme = Theme.of(context).colorScheme;
+    final fullyPaid = total > 0 && paid >= total;
+    final partPaid = paid > 0 && paid < total;
+    final statusColor = fullyPaid ? AppColors.success : (partPaid ? AppColors.warning : AppColors.danger);
+    final statusText = fullyPaid ? tr(context, 'Paid') : (partPaid ? tr(context, 'Part paid') : tr(context, 'Unpaid'));
     return Padding(
       padding: const EdgeInsets.only(bottom: Gap.md),
       child: AppCard(
@@ -128,7 +155,9 @@ class WorkerPayScreen extends ConsumerWidget {
               child: Text('${tr(context, 'Lot')} ${lot.lotNo}${lot.designNo.isEmpty ? '' : ' · ${lot.designNo}'}',
                   style: const TextStyle(fontWeight: FontWeight.w800)),
             ),
-            Text('₹${_money(total)}', style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.success)),
+            StatusPill(statusText, fg: statusColor, bg: statusColor.withValues(alpha: 0.12)),
+            const HGap(Gap.sm),
+            Text('₹${_money(total)}', style: TextStyle(fontWeight: FontWeight.w800, color: statusColor)),
           ]),
           const VGap(Gap.sm),
           for (final e in earns)

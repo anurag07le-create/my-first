@@ -190,6 +190,17 @@ class LotsRepo {
     return asRates(res);
   }
 
+  /// Amount the caller has already been paid, summed per lot id.
+  Future<Map<String, num>> myPaidByLot() async {
+    final rows = await sb.rpc('my_payments');
+    final m = <String, num>{};
+    for (final r in (rows as List? ?? const [])) {
+      final lid = r['lot_id'] as String?;
+      if (lid != null) m[lid] = (m[lid] ?? 0) + asNum(r['amount']);
+    }
+    return m;
+  }
+
   /// Worker/admin SUBMITS received pieces for admin approval (no stage change).
   /// When [workerId] is given (a worker submitting via the worker app), that
   /// person is stamped as the worker for this stage so Pay credits them.
