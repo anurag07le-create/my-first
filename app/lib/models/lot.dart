@@ -22,6 +22,7 @@ class Lot {
   final String sampleStatus;
   final String? samplePhotoUrl;
   final DateTime? sampleAt;
+  final String? sampleNote; // approver's remark when sent back
 
   const Lot({
     required this.id,
@@ -43,6 +44,7 @@ class Lot {
     this.sampleStatus = 'none',
     this.samplePhotoUrl,
     this.sampleAt,
+    this.sampleNote,
   });
 
   bool get isClosed => closedAt != null;
@@ -71,6 +73,7 @@ class Lot {
         sampleStatus: (m['sample_status'] as String?) ?? 'none',
         samplePhotoUrl: m['sample_photo_url'] as String?,
         sampleAt: asDate(m['sample_at']),
+        sampleNote: m['sample_note'] as String?,
       );
 
   Map<String, dynamic> toMap() => {

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:my_first/core/i18n.dart';
 import '../../models/enums.dart';
 import '../../providers/providers.dart';
+import 'sample_approvals_screen.dart';
 import 'worker_home_screen.dart';
 import 'worker_pay_screen.dart';
 import 'worker_profile_screen.dart';
@@ -21,13 +22,20 @@ class _WorkerShellState extends ConsumerState<WorkerShell> {
     final roles = ref.watch(profileProvider).valueOrNull?.roles ?? const <AppRole>[];
     // Only a worker (jobber) earns piece pay; pure managers never see money.
     final showPay = roles.any((r) => r.isJobber);
+    final showSamples = roles.any((r) => r.isSampleApprover);
 
     final pages = <Widget>[
+      if (showSamples) const SampleApprovalsScreen(),
       const WorkerHomeScreen(),
       if (showPay) const WorkerPayScreen(),
       const WorkerProfileScreen(),
     ];
     final dests = <NavigationDestination>[
+      if (showSamples)
+        NavigationDestination(
+            icon: const Icon(Icons.fact_check_outlined),
+            selectedIcon: const Icon(Icons.fact_check),
+            label: tr(context, 'Samples')),
       NavigationDestination(
           icon: const Icon(Icons.checklist_outlined),
           selectedIcon: const Icon(Icons.checklist),

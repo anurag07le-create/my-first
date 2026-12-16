@@ -327,6 +327,7 @@ export interface Lot {
   sampleStatus: string; // none | pending | approved
   samplePhotoUrl: string | null;
   sampleAt: Date | null;
+  sampleNote: string | null;
 }
 export function parseLot(m: Record<string, any>): Lot {
   return {
@@ -349,6 +350,7 @@ export function parseLot(m: Record<string, any>): Lot {
     sampleStatus: m.sample_status ?? 'none',
     samplePhotoUrl: m.sample_photo_url ?? null,
     sampleAt: asDate(m.sample_at),
+    sampleNote: m.sample_note ?? null,
   };
 }
 export const lotIsClosed = (l: Lot) => l.closedAt != null;

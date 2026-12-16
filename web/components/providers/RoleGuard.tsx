@@ -3,7 +3,7 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/components/providers/AuthProvider';
-import { canFactory, isAdmin } from '@/lib/types';
+import { canFactory, isAdmin, readOnly } from '@/lib/types';
 import { LoadingView } from '@/components/ui/Spinner';
 
 /** Gates an area by role, mirroring AuthGate. Renders children only when allowed. */
@@ -21,8 +21,10 @@ export function RoleGuard({ requireAdmin, children }: { requireAdmin: boolean; c
     // Shop-only people never belong on the Factory side.
     if (!canFactory(profile)) return router.replace('/shop');
     const admin = isAdmin(profile);
-    if (requireAdmin && !admin) return router.replace('/worker');
-    if (!requireAdmin && admin) return router.replace('/admin');
+    const viewer = readOnly(profile);
+    // A read-only viewer uses the admin (factory) view in read-only mode.
+    if (requireAdmin && !admin && !viewer) return router.replace('/worker');
+    if (!requireAdmin && (admin || viewer)) return router.replace('/admin');
   }, [loading, session, profile, error, requireAdmin, router]);
 
   if (!loading && session && !profile && error) {
@@ -46,7 +48,8 @@ export function RoleGuard({ requireAdmin, children }: { requireAdmin: boolean; c
     profile.role != null &&
     !profile.mustResetPin &&
     canFactory(profile) &&
-    isAdmin(profile) === requireAdmin;
+    // admins (and read-only viewers) belong on the admin pages; everyone else on worker.
+    (requireAdmin ? isAdmin(profile) || readOnly(profile) : !isAdmin(profile) && !readOnly(profile));
 
   if (!ok) {
     return (

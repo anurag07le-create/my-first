@@ -1,10 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
+import { useRouter } from 'next/navigation';
 import { useT } from '@/lib/i18n/context';
+import { useAuth } from '@/components/providers/AuthProvider';
 import { money, lotLabel } from '@/lib/format';
-import { lotIsClosed, payItemDue, parseLotLine, type LotLine } from '@/lib/types';
+import { lotIsClosed, payItemDue, parseLotLine, readOnly, type LotLine } from '@/lib/types';
 import { useLots, useWorkers, usePatterns, useDues } from '@/lib/hooks/data';
 import { useRealtimeList } from '@/lib/hooks/useRealtime';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -26,6 +28,13 @@ const SHORT = ['Stitch', 'QC', 'Trim', 'Pack'];
 
 export default function AdminDashboardPage() {
   const t = useT();
+  const router = useRouter();
+  const { profile } = useAuth();
+  const ro = readOnly(profile);
+  // Read-only viewers never see money — send them straight to the Lots list.
+  useEffect(() => {
+    if (ro) router.replace('/admin/lots');
+  }, [ro, router]);
   const lots = useLots();
   const workers = useWorkers();
   const patterns = usePatterns();
@@ -63,6 +72,7 @@ export default function AdminDashboardPage() {
 
   const outstanding = dues.data ? dues.data.reduce((a, b) => a + payItemDue(b), 0) : null;
 
+  if (ro) return <LoadingView />;
   if (lots.loading) {
     return (
       <>

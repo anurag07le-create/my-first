@@ -321,10 +321,11 @@ class LotsRepo {
     await logEvent(lotId, 'Sample approved');
   }
 
-  /// Send the sample back (status -> pending) so a new photo can be uploaded.
-  Future<void> rejectSample(String lotId) async {
-    await sb.rpc('reject_sample', params: {'p_lot_id': lotId});
-    await logEvent(lotId, 'Sample sent back');
+  /// Send the sample back with a remark (status -> pending; photo cleared) so the
+  /// factory can upload a fresh sample for re-approval.
+  Future<void> rejectSample(String lotId, {String? note}) async {
+    await sb.rpc('reject_sample', params: {'p_lot_id': lotId, 'p_note': note});
+    await logEvent(lotId, note == null || note.isEmpty ? 'Sample sent back' : 'Sample sent back: $note');
   }
 
   Future<void> saveInvoice(String lotId, String inv) async {

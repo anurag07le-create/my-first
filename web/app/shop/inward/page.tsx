@@ -13,7 +13,7 @@ import { useToast } from '@/components/ui/Toast';
 import { IconPlus, IconDownload, IconTrash, IconEdit } from '@/components/icons';
 import { useFabricTypes, useRawInward, useRawLots } from '@/lib/hooks/data';
 import { useAuth } from '@/components/providers/AuthProvider';
-import { isAdmin } from '@/lib/types';
+import { isAdmin, readOnly } from '@/lib/types';
 import { useT } from '@/lib/i18n/context';
 import { dateDMY, numStr } from '@/lib/format';
 import { fabricCatLabel, round2, type RawInward } from '@/lib/shopTypes';
@@ -29,6 +29,7 @@ export default function InwardPage() {
   const toast = useToast();
   const { profile } = useAuth();
   const admin = isAdmin(profile);
+  const ro = readOnly(profile);
   const inwH = useRawInward();
   const lotsH = useRawLots();
   const fabH = useFabricTypes();
@@ -95,9 +96,11 @@ export default function InwardPage() {
         title={t('Stock inward')}
         subtitle={t('Cloth received from parties.')}
         actions={
-          <Button icon={<IconPlus size={18} />} onClick={() => setOpen(true)}>
-            {t('New inward')}
-          </Button>
+          ro ? undefined : (
+            <Button icon={<IconPlus size={18} />} onClick={() => setOpen(true)}>
+              {t('New inward')}
+            </Button>
+          )
         }
       />
 
