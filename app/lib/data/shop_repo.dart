@@ -322,6 +322,79 @@ class ShopRepo {
     }
     if (lotRow == null) return null;
     final lotId = lotRow['id'] as String;
+    await _insertLotGroups(lotId, lines);
+    return lotId;
+  }
+
+  /// True when any lot_line of this lot has moved past stage 0 (production started).
+  Future<bool> lotInProduction(String lotId) async {
+    final rows = await sb.from('lot_lines').select('id').eq('lot_id', lotId).gt('stage', 0).limit(1);
+    return (rows as List).isNotEmpty;
+  }
+
+  /// Replace a challan's cloth lines (admin edit). New rows are inserted first and
+  /// the old ones removed afterwards so a failure never leaves the challan empty.
+  /// For a Factory challan the linked lot (groups + lines) is rebuilt to match —
+  /// refused if production on that lot has already started.
+  Future<void> updateChallanLines(String challanId, List<RawLineDraft> lines) async {
+    if (lines.isEmpty) throw Exception('A challan needs at least one cloth line.');
+    final ws = await workshopId();
+    final ch = await sb
+        .from('raw_challan')
+        .select('job_type, lot_id, recv_date, lines:raw_challan_line(id)')
+        .eq('id', challanId)
+        .single();
+    final lotId = ch['lot_id'] as String?;
+    final isFactory = ch['job_type'] == 'factory';
+    if (isFactory && lotId != null && await lotInProduction(lotId)) {
+      throw Exception("Lot already in production — cloth can't be changed.");
+    }
+    if (!isFactory && ch['recv_date'] != null) {
+      throw Exception("Goods already received — cloth can't be changed.");
+    }
+    final oldIds = [for (final l in (ch['lines'] as List? ?? const [])) l['id'] as String];
+    final rows = lines
+        .map((l) => {
+              'challan_id': challanId,
+              'raw_lot_id': l.rawLotId,
+              'workshop_id': ws,
+              'colour': l.colour,
+              'cat': l.cat,
+              'metres_used': l.metresUsed,
+              'metres_per_piece': l.metresPerPiece,
+              'sizes': l.sizes,
+              'pieces': l.pieces,
+              'left_m': l.leftM,
+            })
+        .toList();
+    await sb.from('raw_challan_line').insert(rows);
+    for (final id in oldIds) {
+      await sb.from('raw_challan_line').delete().eq('id', id);
+    }
+    // Keep top_cut / bottom_cut on the challan in step with the lines.
+    num? topCut, bottomCut;
+    for (final l in lines) {
+      if (l.cat == 'bottom') {
+        bottomCut ??= l.metresPerPiece;
+      } else {
+        topCut ??= l.metresPerPiece;
+      }
+    }
+    await sb.from('raw_challan').update({'top_cut': topCut, 'bottom_cut': bottomCut}).eq('id', challanId);
+
+    if (isFactory && lotId != null) {
+      await sb.from('lot_lines').delete().eq('lot_id', lotId);
+      await sb.from('lot_groups').delete().eq('lot_id', lotId);
+      final colours = <String>[];
+      for (final l in lines) {
+        if (l.colour.isNotEmpty && !colours.contains(l.colour)) colours.add(l.colour);
+      }
+      await sb.from('lots').update({'colours': colours}).eq('id', lotId);
+      await _insertLotGroups(lotId, lines);
+    }
+  }
+
+  Future<void> _insertLotGroups(String lotId, List<RawLineDraft> lines) async {
     const sizeLabels = ['M', 'L', 'XL', 'XXL'];
     final groupByKey = <String, String>{};
     var gi = 0, lineIdx = 0;
@@ -346,7 +419,6 @@ class ShopRepo {
       }
       if (lineRows.isNotEmpty) await sb.from('lot_lines').insert(lineRows);
     }
-    return lotId;
   }
 
   Future<int> _nextFactoryLot(String ws) async {

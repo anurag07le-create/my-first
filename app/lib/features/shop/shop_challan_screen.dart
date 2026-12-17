@@ -141,80 +141,7 @@ class _ChallanCard extends ConsumerWidget {
   }
 
   Future<void> _editChallan(BuildContext context, WidgetRef ref) async {
-    final challanNo = TextEditingController(text: ch.challanNo ?? '');
-    final design = TextEditingController(text: ch.designNo ?? '');
-    final length = TextEditingController(text: ch.lengthInch ?? '');
-    final astar = TextEditingController(text: ch.astar ?? '');
-    DateTime date = ch.chDate ?? DateTime.now();
-    DateTime? returnDate = ch.returnDate;
-    String? jobberId = ch.jobberId;
-    final jobbers = ref.read(jobbersProvider).valueOrNull ?? const <RawJobber>[];
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (d) => StatefulBuilder(
-        builder: (d, setS) => AlertDialog(
-          title: Text(tr(d, 'Edit challan')),
-          content: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              TextField(controller: challanNo, decoration: InputDecoration(labelText: tr(d, 'Challan number'))),
-              TextField(controller: design, decoration: InputDecoration(labelText: tr(d, 'Design number'))),
-              const VGap(Gap.sm),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(tr(d, 'Date')),
-                subtitle: Text(dateOnly(date)),
-                trailing: const Icon(Icons.calendar_today, size: 18),
-                onTap: () async {
-                  final x = await showDatePicker(context: d, initialDate: date, firstDate: DateTime(2020), lastDate: DateTime(2100));
-                  if (x != null) setS(() => date = x);
-                },
-              ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(tr(d, 'Return date')),
-                subtitle: Text(returnDate == null ? tr(d, 'Optional') : dateOnly(returnDate)),
-                trailing: const Icon(Icons.calendar_today, size: 18),
-                onTap: () async {
-                  final x = await showDatePicker(context: d, initialDate: returnDate ?? DateTime.now(), firstDate: DateTime(2020), lastDate: DateTime(2100));
-                  if (x != null) setS(() => returnDate = x);
-                },
-              ),
-              const VGap(Gap.sm),
-              DropdownButtonFormField<String>(
-                value: jobberId,
-                isExpanded: true,
-                decoration: InputDecoration(
-                    labelText: ch.isFactory ? tr(d, 'Cutting master') : tr(d, "Jobber's name"), border: const OutlineInputBorder()),
-                items: [for (final j in jobbers) DropdownMenuItem(value: j.id, child: Text(j.name))],
-                onChanged: (v) => setS(() => jobberId = v),
-              ),
-              const VGap(Gap.sm),
-              TextField(controller: length, decoration: InputDecoration(labelText: tr(d, 'Length in inches (optional)'))),
-              TextField(controller: astar, decoration: InputDecoration(labelText: tr(d, 'Astar (optional)'))),
-            ]),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(d, false), child: Text(tr(d, 'Cancel'))),
-            FilledButton(onPressed: () => Navigator.pop(d, true), child: Text(tr(d, 'Save'))),
-          ],
-        ),
-      ),
-    );
-    if (ok == true) {
-      try {
-        await ref.read(shopRepo).updateChallan(ch.id,
-            challanNo: challanNo.text, designNo: design.text, date: date, returnDate: returnDate,
-            jobberId: jobberId, lengthInch: length.text, astar: astar.text);
-        refreshShop(ref);
-        if (context.mounted) showSnack(context, tr(context, 'Challan updated'));
-      } catch (e) {
-        if (context.mounted) showSnack(context, '$e', error: true);
-      }
-    }
-    challanNo.dispose();
-    design.dispose();
-    length.dispose();
-    astar.dispose();
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => EditChallanScreen(challan: ch)));
   }
 
   Future<void> _confirmDeleteChallan(BuildContext context, WidgetRef ref) async {
@@ -243,6 +170,310 @@ class _ChallanCard extends ConsumerWidget {
       }
     }
   }
+}
+
+// ---------------------------------------------------------------------------
+/// Admin edit of a stock challan: header fields + the cloth per colour line
+/// (lot, metres to use, metres per piece). Pieces/sizes are recomputed with
+/// [cutPlan]; saving replaces the challan's lines (and rebuilds the Factory lot
+/// when it hasn't entered production).
+class _EditLine {
+  String? lotId;
+  final String cat;
+  final TextEditingController use;
+  final TextEditingController per;
+  _EditLine(this.lotId, this.cat, String useText, String perText)
+      : use = TextEditingController(text: useText),
+        per = TextEditingController(text: perText);
+}
+
+class EditChallanScreen extends ConsumerStatefulWidget {
+  final RawChallan challan;
+  const EditChallanScreen({super.key, required this.challan});
+  @override
+  ConsumerState<EditChallanScreen> createState() => _EditChallanScreenState();
+}
+
+class _EditChallanScreenState extends ConsumerState<EditChallanScreen> {
+  late final TextEditingController _challanNo;
+  late final TextEditingController _design;
+  late final TextEditingController _length;
+  late final TextEditingController _astar;
+  late DateTime _date;
+  DateTime? _returnDate;
+  String? _jobberId;
+  late final List<_EditLine> _lines;
+  bool _checking = true; // checking whether the factory lot is already in production
+  String? _lockNote; // non-null → cloth can't be edited (header only)
+  bool _busy = false;
+
+  RawChallan get ch => widget.challan;
+
+  static String _fmt(num n) {
+    final s = n.toStringAsFixed(2);
+    return s.contains('.') ? s.replaceFirst(RegExp(r'\.?0+$'), '') : s;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _challanNo = TextEditingController(text: ch.challanNo ?? '');
+    _design = TextEditingController(text: ch.designNo ?? '');
+    _length = TextEditingController(text: ch.lengthInch ?? '');
+    _astar = TextEditingController(text: ch.astar ?? '');
+    _date = ch.chDate ?? DateTime.now();
+    _returnDate = ch.returnDate;
+    _jobberId = ch.jobberId;
+    _lines = [
+      for (final l in ch.lines)
+        _EditLine(l.rawLotId, l.cat, _fmt(l.metresUsed), l.metresPerPiece > 0 ? _fmt(l.metresPerPiece) : ''),
+    ];
+    _checkLock();
+  }
+
+  Future<void> _checkLock() async {
+    String? note;
+    try {
+      if (ch.isFactory && ch.lotId != null) {
+        if (await ref.read(shopRepo).lotInProduction(ch.lotId!)) {
+          note = "Lot already in production — cloth can't be changed.";
+        }
+      } else if (!ch.isFactory && ch.recvDate != null) {
+        note = "Goods already received — cloth can't be changed.";
+      }
+    } catch (_) {
+      note = "Couldn't verify the lot status — cloth can't be changed.";
+    }
+    if (!mounted) return;
+    setState(() {
+      _lockNote = note;
+      _checking = false;
+    });
+  }
+
+  @override
+  void dispose() {
+    _challanNo.dispose();
+    _design.dispose();
+    _length.dispose();
+    _astar.dispose();
+    for (final l in _lines) {
+      l.use.dispose();
+      l.per.dispose();
+    }
+    super.dispose();
+  }
+
+  /// Per-lot balance with THIS challan's own usage added back.
+  Map<String, num> _baseBalance(Map<String, num> bal) {
+    final out = Map<String, num>.from(bal);
+    for (final l in ch.lines) {
+      if (l.rawLotId != null) out[l.rawLotId!] = (out[l.rawLotId!] ?? 0) + l.metresUsed;
+    }
+    return out;
+  }
+
+  /// Plans for every line, sequentially so two lines on one lot can't overdraw it.
+  List<({CutPlan plan, num per, num avail, RawLot? lot})> _plans(List<RawLot> lots, Map<String, num> base) {
+    final remaining = Map<String, num>.from(base);
+    final out = <({CutPlan plan, num per, num avail, RawLot? lot})>[];
+    for (final l in _lines) {
+      RawLot? lot;
+      for (final x in lots) {
+        if (x.id == l.lotId) lot = x;
+      }
+      final per = num.tryParse(l.per.text.trim()) ?? 0;
+      final avail = lot == null ? 0 : (remaining[lot.id] ?? 0);
+      final useV = num.tryParse(l.use.text.trim());
+      final plan = cutPlan(avail, per, useMetres: (useV != null && useV > 0) ? useV : null);
+      if (lot != null) remaining[lot.id] = avail - plan.used;
+      out.add((plan: plan, per: per, avail: avail, lot: lot));
+    }
+    return out;
+  }
+
+  Future<void> _save(List<({CutPlan plan, num per, num avail, RawLot? lot})> plans) async {
+    final editCloth = _lockNote == null;
+    if (editCloth) {
+      for (final p in plans) {
+        if (p.lot == null || p.per <= 0 || p.plan.total < 1) {
+          showSnack(context, tr(context, 'Pick a lot with enough cloth for at least one piece.'), error: true);
+          return;
+        }
+      }
+    }
+    setState(() => _busy = true);
+    try {
+      final repo = ref.read(shopRepo);
+      await repo.updateChallan(ch.id,
+          challanNo: _challanNo.text, designNo: _design.text, date: _date, returnDate: _returnDate,
+          jobberId: _jobberId, lengthInch: _length.text, astar: _astar.text);
+      if (editCloth) {
+        await repo.updateChallanLines(ch.id, [
+          for (var i = 0; i < plans.length; i++)
+            RawLineDraft(
+              rawLotId: plans[i].lot!.id,
+              colour: plans[i].lot!.colour,
+              cat: _lines[i].cat,
+              metresUsed: plans[i].plan.used,
+              metresPerPiece: plans[i].per,
+              sizes: plans[i].plan.sizes,
+              pieces: plans[i].plan.total,
+              leftM: plans[i].plan.left,
+            ),
+        ]);
+      }
+      if (!mounted) return;
+      refreshShop(ref);
+      Navigator.of(context).pop();
+      showSnack(context, tr(context, 'Challan updated'));
+    } catch (e) {
+      if (mounted) showSnack(context, '$e', error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final lots = ref.watch(shopLotsProvider).valueOrNull ?? const <RawLot>[];
+    final base = _baseBalance(ref.watch(shopBalancesProvider));
+    final jobbers = ref.watch(jobbersProvider).valueOrNull ?? const <RawJobber>[];
+    final plans = _plans(lots, base);
+    final total = plans.fold<int>(0, (a, p) => a + p.plan.total);
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+
+    return Scaffold(
+      appBar: AppBar(title: Text(tr(context, 'Edit challan'))),
+      body: ListView(
+        padding: const EdgeInsets.all(Gap.lg),
+        children: [
+          _field(_challanNo, tr(context, 'Challan number')),
+          _field(_design, tr(context, 'Design number')),
+          _dateTile(context, tr(context, 'Date'), _date, (d) => setState(() => _date = d)),
+          _dateTile(context, tr(context, 'Return date'), _returnDate, (d) => setState(() => _returnDate = d), optional: true),
+          DropdownButtonFormField<String>(
+            value: _jobberId,
+            isExpanded: true,
+            decoration: InputDecoration(
+                labelText: ch.isFactory ? tr(context, 'Cutting master') : tr(context, "Jobber's name"), border: const OutlineInputBorder()),
+            items: [for (final j in jobbers) DropdownMenuItem(value: j.id, child: Text(j.name))],
+            onChanged: (v) => setState(() => _jobberId = v),
+          ),
+          const VGap(Gap.sm),
+          _field(_length, tr(context, 'Length in inches (optional)')),
+          _field(_astar, tr(context, 'Astar (optional)')),
+          const Divider(height: Gap.xl),
+          Text(tr(context, 'Cloth'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+          const VGap(Gap.sm),
+          if (_checking)
+            const Padding(padding: EdgeInsets.all(Gap.md), child: Center(child: CircularProgressIndicator()))
+          else if (_lockNote != null)
+            Text(tr(context, _lockNote!), style: TextStyle(color: muted))
+          else ...[
+            for (var i = 0; i < _lines.length; i++) _lineCard(context, i, lots, base, plans[i]),
+            if (_lines.isNotEmpty)
+              Align(
+                alignment: Alignment.centerRight,
+                child: Text('${tr(context, 'Total')}: $total ${tr(context, 'pcs')}',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+              ),
+          ],
+          const VGap(Gap.md),
+          GradientButton(
+            label: tr(context, 'Save'),
+            busy: _busy,
+            onPressed: (_busy || _checking) ? null : () => _save(plans),
+          ),
+          const VGap(Gap.xl),
+        ],
+      ),
+    );
+  }
+
+  Widget _lineCard(BuildContext context, int i, List<RawLot> lots, Map<String, num> base,
+      ({CutPlan plan, num per, num avail, RawLot? lot}) p) {
+    final line = _lines[i];
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final options = lots.where((lot) {
+      if ((lot.fabric?.cat ?? 'top') != line.cat) return false;
+      return (base[lot.id] ?? 0) > 0.001 || lot.id == line.lotId;
+    }).toList();
+    String label(RawLot lot) =>
+        '${lot.colour.isEmpty ? tr(context, 'Colour') : lot.colour} · ${lot.fabric?.name ?? ''} · Bill ${lot.inward?.partyBillNo ?? '–'} · ${metres(base[lot.id] ?? 0)} m';
+    return Padding(
+      padding: const EdgeInsets.only(bottom: Gap.sm),
+      child: AppCard(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(line.cat == 'bottom' ? tr(context, 'Bottom') : tr(context, 'Top'), style: const TextStyle(fontWeight: FontWeight.w700)),
+          const VGap(Gap.xs),
+          DropdownButtonFormField<String>(
+            value: options.any((o) => o.id == line.lotId) ? line.lotId : null,
+            isExpanded: true,
+            decoration: InputDecoration(labelText: tr(context, 'Lot'), border: const OutlineInputBorder(), isDense: true),
+            items: [for (final o in options) DropdownMenuItem(value: o.id, child: Text(label(o), overflow: TextOverflow.ellipsis))],
+            onChanged: (v) => setState(() {
+              line.lotId = v;
+              line.use.text = ''; // new lot → whole lot until set
+            }),
+          ),
+          const VGap(Gap.sm),
+          Row(children: [
+            Expanded(
+              child: TextField(
+                controller: line.use,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                    labelText: tr(context, 'Metres to use (optional)'), hintText: tr(context, 'whole lot'), border: const OutlineInputBorder(), isDense: true),
+              ),
+            ),
+            const HGap(Gap.sm),
+            Expanded(
+              child: TextField(
+                controller: line.per,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(labelText: tr(context, 'Metres per piece'), border: const OutlineInputBorder(), isDense: true),
+              ),
+            ),
+          ]),
+          const VGap(Gap.sm),
+          if (p.lot == null)
+            Text(tr(context, 'Pick a lot.'), style: const TextStyle(color: AppColors.danger))
+          else if (p.per <= 0)
+            Text(tr(context, 'Enter the metres per piece.'), style: TextStyle(color: muted))
+          else if (p.plan.total < 1)
+            Text(tr(context, 'Not enough cloth for one piece.'), style: const TextStyle(color: AppColors.danger))
+          else ...[
+            Text('M ${p.plan.sizes[0]} · L ${p.plan.sizes[1]} · XL ${p.plan.sizes[2]} · XXL ${p.plan.sizes[3]} = ${p.plan.total} ${tr(context, 'pieces')}',
+                style: const TextStyle(fontWeight: FontWeight.w700)),
+            Text('${metres(p.plan.used)} m ${tr(context, 'used')} · ${metres(p.plan.left)} m ${tr(context, 'cloth left')}',
+                style: TextStyle(color: muted, fontSize: 13)),
+          ],
+        ]),
+      ),
+    );
+  }
+
+  Widget _field(TextEditingController c, String label) => Padding(
+        padding: const EdgeInsets.only(bottom: Gap.sm),
+        child: TextField(controller: c, decoration: InputDecoration(labelText: label, border: const OutlineInputBorder())),
+      );
+
+  Widget _dateTile(BuildContext context, String label, DateTime? value, ValueChanged<DateTime> onPick, {bool optional = false}) => Padding(
+        padding: const EdgeInsets.only(bottom: Gap.sm),
+        child: InkWell(
+          onTap: () async {
+            final d = await showDatePicker(context: context, initialDate: value ?? DateTime.now(), firstDate: DateTime(2020), lastDate: DateTime(2100));
+            if (d != null) onPick(d);
+          },
+          child: InputDecorator(
+            decoration: InputDecoration(labelText: label, border: const OutlineInputBorder()),
+            child: Text(value == null ? (optional ? tr(context, 'Optional') : '') : dateOnly(value)),
+          ),
+        ),
+      );
 }
 
 // ---------------------------------------------------------------------------

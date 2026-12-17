@@ -234,7 +234,18 @@ async function createFactoryLot(
     throw error;
   }
   if (!lotId) return null;
+  await insertLotGroups(lotId, lines);
+  return lotId;
+}
 
+/** True when any lot_line of this lot has moved past stage 0 (production started). */
+export async function lotInProduction(lotId: string): Promise<boolean> {
+  const { data, error } = await sb.from('lot_lines').select('id').eq('lot_id', lotId).gt('stage', 0).limit(1);
+  if (error) throw error;
+  return (data ?? []).length > 0;
+}
+
+async function insertLotGroups(lotId: string, lines: ChallanLineDraft[]): Promise<void> {
   const sizeLabels = ['M', 'L', 'XL', 'XXL'];
   const groupByKey: Record<string, string> = {};
   let gi = 0;
@@ -264,7 +275,6 @@ async function createFactoryLot(
       if (lErr) throw lErr;
     }
   }
-  return lotId;
 }
 
 /** Create a raw_challan + one raw_challan_line per colour. A blank challan no.
@@ -377,6 +387,66 @@ export async function updateChallan(
     })
     .eq('id', id);
   if (error) throw error;
+}
+
+/** Replace a challan's cloth lines (admin edit). New rows go in first and the old
+ *  ones are removed afterwards, so a failure never leaves the challan empty. For
+ *  a Factory challan the linked lot (groups + lines) is rebuilt to match — refused
+ *  once production on that lot has started. */
+export async function updateChallanLines(challanId: string, lines: ChallanLineDraft[]): Promise<void> {
+  if (!lines.length) throw new Error('A challan needs at least one cloth line.');
+  const ws = await workshopId();
+  const { data: ch, error: cErr } = await sb
+    .from('raw_challan')
+    .select('job_type, lot_id, recv_date, lines:raw_challan_line(id)')
+    .eq('id', challanId)
+    .single();
+  if (cErr) throw cErr;
+  const lotId = (ch.lot_id as string | null) ?? null;
+  const isFactory = ch.job_type === 'factory';
+  if (isFactory && lotId && (await lotInProduction(lotId))) {
+    throw new Error("Lot already in production — cloth can't be changed.");
+  }
+  if (!isFactory && ch.recv_date) {
+    throw new Error("Goods already received — cloth can't be changed.");
+  }
+  const oldIds = ((ch.lines as { id: string }[] | null) ?? []).map((l) => l.id);
+
+  const rows = lines.map((l) => ({
+    challan_id: challanId,
+    raw_lot_id: l.rawLotId,
+    workshop_id: ws,
+    colour: l.colour,
+    cat: l.cat,
+    metres_used: l.metresUsed,
+    metres_per_piece: l.metresPerPiece,
+    sizes: l.sizes,
+    pieces: l.pieces,
+    left_m: l.leftM,
+  }));
+  const { error: iErr } = await sb.from('raw_challan_line').insert(rows);
+  if (iErr) throw iErr;
+  for (const oid of oldIds) {
+    const { error } = await sb.from('raw_challan_line').delete().eq('id', oid);
+    if (error) throw error;
+  }
+
+  const topCut = lines.find((l) => l.cat !== 'bottom')?.metresPerPiece ?? null;
+  const bottomCut = lines.find((l) => l.cat === 'bottom')?.metresPerPiece ?? null;
+  const { error: uErr } = await sb.from('raw_challan').update({ top_cut: topCut, bottom_cut: bottomCut }).eq('id', challanId);
+  if (uErr) throw uErr;
+
+  if (isFactory && lotId) {
+    const { error: e1 } = await sb.from('lot_lines').delete().eq('lot_id', lotId);
+    if (e1) throw e1;
+    const { error: e2 } = await sb.from('lot_groups').delete().eq('lot_id', lotId);
+    if (e2) throw e2;
+    const colours: string[] = [];
+    for (const l of lines) if (l.colour && !colours.includes(l.colour)) colours.push(l.colour);
+    const { error: e3 } = await sb.from('lots').update({ colours }).eq('id', lotId);
+    if (e3) throw e3;
+    await insertLotGroups(lotId, lines);
+  }
 }
 
 // ------------------------------- receive goods ------------------------------
