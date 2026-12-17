@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { useT } from '@/lib/i18n/context';
@@ -57,6 +57,15 @@ interface TabDef {
   body: React.ReactNode;
 }
 
+/** The worker a line is currently assigned to, at its jobber stage (null if
+ *  unassigned) — stitching uses jobberId, trimming trimmerId, packing packerId. */
+function assigneeAt(x: LotLine): string | null {
+  if (x.stage === 1) return x.jobberId ?? null;
+  if (x.stage === 3) return x.trimmerId ?? null;
+  if (x.stage === 4) return x.packerId ?? null;
+  return null;
+}
+
 export default function WorkerHomePage() {
   const t = useT();
   const { profile } = useAuth();
@@ -72,6 +81,15 @@ export default function WorkerHomePage() {
   });
   const groups = useRealtimeList<LotGroup>({ table: 'lot_groups', parse: parseLotGroup });
   const [active, setActive] = useState('');
+  // This worker's id, so a jobber sees only the lines assigned to them.
+  const [myId, setMyId] = useState<string | null>(null);
+  useEffect(() => {
+    let on = true;
+    ensureMyWorker()
+      .then((id) => { if (on) setMyId(id); })
+      .catch(() => {});
+    return () => { on = false; };
+  }, []);
 
   const collect = useMemo(() => {
     const lotMap = new Map(lots.data.map((l) => [l.id, l]));
@@ -98,10 +116,12 @@ export default function WorkerHomePage() {
   const reload = () => lines.reload();
   const tabs: TabDef[] = [];
   for (const r of roles.filter(isJobberRole)) {
+    // Only the lines assigned to this worker, never everyone's at the stage.
+    const jobs = myId ? collect([jobberStage(r)!]).filter((j) => assigneeAt(j.line) === myId) : [];
     tabs.push({
       key: `j-${r}`,
       label: t(appRoleLabel[r]),
-      body: <JobberList jobs={collect([jobberStage(r)!])} reload={reload} />,
+      body: <JobberList jobs={jobs} reload={reload} />,
     });
   }
   if (roles.includes('qc')) {

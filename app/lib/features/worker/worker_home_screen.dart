@@ -23,6 +23,15 @@ int _piecesAt(LotLine x) => switch (x.stage) {
       _ => x.currentQty,
     };
 
+/// The worker a line is currently assigned to, at its jobber stage (null if
+/// unassigned). A jobber only sees the lines assigned to them.
+String? _assigneeAt(LotLine x) => switch (x.stage) {
+      1 => x.jobberId, // stitching
+      3 => x.trimmerId, // trimming
+      4 => x.packerId, // packing
+      _ => null,
+    };
+
 String _lineLabel(Lot lot, LotLine x, LotGroup? g) {
   final what = g == null ? '' : ' · ${g.colour} ${g.type.label}';
   return 'Lot ${lotLabel(lot.lotNo)}$what · ${x.size}';
@@ -133,8 +142,16 @@ class _JobberList extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = L.of(context);
+    final myIdAsync = ref.watch(myWorkerIdProvider);
     final lots = ref.watch(lotsProvider).valueOrNull ?? const [];
-    final jobs = _collect(ref, lots, {stage});
+    // Show only the lines assigned to THIS worker at this stage, never everyone's.
+    final myId = myIdAsync.valueOrNull;
+    if (myIdAsync.isLoading && myId == null) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    final jobs = myId == null
+        ? const <_Job>[]
+        : _collect(ref, lots, {stage}).where((j) => _assigneeAt(j.line) == myId).toList();
     if (jobs.isEmpty) {
       return EmptyState(icon: Icons.check_circle_outline, title: l.nothingWaiting);
     }
