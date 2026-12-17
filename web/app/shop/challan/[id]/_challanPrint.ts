@@ -49,7 +49,8 @@ export function buildChallanHtml(inp: ChallanPrintInput, photoUrl?: string | nul
   const firm = settings?.firm || 'My First';
   const topLines = lines.filter((l) => l.cat === 'top');
   const botLines = lines.filter((l) => l.cat === 'bottom');
-  const totalPcs = lines.reduce((a, l) => a + l.pieces, 0);
+  const topPcs = topLines.reduce((a, l) => a + l.pieces, 0);
+  const botPcs = botLines.reduce((a, l) => a + l.pieces, 0);
   // Cutting banner only prints when a cutting type is set (Factory = Shop cutting).
   const banner = c.cuttingType ? c.cuttingType.toUpperCase() : '';
   // Name = the jobber / cutting master; a Factory challan with no master shows FACTORY.
@@ -80,7 +81,8 @@ export function buildChallanHtml(inp: ChallanPrintInput, photoUrl?: string | nul
     ['BOTTOM CUT', c.bottomCut != null ? `${numStr(c.bottomCut)} MTR` : '-'],
     ['ASTAR', c.astar || '-'],
     ['LENGTH', c.lengthInch != null ? `${numStr(c.lengthInch)} INCH` : '-'],
-    ['TOTAL PCS', `${totalPcs}`],
+    ['TOP TOTAL', `${topPcs}`],
+    ['BOTTOM TOTAL', `${botPcs}`],
   ];
 
   // Size table

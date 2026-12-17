@@ -84,7 +84,8 @@ Future<Uint8List> _build(
   }
   final tops = ch.lines.where((l) => l.cat == 'top').toList();
   final bottoms = ch.lines.where((l) => l.cat == 'bottom').toList();
-  final totalPcs = ch.lines.fold(0, (a, l) => a + l.pieces);
+  final topPcs = tops.fold(0, (a, l) => a + l.pieces);
+  final bottomPcs = bottoms.fold(0, (a, l) => a + l.pieces);
 
   pw.Widget cell(String t, {bool head = false, PdfColor? bg, double fs = 8.5, pw.TextAlign align = pw.TextAlign.center}) =>
       pw.Container(
@@ -204,7 +205,8 @@ Future<Uint8List> _build(
             pw.TableRow(children: [cell('BOTTOM CUT', head: true), cell(ch.bottomCut == null ? '-' : '${_n2(ch.bottomCut!)} MTR')]),
             pw.TableRow(children: [cell('ASTAR', head: true), cell(ch.astar?.isNotEmpty == true ? ch.astar! : '-')]),
             pw.TableRow(children: [cell('LENGTH', head: true), cell(ch.lengthInch?.isNotEmpty == true ? '${ch.lengthInch} INCH' : '-')]),
-            pw.TableRow(children: [cell('TOTAL PCS', head: true), cell('$totalPcs', head: true)]),
+            pw.TableRow(children: [cell('TOP TOTAL', head: true), cell('$topPcs', head: true)]),
+            pw.TableRow(children: [cell('BOTTOM TOTAL', head: true), cell('$bottomPcs', head: true)]),
           ])),
           pw.Padding(padding: const pw.EdgeInsets.only(left: 3), child: sizeTable()),
         ]),
