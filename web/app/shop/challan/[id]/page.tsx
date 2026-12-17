@@ -25,10 +25,10 @@ import {
   useRawLots,
   useShopSettings,
 } from '@/lib/hooks/data';
-import { deleteChallan, updateChallan } from '@/lib/db/shop';
+import { deleteChallan, updateChallan, updateChallanLines, lotInProduction, type ChallanLineDraft } from '@/lib/db/shop';
 import { useT } from '@/lib/i18n/context';
 import { dateDMY, numStr } from '@/lib/format';
-import { SIZE_LABELS, fabricCatLabel } from '@/lib/shopTypes';
+import { SIZE_LABELS, fabricCatLabel, cutFor, round2, type FabricCat } from '@/lib/shopTypes';
 import { printChallan } from './_challanPrint';
 import { ReceiveDialog } from './ReceiveDialog';
 
@@ -54,6 +54,10 @@ export default function ChallanDetailPage() {
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
   const [ef, setEf] = useState({ challanNo: '', designNo: '', chDate: '', returnDate: '', jobberId: '', lengthInch: '', astar: '' });
+  type EditLine = { lotId: string; cat: FabricCat; use: string; per: string };
+  const [elines, setElines] = useState<EditLine[]>([]);
+  const [lockNote, setLockNote] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
   const ymd = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : '');
 
   const challan = chH.data.find((c) => c.id === id) ?? null;
@@ -95,7 +99,52 @@ export default function ChallanDetailPage() {
     }
   };
 
+  // ---- cloth-line editing (lot + metres per colour line) ----
+  const fabById = Object.fromEntries(fabH.data.map((f) => [f.id, f]));
+  const inwById = Object.fromEntries(inwH.data.map((i) => [i.id, i]));
+  const lotCat = (lotId: string, fallback: FabricCat): FabricCat => {
+    const inw = inwById[lotsById[lotId]?.inwardId ?? ''];
+    return (inw?.fabricTypeId && fabById[inw.fabricTypeId]?.cat) || fallback;
+  };
+  // Balance per lot with THIS challan's own usage added back.
+  const baseBal: Record<string, number> = {};
+  for (const l of lotsH.data) baseBal[l.id] = l.metres;
+  for (const l of lineH.data) if (l.rawLotId && l.challanId !== challan.id) baseBal[l.rawLotId] = (baseBal[l.rawLotId] ?? 0) - l.metresUsed;
+  const lotLabel = (lotId: string) => {
+    const lot = lotsById[lotId];
+    const inw = lot ? inwById[lot.inwardId] : null;
+    const fab = inw?.fabricTypeId ? fabById[inw.fabricTypeId] : null;
+    return `${lot?.colour || t('Colour')} · ${fab?.name ?? ''} · ${inw?.partyBillNo ?? '–'} · ${numStr(round2(baseBal[lotId] ?? 0))} m`;
+  };
+  // Sequential plans so two lines on one lot can't overdraw it.
+  const remaining: Record<string, number> = { ...baseBal };
+  const plans = elines.map((el) => {
+    const per = parseFloat(el.per);
+    const useV = parseFloat(el.use);
+    const avail = el.lotId ? round2(remaining[el.lotId] ?? 0) : 0;
+    const c = cutFor(avail, per > 0 ? per : 0, useV > 0 ? useV : null);
+    if (el.lotId) remaining[el.lotId] = avail - c.used;
+    return { per, c };
+  });
+  const editTotal = plans.reduce((a, p) => a + p.c.total, 0);
+  const setLine = (i: number, patch: Partial<EditLine>) =>
+    setElines((s) => s.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  const decimal = (raw: string) => /^\d*\.?\d{0,2}$/.test(raw);
+
   const openEdit = () => {
+    setElines(lines.map((l) => ({ lotId: l.rawLotId ?? '', cat: l.cat, use: String(l.metresUsed), per: l.metresPerPiece > 0 ? String(l.metresPerPiece) : '' })));
+    if (challan.jobType === 'factory' && challan.lotId) {
+      setLockNote(null);
+      setChecking(true);
+      lotInProduction(challan.lotId)
+        .then((p) => setLockNote(p ? t("Lot already in production — cloth can't be changed.") : null))
+        .catch(() => setLockNote(t("Couldn't verify the lot status — cloth can't be changed.")))
+        .finally(() => setChecking(false));
+    } else if (challan.jobType !== 'factory' && received) {
+      setLockNote(t("Goods already received — cloth can't be changed."));
+    } else {
+      setLockNote(null);
+    }
     setEf({
       challanNo: challan.challanNo,
       designNo: challan.designNo,
@@ -108,6 +157,26 @@ export default function ChallanDetailPage() {
     setEditing(true);
   };
   const saveEdit = async () => {
+    const editCloth = !lockNote && !checking;
+    let drafts: ChallanLineDraft[] = [];
+    if (editCloth) {
+      for (let i = 0; i < elines.length; i++) {
+        if (!elines[i].lotId || !(plans[i].per > 0) || plans[i].c.total < 1) {
+          toast.show(t('Pick a lot with enough cloth for at least one piece.'), { error: true });
+          return;
+        }
+      }
+      drafts = elines.map((el, i) => ({
+        rawLotId: el.lotId,
+        colour: lotsById[el.lotId]?.colour ?? '',
+        cat: el.cat,
+        metresUsed: plans[i].c.used,
+        metresPerPiece: plans[i].per,
+        sizes: plans[i].c.sizes,
+        pieces: plans[i].c.total,
+        leftM: plans[i].c.left,
+      }));
+    }
     setBusy(true);
     try {
       await updateChallan(challan.id, {
@@ -119,9 +188,11 @@ export default function ChallanDetailPage() {
         lengthInch: ef.lengthInch.trim() ? parseFloat(ef.lengthInch) : null,
         astar: ef.astar,
       });
+      if (editCloth && drafts.length) await updateChallanLines(challan.id, drafts);
       toast.show(t('Challan updated'));
       setEditing(false);
       chH.reload();
+      lineH.reload();
     } catch (e: any) {
       toast.show(e?.message ?? `${e}`, { error: true });
     } finally {
@@ -249,6 +320,7 @@ export default function ChallanDetailPage() {
         open={editing}
         onClose={busy ? () => {} : () => setEditing(false)}
         title={t('Edit challan')}
+        size="xl"
         footer={
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => setEditing(false)} disabled={busy}>
@@ -277,6 +349,72 @@ export default function ChallanDetailPage() {
           <div className="grid gap-4 sm:grid-cols-2">
             <Input label={t('Length in inches (optional)')} value={ef.lengthInch} onChange={(e) => setEf({ ...ef, lengthInch: e.target.value })} />
             <Input label={t('Astar (optional)')} value={ef.astar} onChange={(e) => setEf({ ...ef, astar: e.target.value })} />
+          </div>
+
+          <div className="border-t border-line pt-4">
+            <h4 className="mb-2 font-head text-sm font-bold text-ink">{t('Cloth')}</h4>
+            {checking ? (
+              <p className="text-sm text-muted">{t('Checking…')}</p>
+            ) : lockNote ? (
+              <p className="text-sm text-muted">{lockNote}</p>
+            ) : (
+              <div className="space-y-3">
+                {elines.map((el, i) => {
+                  const p = plans[i];
+                  const opts = lotsH.data
+                    .filter((l) => lotCat(l.id, el.cat) === el.cat && ((baseBal[l.id] ?? 0) > 0.0001 || l.id === el.lotId))
+                    .map((l) => ({ value: l.id, label: lotLabel(l.id) }));
+                  return (
+                    <div key={i} className="rounded-lg border border-line bg-surface-2 p-3">
+                      <div className="mb-2 text-sm font-semibold text-ink">{t(fabricCatLabel[el.cat])}</div>
+                      <Select
+                        label={t('Lot')}
+                        value={el.lotId}
+                        onChange={(e) => setLine(i, { lotId: e.target.value, use: '' })}
+                        placeholder={t('Select lot')}
+                        options={opts}
+                      />
+                      <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                        <Input
+                          label={t('Metres to use (optional)')}
+                          placeholder={t('whole lot')}
+                          inputMode="decimal"
+                          value={el.use}
+                          onChange={(e) => decimal(e.target.value) && setLine(i, { use: e.target.value })}
+                        />
+                        <Input
+                          label={t('Cut (m/pc)')}
+                          inputMode="decimal"
+                          value={el.per}
+                          onChange={(e) => decimal(e.target.value) && setLine(i, { per: e.target.value })}
+                        />
+                      </div>
+                      <div className="mt-2 text-sm">
+                        {!el.lotId ? (
+                          <p className="text-danger">{t('Pick a lot.')}</p>
+                        ) : !(p.per > 0) ? (
+                          <p className="text-muted">{t('Enter the metres per piece.')}</p>
+                        ) : p.c.total < 1 ? (
+                          <p className="text-warning">{t('No full piece at this cut.')}</p>
+                        ) : (
+                          <>
+                            <p className="font-semibold text-ink">
+                              {SIZE_LABELS.map((s, k) => `${s} ${p.c.sizes[k]}`).join(' · ')} = <span className="text-primary">{p.c.total}</span> {t('pcs')}
+                            </p>
+                            <p className="text-muted">
+                              {numStr(p.c.used)} m {t('used')} · {numStr(p.c.left)} m {t('left')}
+                            </p>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+                <p className="text-right text-sm text-muted">
+                  {t('Total pcs')}: <span className="font-bold text-ink">{editTotal}</span>
+                </p>
+              </div>
+            )}
           </div>
         </div>
       </Dialog>
