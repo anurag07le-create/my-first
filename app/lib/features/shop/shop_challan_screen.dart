@@ -5,6 +5,7 @@ import 'package:my_first/core/i18n.dart';
 import '../../core/format.dart';
 import '../../core/tokens.dart';
 import '../../data/shop_repo.dart';
+import '../../models/enums.dart';
 import '../../models/shop.dart';
 import '../../providers/providers.dart';
 import '../common/photo_field.dart';
@@ -491,6 +492,9 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
   final _astar = TextEditingController();
   final _length = TextEditingController();
   String? _jobberId;
+  String? _masterId; // Factory: cutting master (a worker)
+  String? _topPattern; // Factory: top / pant rate patterns
+  String? _pantPattern;
   String? _topInwardId;
   String? _bottomInwardId;
   final _topPer = TextEditingController(text: '1.40');
@@ -561,6 +565,20 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
       showSnack(context, tr(context, 'Pick a lot with enough cloth for at least one piece.'), error: true);
       return;
     }
+    if (isFactory) {
+      if (_masterId == null) {
+        showSnack(context, tr(context, 'Select the cutting master.'), error: true);
+        return;
+      }
+      if (lines.any((l) => l.cat == 'top') && _topPattern == null) {
+        showSnack(context, tr(context, 'Select a Top pattern (tops have quantities).'), error: true);
+        return;
+      }
+      if (lines.any((l) => l.cat == 'bottom') && _pantPattern == null) {
+        showSnack(context, tr(context, 'Select a Pant pattern (pants have quantities).'), error: true);
+        return;
+      }
+    }
     setState(() => _busy = true);
     try {
       await ref.read(shopRepo).createChallan(
@@ -570,7 +588,10 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
             returnDate: _returnDate,
             jobType: _jobType,
             cuttingType: isFactory ? 'Shop cutting' : null,
-            jobberId: _jobberId, // outside = jobber; factory = cutting master
+            jobberId: isFactory ? null : _jobberId, // outside = jobber; factory has none
+            masterId: isFactory ? _masterId : null,
+            patternTop: isFactory ? _topPattern : null,
+            patternPant: isFactory ? _pantPattern : null,
             topCut: topPer,
             bottomCut: bottomPer,
             astar: _astar.text,
@@ -595,6 +616,9 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
     final lots = ref.watch(shopLotsProvider).valueOrNull ?? const [];
     final bal = ref.watch(shopBalancesProvider);
     final jobbers = ref.watch(jobbersProvider).valueOrNull ?? const [];
+    final workers = ref.watch(workersProvider).valueOrNull ?? const [];
+    final masters = workers.where((w) => w.isActive && w.types.contains(WorkType.cut)).toList();
+    final patterns = ref.watch(patternsProvider).valueOrNull ?? const [];
     final topGroups = _groups(lots, bal, 'top', _topInwardId);
     final bottomGroups = _groups(lots, bal, 'bottom', _bottomInwardId);
     final topGroup = _topInwardId == null ? null : topGroups[_topInwardId];
@@ -644,17 +668,52 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
             ),
           ],
           const VGap(Gap.xs),
-          Text(_jobType == 'factory' ? tr(context, 'Cutting master') : tr(context, "Jobber's name"), style: _lblStyle(context)),
-          const VGap(Gap.xs),
-          DropdownButtonFormField<String>(
-            value: _jobberId,
-            isExpanded: true,
-            decoration: const InputDecoration(border: OutlineInputBorder()),
-            hint: Text(tr(context, 'Select name')),
-            items: [for (final j in jobbers) DropdownMenuItem(value: j.id, child: Text(j.name))],
-            onChanged: (v) => setState(() => _jobberId = v),
-          ),
-          TextButton.icon(onPressed: _addJobber, icon: const Icon(Icons.add, size: 18), label: Text(tr(context, 'Add name'))),
+          if (_jobType == 'factory') ...[
+            Text(tr(context, 'Cutting master'), style: _lblStyle(context)),
+            const VGap(Gap.xs),
+            DropdownButtonFormField<String>(
+              value: _masterId,
+              isExpanded: true,
+              decoration: const InputDecoration(border: OutlineInputBorder()),
+              hint: Text(tr(context, 'Select name')),
+              items: [for (final w in masters) DropdownMenuItem(value: w.id, child: Text(w.fullName))],
+              onChanged: (v) => setState(() => _masterId = v),
+            ),
+            const VGap(Gap.md),
+            DropdownButtonFormField<String?>(
+              value: _topPattern,
+              isExpanded: true,
+              decoration: InputDecoration(labelText: tr(context, 'Top pattern'), border: const OutlineInputBorder()),
+              items: [
+                DropdownMenuItem<String?>(value: null, child: Text(tr(context, 'None'))),
+                for (final p in patterns) DropdownMenuItem<String?>(value: p.id, child: Text(p.name)),
+              ],
+              onChanged: (v) => setState(() => _topPattern = v),
+            ),
+            const VGap(Gap.md),
+            DropdownButtonFormField<String?>(
+              value: _pantPattern,
+              isExpanded: true,
+              decoration: InputDecoration(labelText: tr(context, 'Pant pattern'), border: const OutlineInputBorder()),
+              items: [
+                DropdownMenuItem<String?>(value: null, child: Text(tr(context, 'None'))),
+                for (final p in patterns) DropdownMenuItem<String?>(value: p.id, child: Text(p.name)),
+              ],
+              onChanged: (v) => setState(() => _pantPattern = v),
+            ),
+          ] else ...[
+            Text(tr(context, "Jobber's name"), style: _lblStyle(context)),
+            const VGap(Gap.xs),
+            DropdownButtonFormField<String>(
+              value: _jobberId,
+              isExpanded: true,
+              decoration: const InputDecoration(border: OutlineInputBorder()),
+              hint: Text(tr(context, 'Select name')),
+              items: [for (final j in jobbers) DropdownMenuItem(value: j.id, child: Text(j.name))],
+              onChanged: (v) => setState(() => _jobberId = v),
+            ),
+            TextButton.icon(onPressed: _addJobber, icon: const Icon(Icons.add, size: 18), label: Text(tr(context, 'Add name'))),
+          ],
           const VGap(Gap.sm),
           PhotoField(label: tr(context, 'Challan photo (optional)'), required: false, onChanged: (b) => _challanPhoto = b),
           const VGap(Gap.sm),

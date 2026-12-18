@@ -2,6 +2,7 @@ import { sb } from '@/lib/supabase/client';
 import { currentUid } from '@/lib/db/auth';
 import { workshopId } from '@/lib/db/workshop';
 import { uploadFile, newUuid, BUCKETS } from '@/lib/db/storage';
+import { asRates } from '@/lib/types';
 import {
   parseShopSettings,
   type FabricCat,
@@ -165,6 +166,9 @@ export interface ChallanDraft {
   returnDate: string | null;
   cuttingType: string;
   jobberId: string | null;
+  masterId?: string | null; // Factory: cutting master (worker) -> lots.master_id
+  patternTop?: string | null; // Factory: rate patterns -> lots.pattern_top / pattern_pant / rates
+  patternPant?: string | null;
   lengthInch: number | null;
   astar: string;
   topCut: number | null; // per-piece metres used for top (default 1.40)
@@ -202,6 +206,9 @@ async function createFactoryLot(
   lines: ChallanLineDraft[],
   photoUrl: string,
   sampleRequired = false,
+  masterId: string | null = null,
+  patternTop: string | null = null,
+  patternPant: string | null = null,
 ): Promise<string | null> {
   const colours: string[] = [];
   for (const l of lines) {
@@ -209,6 +216,22 @@ async function createFactoryLot(
   }
   const cno = challanNo.trim() || 'SH';
   const dno = designNo.trim() || cno;
+
+  // Copy each chosen pattern's rates (mirrors the app's _applyPatternRates) BEFORE the
+  // insert, so they go in with the lot. Shop can INSERT a lot but not UPDATE one (RLS),
+  // so a separate rates update would be silently dropped.
+  const rates: Record<string, number> = {};
+  const addRates = async (pid: string | null, garment: 'top' | 'pant') => {
+    if (!pid) return;
+    const { data } = await sb.from('patterns').select('rates').eq('id', pid).maybeSingle();
+    const r = asRates(data?.rates);
+    for (const dept of ['cut', 'stitch', 'trim', 'iron']) {
+      const v = r[`${dept}_${garment}`];
+      if (v != null && v > 0) rates[`${dept}_${garment}`] = v;
+    }
+  };
+  await addRates(patternTop, 'top');
+  await addRates(patternPant, 'pant');
 
   let lotId: string | null = null;
   for (let attempt = 0; attempt < 25; attempt++) {
@@ -223,6 +246,10 @@ async function createFactoryLot(
         photo_url: photoUrl,
         sample_required: sampleRequired,
         sample_status: sampleRequired ? 'pending' : 'none',
+        ...(masterId ? { master_id: masterId } : {}),
+        ...(patternTop ? { pattern_top: patternTop } : {}),
+        ...(patternPant ? { pattern_pant: patternPant } : {}),
+        ...(Object.keys(rates).length ? { rates } : {}),
       })
       .select('id')
       .single();
@@ -310,7 +337,7 @@ export async function createChallan(d: ChallanDraft): Promise<string> {
       return_date: d.returnDate || null,
       job_type: d.jobType,
       cutting_type: d.cuttingType.trim() || null,
-      jobber_id: d.jobberId,
+      jobber_id: isFactory ? null : d.jobberId,
       top_cut: d.topCut,
       bottom_cut: d.bottomCut,
       astar: d.astar.trim(),
@@ -346,7 +373,8 @@ export async function createChallan(d: ChallanDraft): Promise<string> {
   // it. The challan photo (if any) becomes the lot's image too. The challan stays
   // OPEN until the factory lot is completed — a DB trigger then closes it.
   if (isFactory) {
-    const lotId = await createFactoryLot(ws, challanNo, d.designNo, d.lines, photoPath, !!d.sampleRequired);
+    const lotId = await createFactoryLot(ws, challanNo, d.designNo, d.lines, photoPath, !!d.sampleRequired,
+      d.masterId ?? null, d.patternTop ?? null, d.patternPant ?? null);
     const { error: uErr } = await sb
       .from('raw_challan')
       .update({ lot_id: lotId })
