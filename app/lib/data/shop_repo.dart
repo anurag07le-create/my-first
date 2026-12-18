@@ -168,6 +168,9 @@ class ShopRepo {
     required String jobType, // outside | factory
     String? cuttingType,
     String? jobberId,
+    String? masterId, // Factory: cutting master (worker) -> lots.master_id
+    String? patternTop, // Factory: rate patterns -> lots.pattern_top / pattern_pant / rates
+    String? patternPant,
     num? topCut,
     num? bottomCut,
     String? astar,
@@ -229,7 +232,8 @@ class ShopRepo {
     // until that factory lot is completed — a DB trigger then closes it.
     if (isFactory) {
       final lotId = await _createFactoryLot(ws,
-          designNo: designNo, challanNo: chNo, lines: lines, photoUrl: photoPath ?? '', sampleRequired: sampleRequired);
+          designNo: designNo, challanNo: chNo, lines: lines, photoUrl: photoPath ?? '', sampleRequired: sampleRequired,
+          masterId: masterId, patternTop: patternTop, patternPant: patternPant);
       await sb.from('raw_challan').update({'lot_id': lotId}).eq('id', chId);
     }
   }
@@ -294,13 +298,32 @@ class ShopRepo {
   /// Create a Factory-side lot (lots + groups + lines) from challan lines so the
   /// cloth enters the stitching workflow without re-entry. Returns the lot id.
   Future<String?> _createFactoryLot(String ws,
-      {String? designNo, String? challanNo, required List<RawLineDraft> lines, String photoUrl = '', bool sampleRequired = false}) async {
+      {String? designNo, String? challanNo, required List<RawLineDraft> lines, String photoUrl = '', bool sampleRequired = false,
+      String? masterId, String? patternTop, String? patternPant}) async {
     final colours = <String>[];
     for (final l in lines) {
       if (l.colour.isNotEmpty && !colours.contains(l.colour)) colours.add(l.colour);
     }
     final cno = (challanNo == null || challanNo.isEmpty) ? 'SH' : challanNo;
     final dno = (designNo == null || designNo.isEmpty) ? cno : designNo;
+
+    // Copy each chosen pattern's rates (mirrors LotsRepo._applyPatternRates) BEFORE
+    // the insert, so they go in with the lot. Shop can INSERT a lot but not UPDATE
+    // one (RLS), so a separate rates update would be silently dropped.
+    final rates = <String, num>{};
+    Future<void> addRates(String? pid, String garment) async {
+      if (pid == null) return;
+      final row = await sb.from('patterns').select('rates').eq('id', pid).maybeSingle();
+      final r = asRates(row?['rates']);
+      for (final dept in ['cut', 'stitch', 'trim', 'iron']) {
+        final v = r['${dept}_$garment'];
+        if (v != null && v > 0) rates['${dept}_$garment'] = v;
+      }
+    }
+
+    await addRates(patternTop, 'top');
+    await addRates(patternPant, 'pant');
+
     Map<String, dynamic>? lotRow;
     for (var attempt = 0; attempt < 25; attempt++) {
       final suffix = attempt == 0 ? '' : '-S$attempt';
@@ -313,6 +336,10 @@ class ShopRepo {
           'photo_url': photoUrl,
           'sample_required': sampleRequired,
           'sample_status': sampleRequired ? 'pending' : 'none',
+          if (masterId != null) 'master_id': masterId,
+          if (patternTop != null) 'pattern_top': patternTop,
+          if (patternPant != null) 'pattern_pant': patternPant,
+          if (rates.isNotEmpty) 'rates': rates,
         }).select().single();
         break;
       } on PostgrestException catch (e) {
