@@ -54,10 +54,9 @@ export function NewChallanDialog({ open, onClose, onSaved }: { open: boolean; on
   const [jobBusy, setJobBusy] = useState(false);
   const [lengthInch, setLengthInch] = useState('');
   const [astar, setAstar] = useState('');
-  const [topInwardId, setTopInwardId] = useState('');
-  const [bottomInwardId, setBottomInwardId] = useState('');
-  const [topPer, setTopPer] = useState(String(DEFAULT_PER_PIECE.top));
-  const [bottomPer, setBottomPer] = useState(String(DEFAULT_PER_PIECE.bottom));
+  const [topIds, setTopIds] = useState<string[]>([]); // selected top inwards (each its own block)
+  const [botIds, setBotIds] = useState<string[]>([]);
+  const [pers, setPers] = useState<Record<string, string>>({}); // `${cat}:${inwardId}` -> cut (m/pc)
   const [useM, setUseM] = useState<Record<string, string>>({}); // rawLotId -> "metres to use"
   const [challanPhoto, setChallanPhoto] = useState<Blob | null>(null); // optional, both job types
   const [challanPhotoPreview, setChallanPhotoPreview] = useState<string | null>(null);
@@ -79,10 +78,9 @@ export function NewChallanDialog({ open, onClose, onSaved }: { open: boolean; on
     setNewJobber('');
     setLengthInch('');
     setAstar('');
-    setTopInwardId('');
-    setBottomInwardId('');
-    setTopPer(String(DEFAULT_PER_PIECE.top));
-    setBottomPer(String(DEFAULT_PER_PIECE.bottom));
+    setTopIds([]);
+    setBotIds([]);
+    setPers({});
     setUseM({});
     setChallanPhoto(null);
     setChallanPhotoPreview(null);
@@ -153,8 +151,13 @@ export function NewChallanDialog({ open, onClose, onSaved }: { open: boolean; on
     return out;
   };
 
-  const topLines = useMemo(() => buildLines(topInwardId, 'top', topPer), [topInwardId, topPer, lotsByInward, used, useM]); // eslint-disable-line
-  const botLines = useMemo(() => buildLines(bottomInwardId, 'bottom', bottomPer), [bottomInwardId, bottomPer, lotsByInward, used, useM]); // eslint-disable-line
+  const perOf = (cat: FabricCat, id: string): string => pers[`${cat}:${id}`] ?? String(DEFAULT_PER_PIECE[cat]);
+  const setPerOf = (cat: FabricCat, id: string) => (raw: string) => {
+    if (/^\d*\.?\d{0,2}$/.test(raw)) setPers((s) => ({ ...s, [`${cat}:${id}`]: raw }));
+  };
+
+  const topLines = useMemo(() => topIds.flatMap((id) => buildLines(id, 'top', perOf('top', id))), [topIds, pers, lotsByInward, used, useM]); // eslint-disable-line
+  const botLines = useMemo(() => botIds.flatMap((id) => buildLines(id, 'bottom', perOf('bottom', id))), [botIds, pers, lotsByInward, used, useM]); // eslint-disable-line
 
   const totalPcs = [...topLines, ...botLines].reduce((a, l) => a + l.pieces, 0);
 
@@ -174,10 +177,6 @@ export function NewChallanDialog({ open, onClose, onSaved }: { open: boolean; on
     } finally {
       setJobBusy(false);
     }
-  };
-
-  const setPer = (set: (s: string) => void) => (raw: string) => {
-    if (/^\d*\.?\d{0,2}$/.test(raw)) set(raw);
   };
 
   const save = async () => {
@@ -208,8 +207,8 @@ export function NewChallanDialog({ open, onClose, onSaved }: { open: boolean; on
         patternPant: isFactory ? pantPattern || null : null,
         lengthInch: lengthInch ? parseFloat(lengthInch) : null,
         astar,
-        topCut: topLines.length ? parseFloat(topPer) : null,
-        bottomCut: botLines.length ? parseFloat(bottomPer) : null,
+        topCut: topLines.length ? topLines[0].metresPerPiece : null,
+        bottomCut: botLines.length ? botLines[0].metresPerPiece : null,
         challanPhoto,
         sampleRequired: jobType === 'factory' && sampleRequired,
         lines,
@@ -223,39 +222,59 @@ export function NewChallanDialog({ open, onClose, onSaved }: { open: boolean; on
     }
   };
 
-  const MaterialSection = ({
-    title,
-    options,
-    value,
-    onPick,
-    per,
-    onPer,
-  }: {
-    title: string;
-    options: { value: string; label: string }[];
-    value: string;
-    onPick: (v: string) => void;
-    per: string;
-    onPer: (v: string) => void;
-  }) => {
-    const perNum = parseFloat(per);
-    const sel = value ? lotsOf(value) : [];
+  // Rendered via plain function calls (not as components) so inputs keep focus across re-renders.
+  const renderSide = (
+    cat: FabricCat,
+    title: string,
+    addLabel: string,
+    options: { value: string; label: string }[],
+    ids: string[],
+    setIds: (f: (s: string[]) => string[]) => void,
+  ) => {
+    const labelOf = (id: string) => options.find((o) => o.value === id)?.label ?? id;
+    const available = options.filter((o) => !ids.includes(o.value));
     return (
       <div className="rounded-lg border border-line p-3">
         <h4 className="mb-2 font-head text-sm font-bold text-ink">{title}</h4>
-        {options.length === 0 ? (
+        {options.length === 0 && ids.length === 0 ? (
           <p className="text-sm text-muted">{t('No cloth in hand for this.')}</p>
         ) : (
-          <>
-            <div className="flex items-end gap-2">
-              <div className="flex-1">
-                <Select value={value} onChange={(e) => onPick(e.target.value)} placeholder={t('None')} options={options} />
-              </div>
-              <div className="w-24">
-                <Input label={t('Cut (m/pc)')} inputMode="decimal" value={per} onChange={(e) => onPer(e.target.value)} />
-              </div>
-            </div>
-            {sel.length > 0 && (
+          <div className="space-y-3">
+            {ids.map((id) => renderBlock(cat, id, labelOf(id), () => setIds((s) => s.filter((x) => x !== id))))}
+            {available.length > 0 && (
+              <Select
+                key={`add-${cat}-${ids.length}`}
+                value=""
+                onChange={(e) => {
+                  const v = e.target.value;
+                  if (v) setIds((s) => (s.includes(v) ? s : [...s, v]));
+                }}
+                placeholder={`+ ${addLabel}`}
+                options={available}
+              />
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const renderBlock = (cat: FabricCat, id: string, label: string, onRemove: () => void) => {
+    const per = perOf(cat, id);
+    const perNum = parseFloat(per);
+    const sel = lotsOf(id);
+    return (
+      <div key={`${cat}:${id}`} className="rounded-lg border border-line p-3">
+        <div className="flex items-end gap-2">
+          <div className="min-w-0 flex-1 truncate pb-3 text-sm font-semibold text-ink">{label}</div>
+          <div className="w-24">
+            <Input label={t('Cut (m/pc)')} inputMode="decimal" value={per} onChange={(e) => setPerOf(cat, id)(e.target.value)} />
+          </div>
+          <Button type="button" variant="outline" className="h-11" onClick={onRemove} aria-label={t('Remove')}>
+            ✕
+          </Button>
+        </div>
+        {sel.length > 0 && (
               <div className="mt-3 space-y-3">
                 {sel.map((lot) => {
                   const bal = balance(lot);
@@ -297,8 +316,6 @@ export function NewChallanDialog({ open, onClose, onSaved }: { open: boolean; on
                 })}
               </div>
             )}
-          </>
-        )}
       </div>
     );
   };
@@ -421,8 +438,8 @@ export function NewChallanDialog({ open, onClose, onSaved }: { open: boolean; on
           onPicked={(blob, preview) => { setChallanPhoto(blob); setChallanPhotoPreview(preview); }}
         />
 
-        <MaterialSection title={t('Top material')} options={topOptions} value={topInwardId} onPick={setTopInwardId} per={topPer} onPer={setPer(setTopPer)} />
-        <MaterialSection title={t('Bottom material')} options={botOptions} value={bottomInwardId} onPick={setBottomInwardId} per={bottomPer} onPer={setPer(setBottomPer)} />
+        {renderSide('top', t('Top material'), t('Add top material'), topOptions, topIds, setTopIds)}
+        {renderSide('bottom', t('Bottom material'), t('Add bottom material'), botOptions, botIds, setBotIds)}
 
         {err && <p className="text-sm font-medium text-danger">{err}</p>}
         <p className="text-xs text-muted">{SIZE_LABELS.join(' / ')} — {t('pieces are split as evenly as possible, earlier sizes first.')}</p>
