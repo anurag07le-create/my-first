@@ -495,11 +495,12 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
   String? _masterId; // Factory: cutting master (a worker)
   String? _topPattern; // Factory: top / pant rate patterns
   String? _pantPattern;
-  String? _topInwardId;
-  String? _bottomInwardId;
-  final _topPer = TextEditingController(text: '1.40');
-  final _bottomPer = TextEditingController(text: '1.45');
-  final Map<String, TextEditingController> _useM = {}; // per-lot "metres to use"
+  // Selected inwards per side. Each one is its own material block (a widget that
+  // owns its Cut + "metres to use" controllers); the parent only reads them at
+  // submit and never rebuilds on keystrokes.
+  final List<String> _topInwardIds = [];
+  final List<String> _bottomInwardIds = [];
+  final Map<String, GlobalKey<_MaterialBlockState>> _blockKeys = {};
   Uint8List? _challanPhoto; // optional; shown on the card/PDF (Factory: also the lot)
   bool _sampleRequired = false; // Factory: hold the lot in cutting until sample approved
   bool _busy = false;
@@ -509,50 +510,53 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
     _design.dispose();
     _astar.dispose();
     _length.dispose();
-    _topPer.dispose();
-    _bottomPer.dispose();
-    for (final c in _useM.values) {
-      c.dispose();
-    }
     super.dispose();
   }
 
-  TextEditingController _useCtrl(String lotId) => _useM.putIfAbsent(lotId, () => TextEditingController());
-  num? _useMetresFor(String lotId) {
-    final v = num.tryParse(_useM[lotId]?.text.trim() ?? '');
-    return (v != null && v > 0) ? v : null;
-  }
-
   /// lots grouped by inward for one category, with remaining balance.
-  Map<String, List<RawLot>> _groups(List<RawLot> lots, Map<String, num> bal, String cat, String? keepId) {
+  Map<String, List<RawLot>> _groups(List<RawLot> lots, Map<String, num> bal, String cat, List<String> keepIds) {
     final g = <String, List<RawLot>>{};
     for (final lot in lots) {
       if ((lot.fabric?.cat ?? 'top') != cat) continue;
       final remaining = bal[lot.id] ?? 0;
-      if (remaining <= 0.001 && lot.inwardId != keepId) continue;
+      if (remaining <= 0.001 && !keepIds.contains(lot.inwardId)) continue;
       g.putIfAbsent(lot.inwardId, () => []).add(lot);
     }
     return g;
   }
 
-  List<RawLineDraft> _linesFor(List<RawLot>? group, String cat, num per, Map<String, num> bal) {
+  GlobalKey<_MaterialBlockState> _keyFor(String cat, String inwardId) =>
+      _blockKeys.putIfAbsent('$cat:$inwardId', () => GlobalKey<_MaterialBlockState>());
+
+  /// Lines from every selected inward on one side, read from the blocks' own controllers.
+  List<RawLineDraft> _sideLines(String cat, List<String> ids) {
     final out = <RawLineDraft>[];
-    if (group == null || per <= 0) return out;
-    for (final lot in group) {
-      final p = cutPlan(bal[lot.id] ?? 0, per, useMetres: _useMetresFor(lot.id));
-      if (p.total < 1) continue;
-      out.add(RawLineDraft(
-        rawLotId: lot.id,
-        colour: lot.colour,
-        cat: cat,
-        metresUsed: p.used,
-        metresPerPiece: per,
-        sizes: p.sizes,
-        pieces: p.total,
-        leftM: p.left,
-      ));
+    for (final id in ids) {
+      final st = _blockKeys['$cat:$id']?.currentState;
+      if (st != null) out.addAll(st.buildLines());
     }
     return out;
+  }
+
+  /// Cut value of the first selected block on a side (for the challan header).
+  num? _firstCut(String cat, List<String> ids) {
+    for (final id in ids) {
+      final st = _blockKeys['$cat:$id']?.currentState;
+      if (st != null) return st.per;
+    }
+    return null;
+  }
+
+  void _addInward(String cat, List<String> ids, String? id) {
+    if (id == null || ids.contains(id)) return;
+    setState(() => ids.add(id));
+  }
+
+  void _removeInward(String cat, List<String> ids, String id) {
+    setState(() {
+      ids.remove(id);
+      _blockKeys.remove('$cat:$id');
+    });
   }
 
   Future<void> _save(List<RawLineDraft> lines, num? topPer, num? bottomPer) async {
@@ -619,16 +623,8 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
     final workers = ref.watch(workersProvider).valueOrNull ?? const [];
     final masters = workers.where((w) => w.isActive && w.types.contains(WorkType.cut)).toList();
     final patterns = ref.watch(patternsProvider).valueOrNull ?? const [];
-    final topGroups = _groups(lots, bal, 'top', _topInwardId);
-    final bottomGroups = _groups(lots, bal, 'bottom', _bottomInwardId);
-    final topGroup = _topInwardId == null ? null : topGroups[_topInwardId];
-    final bottomGroup = _bottomInwardId == null ? null : bottomGroups[_bottomInwardId];
-    final topPer = num.tryParse(_topPer.text.trim()) ?? 0;
-    final bottomPer = num.tryParse(_bottomPer.text.trim()) ?? 0;
-    final lines = [
-      ..._linesFor(topGroup, 'top', topPer, bal),
-      ..._linesFor(bottomGroup, 'bottom', bottomPer, bal),
-    ];
+    final topGroups = _groups(lots, bal, 'top', _topInwardIds);
+    final bottomGroups = _groups(lots, bal, 'bottom', _bottomInwardIds);
 
     return Scaffold(
       appBar: AppBar(title: Text(tr(context, 'New stock challan'))),
@@ -723,45 +719,34 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
           Text(tr(context, 'Pick the cloth to hand out. Add Top, Bottom, or both.'),
               style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13)),
           const VGap(Gap.md),
-          _materialSection(
+          _materialSide(
             context: context,
+            cat: 'top',
             title: tr(context, 'Top material'),
+            addLabel: tr(context, 'Add top material'),
+            perLabel: tr(context, 'Top cut (metres per piece)'),
+            defaultPer: '1.40',
+            ids: _topInwardIds,
             groups: topGroups,
             bal: bal,
-            selectedId: _topInwardId,
-            onPick: (v) => setState(() => _topInwardId = v),
-            perCtrl: _topPer,
-            perLabel: tr(context, 'Top cut (metres per piece)'),
-            group: topGroup,
-            per: topPer,
           ),
           const VGap(Gap.md),
-          _materialSection(
+          _materialSide(
             context: context,
+            cat: 'bottom',
             title: tr(context, 'Bottom material'),
+            addLabel: tr(context, 'Add bottom material'),
+            perLabel: tr(context, 'Bottom cut (metres per piece)'),
+            defaultPer: '1.45',
+            ids: _bottomInwardIds,
             groups: bottomGroups,
             bal: bal,
-            selectedId: _bottomInwardId,
-            onPick: (v) => setState(() => _bottomInwardId = v),
-            perCtrl: _bottomPer,
-            perLabel: tr(context, 'Bottom cut (metres per piece)'),
-            group: bottomGroup,
-            per: bottomPer,
           ),
-          const VGap(Gap.md),
-          if (lines.isNotEmpty)
-            Align(
-              alignment: Alignment.centerRight,
-              child: Text('${tr(context, 'Total')}: ${lines.fold<int>(0, (a, l) => a + l.pieces)} ${tr(context, 'pcs')}',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
-            ),
           const VGap(Gap.md),
           GradientButton(
             label: tr(context, 'Save stock challan'),
             busy: _busy,
-            onPressed: (_busy || lines.isEmpty)
-                ? null
-                : () => _save(lines, topGroup != null ? topPer : null, bottomGroup != null ? bottomPer : null),
+            onPressed: _busy ? null : _submit,
           ),
           const VGap(Gap.xl),
         ],
@@ -769,83 +754,60 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
     );
   }
 
-  Widget _materialSection({
+  /// Reads the blocks' controllers (no rebuild needed) and saves.
+  void _submit() {
+    final lines = [
+      ..._sideLines('top', _topInwardIds),
+      ..._sideLines('bottom', _bottomInwardIds),
+    ];
+    _save(lines, _firstCut('top', _topInwardIds), _firstCut('bottom', _bottomInwardIds));
+  }
+
+  Widget _materialSide({
     required BuildContext context,
+    required String cat,
     required String title,
+    required String addLabel,
+    required String perLabel,
+    required String defaultPer,
+    required List<String> ids,
     required Map<String, List<RawLot>> groups,
     required Map<String, num> bal,
-    required String? selectedId,
-    required ValueChanged<String?> onPick,
-    required TextEditingController perCtrl,
-    required String perLabel,
-    required List<RawLot>? group,
-    required num per,
   }) {
+    final available = groups.entries.where((e) => !ids.contains(e.key)).toList();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(title, style: _lblStyle(context)),
       const VGap(Gap.xs),
-      DropdownButtonFormField<String>(
-        value: selectedId,
-        isExpanded: true,
-        decoration: const InputDecoration(border: OutlineInputBorder()),
-        hint: Text(tr(context, 'Select lot (optional)')),
-        items: [
-          const DropdownMenuItem<String>(value: null, child: Text('—')),
-          for (final e in groups.entries)
-            DropdownMenuItem(value: e.key, child: Text(_groupLabel(e.value, bal), overflow: TextOverflow.ellipsis)),
-        ],
-        onChanged: onPick,
-      ),
-      if (group != null) ...[
-        const VGap(Gap.sm),
-        TextField(
-          controller: perCtrl,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          onChanged: (_) => setState(() {}),
-          decoration: InputDecoration(labelText: perLabel, border: const OutlineInputBorder()),
-        ),
-        const VGap(Gap.sm),
-        for (final lot in group) _planRow(context, lot, bal[lot.id] ?? 0, per),
-      ],
-    ]);
-  }
-
-  Widget _planRow(BuildContext context, RawLot lot, num balance, num per) {
-    final p = cutPlan(balance, per, useMetres: _useMetresFor(lot.id));
-    return Padding(
-      padding: const EdgeInsets.only(bottom: Gap.sm),
-      child: AppCard(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-            Text(lot.colour.isEmpty ? tr(context, 'Colour') : lot.colour, style: const TextStyle(fontWeight: FontWeight.w700)),
-            Text('${metres(balance)} m ${tr(context, 'left')}', style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
-          ]),
-          const VGap(Gap.sm),
-          TextField(
-            controller: _useCtrl(lot.id),
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(
-              labelText: tr(context, 'Metres to use (optional)'),
-              hintText: tr(context, 'whole lot'),
-              border: const OutlineInputBorder(),
-              isDense: true,
+      for (final id in ids)
+        if (groups[id] != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: Gap.md),
+            child: _MaterialBlock(
+              key: _keyFor(cat, id),
+              cat: cat,
+              label: _groupLabel(groups[id]!, bal),
+              perLabel: perLabel,
+              defaultPer: defaultPer,
+              group: groups[id]!,
+              bal: bal,
+              onRemove: () => _removeInward(cat, ids, id),
             ),
           ),
-          const VGap(Gap.sm),
-          if (per <= 0)
-            Text(tr(context, 'Enter the metres per piece.'), style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant))
-          else if (p.total < 1)
-            Text(tr(context, 'Not enough cloth for one piece.'), style: const TextStyle(color: AppColors.danger))
-          else ...[
-            Text('M ${p.sizes[0]} · L ${p.sizes[1]} · XL ${p.sizes[2]} · XXL ${p.sizes[3]} = ${p.total} ${tr(context, 'pieces')}',
-                style: const TextStyle(fontWeight: FontWeight.w700)),
-            Text('${metres(p.used)} m ${tr(context, 'used')} · ${metres(p.left)} m ${tr(context, 'cloth left')}',
-                style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13)),
+      if (available.isNotEmpty)
+        DropdownButtonFormField<String>(
+          // Re-keyed on the selection count so the control resets to the hint after each pick.
+          key: ValueKey('add-$cat-${ids.length}'),
+          value: null,
+          isExpanded: true,
+          decoration: const InputDecoration(border: OutlineInputBorder()),
+          hint: Text('+ $addLabel'),
+          items: [
+            for (final e in available)
+              DropdownMenuItem(value: e.key, child: Text(_groupLabel(e.value, bal), overflow: TextOverflow.ellipsis)),
           ],
-        ]),
-      ),
-    );
+          onChanged: (v) => _addInward(cat, ids, v),
+        ),
+    ]);
   }
 
   String _groupLabel(List<RawLot> group, Map<String, num> bal) {
@@ -904,6 +866,147 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
 }
 
 // ---------------------------------------------------------------------------
+/// One selected stock inward on the new-challan form. Owns its Cut controller and
+/// the per-lot "Metres to use" controllers and rebuilds ONLY itself while typing,
+/// so the parent form never rebuilds (and fields keep focus).
+class _MaterialBlock extends StatefulWidget {
+  final String cat;
+  final String label;
+  final String perLabel;
+  final String defaultPer;
+  final List<RawLot> group;
+  final Map<String, num> bal;
+  final VoidCallback onRemove;
+  const _MaterialBlock({
+    super.key,
+    required this.cat,
+    required this.label,
+    required this.perLabel,
+    required this.defaultPer,
+    required this.group,
+    required this.bal,
+    required this.onRemove,
+  });
+  @override
+  State<_MaterialBlock> createState() => _MaterialBlockState();
+}
+
+class _MaterialBlockState extends State<_MaterialBlock> {
+  late final TextEditingController _perCtrl = TextEditingController(text: widget.defaultPer);
+  final Map<String, TextEditingController> _useM = {};
+
+  @override
+  void dispose() {
+    _perCtrl.dispose();
+    for (final c in _useM.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  num get per => num.tryParse(_perCtrl.text.trim()) ?? 0;
+
+  TextEditingController _useCtrl(String lotId) => _useM.putIfAbsent(lotId, () => TextEditingController());
+  num? _useMetresFor(String lotId) {
+    final v = num.tryParse(_useM[lotId]?.text.trim() ?? '');
+    return (v != null && v > 0) ? v : null;
+  }
+
+  /// Read by the parent at submit time.
+  List<RawLineDraft> buildLines() {
+    final out = <RawLineDraft>[];
+    final p0 = per;
+    if (p0 <= 0) return out;
+    for (final lot in widget.group) {
+      final p = cutPlan(widget.bal[lot.id] ?? 0, p0, useMetres: _useMetresFor(lot.id));
+      if (p.total < 1) continue;
+      out.add(RawLineDraft(
+        rawLotId: lot.id,
+        colour: lot.colour,
+        cat: widget.cat,
+        metresUsed: p.used,
+        metresPerPiece: p0,
+        sizes: p.sizes,
+        pieces: p.total,
+        leftM: p.left,
+      ));
+    }
+    return out;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant);
+    return Container(
+      padding: const EdgeInsets.all(Gap.sm),
+      decoration: BoxDecoration(
+        border: Border.all(color: Theme.of(context).dividerColor),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(child: Text(widget.label, style: const TextStyle(fontWeight: FontWeight.w700))),
+          IconButton(
+            tooltip: tr(context, 'Remove'),
+            icon: const Icon(Icons.close),
+            onPressed: widget.onRemove,
+          ),
+        ]),
+        const VGap(Gap.sm),
+        TextField(
+          key: ValueKey('per-${widget.cat}-${widget.group.first.inwardId}'),
+          controller: _perCtrl,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          onChanged: (_) => setState(() {}), // local rebuild only
+          decoration: InputDecoration(labelText: widget.perLabel, border: const OutlineInputBorder()),
+        ),
+        const VGap(Gap.sm),
+        for (final lot in widget.group) _planRow(context, lot, widget.bal[lot.id] ?? 0, muted),
+      ]),
+    );
+  }
+
+  Widget _planRow(BuildContext context, RawLot lot, num balance, TextStyle muted) {
+    final per = this.per;
+    final p = cutPlan(balance, per, useMetres: _useMetresFor(lot.id));
+    return Padding(
+      padding: const EdgeInsets.only(bottom: Gap.sm),
+      child: AppCard(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            Text(lot.colour.isEmpty ? tr(context, 'Colour') : lot.colour, style: const TextStyle(fontWeight: FontWeight.w700)),
+            Text('${metres(balance)} m ${tr(context, 'left')}', style: muted),
+          ]),
+          const VGap(Gap.sm),
+          TextField(
+            key: ValueKey('use-${lot.id}'),
+            controller: _useCtrl(lot.id),
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            onChanged: (_) => setState(() {}), // local rebuild only
+            decoration: InputDecoration(
+              labelText: tr(context, 'Metres to use (optional)'),
+              hintText: tr(context, 'whole lot'),
+              border: const OutlineInputBorder(),
+              isDense: true,
+            ),
+          ),
+          const VGap(Gap.sm),
+          if (per <= 0)
+            Text(tr(context, 'Enter the metres per piece.'), style: muted)
+          else if (p.total < 1)
+            Text(tr(context, 'Not enough cloth for one piece.'), style: const TextStyle(color: AppColors.danger))
+          else ...[
+            Text('M ${p.sizes[0]} · L ${p.sizes[1]} · XL ${p.sizes[2]} · XXL ${p.sizes[3]} = ${p.total} ${tr(context, 'pieces')}',
+                style: const TextStyle(fontWeight: FontWeight.w700)),
+            Text('${metres(p.used)} m ${tr(context, 'used')} · ${metres(p.left)} m ${tr(context, 'cloth left')}',
+                style: muted.copyWith(fontSize: 13)),
+          ],
+        ]),
+      ),
+    );
+  }
+}
+
 class ReceiveGoodsScreen extends ConsumerStatefulWidget {
   final RawChallan challan;
   const ReceiveGoodsScreen({super.key, required this.challan});
