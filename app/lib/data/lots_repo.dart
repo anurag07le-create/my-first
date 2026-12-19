@@ -40,6 +40,17 @@ class LotsRepo {
       .stream(primaryKey: ['id'])
       .map((rows) => rows.map(LotLine.fromMap).where((x) => x.isPending).toList());
 
+  /// Every line a worker is assigned to (stitching / trimming / packing).
+  /// Live; filtered client-side because realtime streams can't take an OR filter.
+  Stream<List<LotLine>> linesForWorker(String workerId) => sb
+      .from('lot_lines')
+      .stream(primaryKey: ['id'])
+      .map((rows) => rows
+          .where((r) =>
+              r['jobber_id'] == workerId || r['trimmer_id'] == workerId || r['packer_id'] == workerId)
+          .map(LotLine.fromMap)
+          .toList());
+
   Future<List<LotGroup>> groups(String lotId) async {
     final rows = await sb.from('lot_groups').select().eq('lot_id', lotId).order('idx');
     return (rows as List).map((e) => LotGroup.fromMap(e)).toList();

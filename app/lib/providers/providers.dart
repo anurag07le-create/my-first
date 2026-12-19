@@ -59,6 +59,10 @@ final lotActivityProvider = StreamProvider.family<List<ActivityEvent>, String>(
 /// Lines (across all lots) submitted by a worker and awaiting admin approval.
 final pendingLinesProvider = StreamProvider<List<LotLine>>((ref) => ref.read(lotsRepo).pendingLines());
 
+/// All lines assigned to one worker (for the worker profile).
+final workerLinesProvider = StreamProvider.family<List<LotLine>, String>(
+    (ref, workerId) => ref.read(lotsRepo).linesForWorker(workerId));
+
 /// The logged-in worker's own payable worker id (find-or-create by login).
 final myWorkerIdProvider = FutureProvider<String?>((ref) => ref.read(lotsRepo).ensureMyWorker());
 
