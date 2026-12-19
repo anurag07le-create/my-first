@@ -9,6 +9,7 @@ import 'package:my_first/features/common/widgets.dart';
 import 'package:my_first/models/worker.dart';
 import 'package:my_first/providers/providers.dart';
 
+import 'worker_detail_screen.dart';
 import 'worker_form_screen.dart';
 
 /// People directory: worker cards with photo, phone, work types.
@@ -78,6 +79,10 @@ class PeopleScreen extends ConsumerWidget {
             separatorBuilder: (_, __) => const VGap(Gap.md),
             itemBuilder: (_, i) => _WorkerCard(
               worker: list[i],
+              onOpen: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => WorkerDetailScreen(workerId: list[i].id))),
               onEdit: () => Navigator.push(
                   context,
                   MaterialPageRoute(
@@ -93,15 +98,18 @@ class PeopleScreen extends ConsumerWidget {
 
 class _WorkerCard extends StatelessWidget {
   final Worker worker;
+  final VoidCallback onOpen;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
-  const _WorkerCard({required this.worker, required this.onEdit, required this.onDelete});
+  const _WorkerCard(
+      {required this.worker, required this.onOpen, required this.onEdit, required this.onDelete});
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final w = worker;
     return AppCard(
+      onTap: onOpen,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

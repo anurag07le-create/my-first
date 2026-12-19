@@ -92,6 +92,16 @@ export function usePendingLines() {
   });
 }
 
+/** Every line a worker is assigned to (stitching / trimming / packing). */
+export function useWorkerLines(workerId?: string) {
+  return useRealtimeList<LotLine>({
+    table: 'lot_lines',
+    parse: parseLotLine,
+    where: (x) => !!workerId && (x.jobberId === workerId || x.trimmerId === workerId || x.packerId === workerId),
+    enabled: !!workerId,
+  });
+}
+
 export function useAdvances() {
   return useRealtimeList<Advance>({
     table: 'advances',

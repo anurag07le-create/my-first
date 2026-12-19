@@ -5,6 +5,7 @@ import { uploadFile, BUCKETS } from '@/lib/db/storage';
 import {
   asRates,
   parseLot,
+  parseLotLine,
   parseLotGroup,
   type Lot,
   type LotDraft,
@@ -20,6 +21,16 @@ export async function lotById(id: string): Promise<Lot> {
   const { data, error } = await sb.from('lots').select('*').eq('id', id).single();
   if (error) throw error;
   return parseLot(data);
+}
+
+/** Every line a worker is assigned to (jobber / trimmer / packer). */
+export async function linesForWorker(workerId: string): Promise<LotLine[]> {
+  const { data, error } = await sb
+    .from('lot_lines')
+    .select('*')
+    .or(`jobber_id.eq.${workerId},trimmer_id.eq.${workerId},packer_id.eq.${workerId}`);
+  if (error) throw error;
+  return (data ?? []).map(parseLotLine);
 }
 
 export async function lotGroups(lotId: string): Promise<LotGroup[]> {

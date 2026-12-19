@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Avatar } from '@/components/ui/Avatar';
@@ -20,6 +21,7 @@ import { WorkerFormDialog } from './_WorkerForm';
 
 export default function TeamPage() {
   const t = useT();
+  const router = useRouter();
   const toast = useToast();
   const workers = useWorkers();
   const [formOpen, setFormOpen] = useState(false);
@@ -118,7 +120,7 @@ export default function TeamPage() {
         columns={columns}
         rows={workers.data ?? []}
         keyFn={(w) => w.id}
-        onRowClick={openEdit}
+        onRowClick={(w) => router.push('/admin/team/' + w.id)}
         mobileCard={mobileCard}
         empty={
           <EmptyState
