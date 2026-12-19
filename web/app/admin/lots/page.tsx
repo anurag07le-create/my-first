@@ -4,11 +4,12 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useLots, useWorkerMap } from '@/lib/hooks/data';
+import { useRealtimeList } from '@/lib/hooks/useRealtime';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { useT } from '@/lib/i18n/context';
 import { lotLabel } from '@/lib/format';
 import { BUCKETS } from '@/lib/db/storage';
-import { readOnly, type Lot } from '@/lib/types';
+import { readOnly, parseLotLine, type Lot, type LotLine } from '@/lib/types';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { SearchBar } from '@/components/ui/SearchBar';
 import { Button } from '@/components/ui/Button';
@@ -38,7 +39,17 @@ export default function LotsPage() {
   const { profile } = useAuth();
   const { data, loading, error, reload } = useLots();
   const workers = useWorkerMap();
+  const lines = useRealtimeList<LotLine>({ table: 'lot_lines', parse: parseLotLine });
   const [q, setQ] = useState('');
+
+  // Earliest started stage per lot (0 = nothing started yet → "Open").
+  const stageByLot = useMemo(() => {
+    const m: Record<string, number> = {};
+    for (const l of lines.data) {
+      if (l.stage >= 1) m[l.lotId] = m[l.lotId] === undefined ? l.stage : Math.min(m[l.lotId], l.stage);
+    }
+    return m;
+  }, [lines.data]);
 
   const all = useMemo(() => data ?? [], [data]);
   const list = useMemo(() => all.filter((l) => matches(l, q)), [all, q]);
@@ -67,7 +78,7 @@ export default function LotsPage() {
       render: (l) => <span className="text-muted">{(l.masterId && workers[l.masterId]?.fullName) || '—'}</span>,
     },
     { key: 'invoice', header: t('Invoice'), render: (l) => l.invoiceNo || '—' },
-    { key: 'status', header: t('Status'), render: (l) => <LotStatus lot={l} /> },
+    { key: 'status', header: t('Status'), render: (l) => <LotStatus lot={l} stage={stageByLot[l.id] ?? 0} /> },
   ];
 
   const mobileCard = (l: Lot) => {
@@ -83,7 +94,7 @@ export default function LotsPage() {
           </div>
           {master && <div className="truncate text-[13px] text-muted">{`${t('cut by')} ${master}`}</div>}
         </div>
-        <LotStatus lot={l} />
+        <LotStatus lot={l} stage={stageByLot[l.id] ?? 0} />
         <IconChevronRight size={18} className="shrink-0 text-muted" />
       </Card>
     );
