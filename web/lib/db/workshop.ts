@@ -21,3 +21,8 @@ export async function setWorkshopName(id: string, name: string): Promise<void> {
   const { error } = await sb.from('workshops').update({ name }).eq('id', id);
   if (error) throw error;
 }
+
+export async function setMaxActiveLots(id: string, max: number): Promise<void> {
+  const { error } = await sb.from('workshops').update({ max_active_lots: max }).eq('id', id);
+  if (error) throw error;
+}

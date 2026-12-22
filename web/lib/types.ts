@@ -129,9 +129,15 @@ export interface Workshop {
   id: string;
   name: string;
   logoUrl: string | null;
+  maxActiveLots: number; // lots one worker may hold at once (patch-036)
 }
 export function parseWorkshop(m: Record<string, any>): Workshop {
-  return { id: m.id, name: m.name ?? '', logoUrl: m.logo_url ?? null };
+  return {
+    id: m.id,
+    name: m.name ?? '',
+    logoUrl: m.logo_url ?? null,
+    maxActiveLots: Number(m.max_active_lots ?? 2),
+  };
 }
 
 // --------------------------------- Profile ----------------------------------

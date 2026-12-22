@@ -1119,20 +1119,21 @@ class _ReceiveSectionState extends State<_ReceiveSection> {
 
   Future<void> _submit() async {
     final q = int.tryParse(_qty.text.trim());
-    if (q == null || q < 0 || q > widget.max) {
-      setState(() => _error = 'Enter a number from 0 to ${widget.max}');
+    if (q == null || q < 0) {
+      setState(() => _error = tr(context, 'Enter the pieces received'));
       return;
     }
     final reason = _reason.text.trim();
-    if (q < widget.max && reason.isEmpty) {
-      setState(() => _error = tr(context, 'Please give a reason for the missing pieces'));
+    if (q != widget.max && reason.isEmpty) {
+      setState(() => _error = tr(context,
+          q < widget.max ? 'Please give a reason for the missing pieces' : 'Please give a reason for the extra pieces'));
       return;
     }
     setState(() {
       _error = null;
       _busy = true;
     });
-    await widget.onSubmit(q, q < widget.max ? reason : null);
+    await widget.onSubmit(q, q != widget.max ? reason : null);
     if (mounted) setState(() => _busy = false);
   }
 
@@ -1150,7 +1151,6 @@ class _ReceiveSectionState extends State<_ReceiveSection> {
       );
     }
     final q = int.tryParse(_qty.text.trim());
-    final fewer = q != null && q < widget.max;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1159,17 +1159,20 @@ class _ReceiveSectionState extends State<_ReceiveSection> {
           keyboardType: TextInputType.number,
           inputFormatters: [FilteringTextInputFormatter.digitsOnly],
           decoration: InputDecoration(
-            labelText: 'Pieces received (max ${widget.max})',
+            labelText: 'Pieces received (expected ${widget.max})',
             border: const OutlineInputBorder(),
             errorText: _error,
           ),
           onChanged: (_) => setState(() => _error = null),
         ),
-        if (fewer) ...[
+        if (q != null && q != widget.max) ...[
           const VGap(Gap.sm),
           TextField(
             controller: _reason,
-            decoration: InputDecoration(labelText: tr(context, 'Reason for fewer pieces'), border: const OutlineInputBorder()),
+            decoration: InputDecoration(
+                labelText: tr(context, q < widget.max ? 'Reason for fewer pieces' : 'Reason for extra pieces'),
+                border: const OutlineInputBorder()),
+            onChanged: (_) => setState(() => _error = null),
           ),
         ],
         const VGap(Gap.sm),

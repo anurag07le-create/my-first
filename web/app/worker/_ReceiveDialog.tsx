@@ -15,7 +15,7 @@ interface JobLike {
 }
 
 /**
- * Enter-pieces sheet (qty + reason if fewer). No work photo (matches the mobile
+ * Enter-pieces sheet (qty + reason if it differs from expected). No work photo (matches the mobile
  * app). Two modes:
  *  - default: a WORKER submits for approval — stamped as the stage's worker via
  *    ensure_my_worker so Pay credits them (legacy path, kept for reuse).
@@ -55,20 +55,20 @@ export function ReceiveDialog({
 
   if (!job) return null;
   const n = qty.trim() === '' ? NaN : parseInt(qty, 10);
-  const short = !Number.isNaN(n) && n < max;
+  const differs = !Number.isNaN(n) && n !== max;
 
   const submit = async () => {
-    if (Number.isNaN(n) || n < 0 || n > max) {
-      setErr(`0 - ${max}`);
+    if (Number.isNaN(n) || n < 0) {
+      setErr(t('Enter the pieces received'));
       return;
     }
-    if (n < max && reason.trim() === '') {
-      setErr(t('Please give a reason for the missing pieces'));
+    if (n !== max && reason.trim() === '') {
+      setErr(t(n < max ? 'Please give a reason for the missing pieces' : 'Please give a reason for the extra pieces'));
       return;
     }
     setBusy(true);
     try {
-      const r = n < max ? reason.trim() : null;
+      const r = n !== max ? reason.trim() : null;
       if (onSave) {
         await onSave(n, r);
         toast.show(t(savedMessage ?? 'Received'));
@@ -105,7 +105,7 @@ export function ReceiveDialog({
     >
       <div className="flex flex-col gap-4">
         <Input
-          label={`${t('Pieces received')} (max ${max})`}
+          label={`${t('Pieces received')} (${t('expected')} ${max})`}
           inputMode="numeric"
           value={qty}
           autoFocus
@@ -116,9 +116,9 @@ export function ReceiveDialog({
           }}
           error={err}
         />
-        {short && (
+        {differs && (
           <Input
-            label={t('Reason for fewer pieces')}
+            label={t(n < max ? 'Reason for fewer pieces' : 'Reason for extra pieces')}
             value={reason}
             onChange={(e) => {
               setReason(e.target.value);

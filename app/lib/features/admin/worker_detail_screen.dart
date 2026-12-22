@@ -271,22 +271,22 @@ class _ReceiveSheetState extends State<_ReceiveSheet> {
   void _submit() {
     final l = L.of(context);
     final n = int.tryParse(_qty.text.trim());
-    if (n == null || n < 0 || n > widget.max) {
-      setState(() => _err = '0 - ${widget.max}');
+    if (n == null || n < 0) {
+      setState(() => _err = l.piecesReceived);
       return;
     }
     final reason = _reason.text.trim();
-    if (n < widget.max && reason.isEmpty) {
+    if (n != widget.max && reason.isEmpty) {
       setState(() => _err = l.reasonIfFewer);
       return;
     }
-    Navigator.pop(context, (n, n < widget.max ? reason : null));
+    Navigator.pop(context, (n, n != widget.max ? reason : null));
   }
 
   @override
   Widget build(BuildContext context) {
     final l = L.of(context);
-    final short = (int.tryParse(_qty.text.trim()) ?? widget.max) < widget.max;
+    final differs = (int.tryParse(_qty.text.trim()) ?? widget.max) != widget.max;
     return Padding(
       padding: EdgeInsets.fromLTRB(Gap.lg, 0, Gap.lg, MediaQuery.of(context).viewInsets.bottom + Gap.lg),
       child: SingleChildScrollView(
@@ -304,12 +304,12 @@ class _ReceiveSheetState extends State<_ReceiveSheet> {
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
               decoration: InputDecoration(
-                labelText: '${l.piecesReceived} (max ${widget.max})',
+                labelText: '${l.piecesReceived} (${tr(context, 'expected')} ${widget.max})',
                 border: const OutlineInputBorder(),
               ),
               onChanged: (_) => setState(() => _err = null),
             ),
-            if (short) ...[
+            if (differs) ...[
               const VGap(Gap.md),
               TextField(
                 controller: _reason,

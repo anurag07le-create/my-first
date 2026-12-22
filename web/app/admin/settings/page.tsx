@@ -13,7 +13,7 @@ import { useToast } from '@/components/ui/Toast';
 import { IconLock, IconLogout, IconChevronRight, IconGlobe, IconSettings } from '@/components/icons';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { useWorkshop } from '@/lib/hooks/data';
-import { setWorkshopName } from '@/lib/db/workshop';
+import { setMaxActiveLots, setWorkshopName } from '@/lib/db/workshop';
 import { setLanguage, setPin, signOut } from '@/lib/db/auth';
 import { LANGS, useLocale, useT, type Lang } from '@/lib/i18n/context';
 
@@ -64,6 +64,8 @@ export default function SettingsPage() {
 
   const [name, setName] = useState('');
   const [saving, setSaving] = useState(false);
+  const [maxLots, setMaxLots] = useState('');
+  const [savingMax, setSavingMax] = useState(false);
   const [pinOpen, setPinOpen] = useState(false);
   const [pin, setPinVal] = useState('');
   const [pinErr, setPinErr] = useState<string | null>(null);
@@ -71,7 +73,10 @@ export default function SettingsPage() {
   const [outBusy, setOutBusy] = useState(false);
 
   useEffect(() => {
-    if (ws.data) setName(ws.data.name);
+    if (ws.data) {
+      setName(ws.data.name);
+      setMaxLots(String(ws.data.maxActiveLots));
+    }
   }, [ws.data]);
 
   const saveName = async () => {
@@ -89,6 +94,24 @@ export default function SettingsPage() {
       toast.show(String((e as Error)?.message ?? e), { error: true });
     } finally {
       setSaving(false);
+    }
+  };
+
+  const saveMaxLots = async () => {
+    const v = Number(maxLots);
+    if (!Number.isInteger(v) || v < 1 || !ws.data) {
+      toast.show(t('Enter a number of 1 or more'), { error: true });
+      return;
+    }
+    setSavingMax(true);
+    try {
+      await setMaxActiveLots(ws.data.id, v);
+      toast.show(t('Saved'));
+      ws.reload();
+    } catch (e) {
+      toast.show(String((e as Error)?.message ?? e), { error: true });
+    } finally {
+      setSavingMax(false);
     }
   };
 
@@ -144,20 +167,41 @@ export default function SettingsPage() {
           ) : !ws.data ? (
             <p className="text-muted">{t('No workshop found.')}</p>
           ) : (
-            <form
-              className="flex flex-col gap-3 sm:flex-row sm:items-end"
-              onSubmit={(e) => {
-                e.preventDefault();
-                saveName();
-              }}
-            >
-              <div className="flex-1">
-                <Input label={t('Workshop name')} value={name} onChange={(e) => setName(e.target.value)} />
-              </div>
-              <Button type="submit" busy={saving} className="sm:h-[50px]">
-                {t('Save')}
-              </Button>
-            </form>
+            <div className="space-y-4">
+              <form
+                className="flex flex-col gap-3 sm:flex-row sm:items-end"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  saveName();
+                }}
+              >
+                <div className="flex-1">
+                  <Input label={t('Workshop name')} value={name} onChange={(e) => setName(e.target.value)} />
+                </div>
+                <Button type="submit" busy={saving} className="sm:h-[50px]">
+                  {t('Save')}
+                </Button>
+              </form>
+              <form
+                className="flex flex-col gap-3 sm:flex-row sm:items-end"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  saveMaxLots();
+                }}
+              >
+                <div className="flex-1">
+                  <Input
+                    label={t('Max lots per jobber')}
+                    inputMode="numeric"
+                    value={maxLots}
+                    onChange={(e) => setMaxLots(e.target.value.replace(/\D/g, '').slice(0, 3))}
+                  />
+                </div>
+                <Button type="submit" busy={savingMax} className="sm:h-[50px]">
+                  {t('Save')}
+                </Button>
+              </form>
+            </div>
           )}
         </Section>
 

@@ -161,11 +161,21 @@ class LotsRepo {
     return lots;
   }
 
-  /// A worker may hold at most 2 active lots at a time.
+  /// Admin-set limit (workshops.max_active_lots); 2 when unset.
+  Future<int> _maxActiveLots() async {
+    final ws = await workshopId();
+    if (ws.isEmpty) return 2;
+    // select() rather than naming the column, so assigning still works before patch-036.
+    final row = await sb.from('workshops').select().eq('id', ws).maybeSingle();
+    return (row?['max_active_lots'] as num?)?.toInt() ?? 2;
+  }
+
+  /// A worker may hold at most [_maxActiveLots] active lots at a time.
   Future<void> _capActiveLots(String workerId, String lotId) async {
+    final max = await _maxActiveLots();
     final active = await workerActiveLots(workerId);
-    if (active.length >= 2 && !active.contains(lotId)) {
-      throw Exception('This worker already has 2 active lots. Finish one before assigning another.');
+    if (active.length >= max && !active.contains(lotId)) {
+      throw Exception('This worker already has $max active lots. Finish one before assigning another.');
     }
   }
 

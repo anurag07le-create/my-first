@@ -1,6 +1,6 @@
 import { sb } from '@/lib/supabase/client';
 import { currentUid } from '@/lib/db/auth';
-import { workshopId } from '@/lib/db/workshop';
+import { getWorkshop, workshopId } from '@/lib/db/workshop';
 import { uploadFile, BUCKETS } from '@/lib/db/storage';
 import {
   asRates,
@@ -150,11 +150,13 @@ export async function workerActiveLots(workerId: string): Promise<Set<string>> {
   return lots;
 }
 
-/** A worker may hold at most 2 active lots at once. */
+/** A worker may hold at most `workshops.max_active_lots` (default 2) active lots at once. */
 async function capActiveLots(workerId: string, lotId: string): Promise<void> {
+  // Read fresh each time so a changed limit applies without a reload.
+  const max = (await getWorkshop())?.maxActiveLots ?? 2;
   const active = await workerActiveLots(workerId);
-  if (active.size >= 2 && !active.has(lotId)) {
-    throw new Error('This worker already has 2 active lots. Finish one before assigning another.');
+  if (active.size >= max && !active.has(lotId)) {
+    throw new Error(`This worker already has ${max} active lots. Finish one before assigning another.`);
   }
 }
 
