@@ -92,7 +92,13 @@ class _ChallanCard extends ConsumerWidget {
               ),
             ]),
             const VGap(Gap.sm),
-            if (ch.isFactory && ch.lotId != null)
+            if (ch.isFactory && ch.lotId == null && !ch.closed)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text(tr(context, 'Not sent to factory yet'),
+                    style: const TextStyle(color: AppColors.warning, fontWeight: FontWeight.w600, fontSize: 13)),
+              )
+            else if (ch.isFactory && ch.lotId != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: 4),
                 child: Text(
@@ -122,6 +128,12 @@ class _ChallanCard extends ConsumerWidget {
                   icon: const Icon(Icons.inventory_2_outlined, size: 18),
                   label: Text(ch.received ? tr(context, 'Edit receipt') : tr(context, 'Receive goods')),
                 ),
+              if (isAdmin && ch.isFactory && ch.lotId == null && !ch.closed)
+                TextButton.icon(
+                  onPressed: () => _sendToFactory(context, ref),
+                  icon: const Icon(Icons.send_outlined, size: 18),
+                  label: Text(tr(context, 'Send to factory')),
+                ),
               if (isAdmin)
                 TextButton.icon(
                   onPressed: () => _editChallan(context, ref),
@@ -139,6 +151,18 @@ class _ChallanCard extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _sendToFactory(BuildContext context, WidgetRef ref) async {
+    final sent = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _SendToFactoryDialog(challan: ch),
+    );
+    if (sent == true) {
+      refreshShop(ref);
+      if (context.mounted) showSnack(context, tr(context, 'Sent to factory — lot created'));
+    }
   }
 
   Future<void> _editChallan(BuildContext context, WidgetRef ref) async {
@@ -170,6 +194,113 @@ class _ChallanCard extends ConsumerWidget {
         if (context.mounted) showSnack(context, '$e', error: true);
       }
     }
+  }
+}
+
+// ---------------------------------------------------------------------------
+/// Admin sends a saved Factory challan into production: picks the cutting master
+/// and the Top / Pant patterns, which creates the lot. Pops `true` on success.
+class _SendToFactoryDialog extends ConsumerStatefulWidget {
+  final RawChallan challan;
+  const _SendToFactoryDialog({required this.challan});
+  @override
+  ConsumerState<_SendToFactoryDialog> createState() => _SendToFactoryDialogState();
+}
+
+class _SendToFactoryDialogState extends ConsumerState<_SendToFactoryDialog> {
+  String? _masterId; // cutting master (a worker)
+  String? _topPattern;
+  String? _pantPattern;
+  bool _busy = false;
+  String? _error;
+
+  Future<void> _send() async {
+    final lines = widget.challan.lines;
+    String? problem;
+    if (_masterId == null) {
+      problem = 'Select the cutting master.';
+    } else if (lines.any((l) => l.cat != 'bottom') && _topPattern == null) {
+      problem = 'Select a Top pattern (tops have quantities).';
+    } else if (lines.any((l) => l.cat == 'bottom') && _pantPattern == null) {
+      problem = 'Select a Pant pattern (pants have quantities).';
+    }
+    if (problem != null) {
+      setState(() => _error = tr(context, problem!));
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ref.read(shopRepo).sendToFactory(widget.challan.id,
+          masterId: _masterId!, patternTop: _topPattern, patternPant: _pantPattern);
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = '$e';
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final workers = ref.watch(workersProvider).valueOrNull ?? const [];
+    final masters = workers.where((w) => w.isActive && w.types.contains(WorkType.cut)).toList();
+    final patterns = ref.watch(patternsProvider).valueOrNull ?? const [];
+    return AlertDialog(
+      title: Text(tr(context, 'Send to factory')),
+      content: SizedBox(
+        width: double.maxFinite,
+        child: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('${tr(context, 'Challan')} ${widget.challan.challanNo ?? '–'} · ${widget.challan.piecesSent} ${tr(context, 'pcs')}',
+                style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+            const VGap(Gap.md),
+            DropdownButtonFormField<String>(
+              value: _masterId,
+              isExpanded: true,
+              decoration: InputDecoration(labelText: tr(context, 'Cutting master'), border: const OutlineInputBorder()),
+              items: [for (final w in masters) DropdownMenuItem(value: w.id, child: Text(w.fullName))],
+              onChanged: (v) => setState(() => _masterId = v),
+            ),
+            const VGap(Gap.md),
+            DropdownButtonFormField<String?>(
+              value: _topPattern,
+              isExpanded: true,
+              decoration: InputDecoration(labelText: tr(context, 'Top pattern'), border: const OutlineInputBorder()),
+              items: [
+                DropdownMenuItem<String?>(value: null, child: Text(tr(context, 'None'))),
+                for (final p in patterns) DropdownMenuItem<String?>(value: p.id, child: Text(p.name)),
+              ],
+              onChanged: (v) => setState(() => _topPattern = v),
+            ),
+            const VGap(Gap.md),
+            DropdownButtonFormField<String?>(
+              value: _pantPattern,
+              isExpanded: true,
+              decoration: InputDecoration(labelText: tr(context, 'Pant pattern'), border: const OutlineInputBorder()),
+              items: [
+                DropdownMenuItem<String?>(value: null, child: Text(tr(context, 'None'))),
+                for (final p in patterns) DropdownMenuItem<String?>(value: p.id, child: Text(p.name)),
+              ],
+              onChanged: (v) => setState(() => _pantPattern = v),
+            ),
+            if (_error != null) ...[
+              const VGap(Gap.sm),
+              Text(_error!, style: const TextStyle(color: AppColors.danger)),
+            ],
+          ]),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: _busy ? null : () => Navigator.of(context).pop(false), child: Text(tr(context, 'Cancel'))),
+        FilledButton(onPressed: _busy ? null : _send, child: Text(tr(context, 'Send to factory'))),
+      ],
+    );
   }
 }
 
@@ -492,9 +623,6 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
   final _astar = TextEditingController();
   final _length = TextEditingController();
   String? _jobberId;
-  String? _masterId; // Factory: cutting master (a worker)
-  String? _topPattern; // Factory: top / pant rate patterns
-  String? _pantPattern;
   // Selected inwards per side. Each one is its own material block (a widget that
   // owns its Cut + "metres to use" controllers); the parent only reads them at
   // submit and never rebuilds on keystrokes.
@@ -569,20 +697,6 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
       showSnack(context, tr(context, 'Pick a lot with enough cloth for at least one piece.'), error: true);
       return;
     }
-    if (isFactory) {
-      if (_masterId == null) {
-        showSnack(context, tr(context, 'Select the cutting master.'), error: true);
-        return;
-      }
-      if (lines.any((l) => l.cat == 'top') && _topPattern == null) {
-        showSnack(context, tr(context, 'Select a Top pattern (tops have quantities).'), error: true);
-        return;
-      }
-      if (lines.any((l) => l.cat == 'bottom') && _pantPattern == null) {
-        showSnack(context, tr(context, 'Select a Pant pattern (pants have quantities).'), error: true);
-        return;
-      }
-    }
     setState(() => _busy = true);
     try {
       await ref.read(shopRepo).createChallan(
@@ -593,9 +707,6 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
             jobType: _jobType,
             cuttingType: isFactory ? 'Shop cutting' : null,
             jobberId: isFactory ? null : _jobberId, // outside = jobber; factory has none
-            masterId: isFactory ? _masterId : null,
-            patternTop: isFactory ? _topPattern : null,
-            patternPant: isFactory ? _pantPattern : null,
             topCut: topPer,
             bottomCut: bottomPer,
             astar: _astar.text,
@@ -607,7 +718,7 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
       if (!mounted) return;
       refreshShop(ref);
       Navigator.of(context).pop();
-      showSnack(context, isFactory ? tr(context, 'Factory challan saved — lot created') : tr(context, 'Stock challan saved'));
+      showSnack(context, isFactory ? tr(context, 'Factory challan saved — not sent to factory yet') : tr(context, 'Stock challan saved'));
     } catch (e) {
       if (mounted) showSnack(context, '$e', error: true);
     } finally {
@@ -620,9 +731,6 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
     final lots = ref.watch(shopLotsProvider).valueOrNull ?? const [];
     final bal = ref.watch(shopBalancesProvider);
     final jobbers = ref.watch(jobbersProvider).valueOrNull ?? const [];
-    final workers = ref.watch(workersProvider).valueOrNull ?? const [];
-    final masters = workers.where((w) => w.isActive && w.types.contains(WorkType.cut)).toList();
-    final patterns = ref.watch(patternsProvider).valueOrNull ?? const [];
     final topGroups = _groups(lots, bal, 'top', _topInwardIds);
     final bottomGroups = _groups(lots, bal, 'bottom', _bottomInwardIds);
 
@@ -664,40 +772,7 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
             ),
           ],
           const VGap(Gap.xs),
-          if (_jobType == 'factory') ...[
-            Text(tr(context, 'Cutting master'), style: _lblStyle(context)),
-            const VGap(Gap.xs),
-            DropdownButtonFormField<String>(
-              value: _masterId,
-              isExpanded: true,
-              decoration: const InputDecoration(border: OutlineInputBorder()),
-              hint: Text(tr(context, 'Select name')),
-              items: [for (final w in masters) DropdownMenuItem(value: w.id, child: Text(w.fullName))],
-              onChanged: (v) => setState(() => _masterId = v),
-            ),
-            const VGap(Gap.md),
-            DropdownButtonFormField<String?>(
-              value: _topPattern,
-              isExpanded: true,
-              decoration: InputDecoration(labelText: tr(context, 'Top pattern'), border: const OutlineInputBorder()),
-              items: [
-                DropdownMenuItem<String?>(value: null, child: Text(tr(context, 'None'))),
-                for (final p in patterns) DropdownMenuItem<String?>(value: p.id, child: Text(p.name)),
-              ],
-              onChanged: (v) => setState(() => _topPattern = v),
-            ),
-            const VGap(Gap.md),
-            DropdownButtonFormField<String?>(
-              value: _pantPattern,
-              isExpanded: true,
-              decoration: InputDecoration(labelText: tr(context, 'Pant pattern'), border: const OutlineInputBorder()),
-              items: [
-                DropdownMenuItem<String?>(value: null, child: Text(tr(context, 'None'))),
-                for (final p in patterns) DropdownMenuItem<String?>(value: p.id, child: Text(p.name)),
-              ],
-              onChanged: (v) => setState(() => _pantPattern = v),
-            ),
-          ] else ...[
+          if (_jobType != 'factory') ...[
             Text(tr(context, "Jobber's name"), style: _lblStyle(context)),
             const VGap(Gap.xs),
             DropdownButtonFormField<String>(

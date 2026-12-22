@@ -168,14 +168,11 @@ class ShopRepo {
     required String jobType, // outside | factory
     String? cuttingType,
     String? jobberId,
-    String? masterId, // Factory: cutting master (worker) -> lots.master_id
-    String? patternTop, // Factory: rate patterns -> lots.pattern_top / pattern_pant / rates
-    String? patternPant,
     num? topCut,
     num? bottomCut,
     String? astar,
     String? lengthInch,
-    Uint8List? challanPhoto, // optional; shown on the challan/PDF, and (Factory) on the lot
+    Uint8List? challanPhoto, // optional; shown on the challan/PDF, and (Factory) on the lot once sent
     bool sampleRequired = false, // Factory: hold the lot in cutting until sample approved
     required List<RawLineDraft> lines,
   }) async {
@@ -226,16 +223,60 @@ class ShopRepo {
       };
     }).toList();
     if (rows.isNotEmpty) await sb.from('raw_challan_line').insert(rows);
+    // A Factory challan creates NO lot here: it waits (lot_id null) until an
+    // admin sends it to the factory — see [sendToFactory].
+  }
 
-    // A Factory challan flows straight into the stitching side: create the lot now,
-    // with the challan's photo (so the lot isn't blank). The challan stays OPEN
-    // until that factory lot is completed — a DB trigger then closes it.
-    if (isFactory) {
-      final lotId = await _createFactoryLot(ws,
-          designNo: designNo, challanNo: chNo, lines: lines, photoUrl: photoPath ?? '', sampleRequired: sampleRequired,
-          masterId: masterId, patternTop: patternTop, patternPant: patternPant);
-      await sb.from('raw_challan').update({'lot_id': lotId}).eq('id', chId);
-    }
+  /// Admin step: push a saved Factory challan into production. Creates the lot
+  /// from the challan's lines with the chosen cutting master and rate patterns,
+  /// then links it. The challan stays OPEN until that lot is completed — a DB
+  /// trigger then closes it.
+  Future<void> sendToFactory(
+    String challanId, {
+    required String masterId,
+    String? patternTop,
+    String? patternPant,
+  }) async {
+    final ws = await workshopId();
+    final ch = await sb
+        .from('raw_challan')
+        .select('job_type, lot_id, design_no, challan_no, photo_url, sample_required')
+        .eq('id', challanId)
+        .single();
+    if (ch['job_type'] != 'factory') throw Exception('Only a Factory challan can be sent to the factory.');
+    if (ch['lot_id'] != null) throw Exception('This challan has already been sent to the factory.');
+
+    final rows = await sb.from('raw_challan_line').select().eq('challan_id', challanId).order('created_at', ascending: true);
+    final saved = (rows as List)
+        .map((e) => RawChallanLine.fromMap(Map<String, dynamic>.from(e)))
+        .toList();
+    if (saved.isEmpty) throw Exception('A challan needs at least one cloth line.');
+    // Tops first, then bottoms — the order the challan form builds them in.
+    final lines = [
+      for (final l in [...saved.where((l) => l.cat != 'bottom'), ...saved.where((l) => l.cat == 'bottom')])
+        RawLineDraft(
+          rawLotId: l.rawLotId,
+          colour: l.colour,
+          cat: l.cat,
+          metresUsed: l.metresUsed,
+          metresPerPiece: l.metresPerPiece,
+          sizes: l.sizes,
+          pieces: l.pieces,
+          leftM: l.leftM,
+        ),
+    ];
+
+    final lotId = await _createFactoryLot(ws,
+        designNo: ch['design_no'] as String?,
+        challanNo: ch['challan_no'] as String?,
+        lines: lines,
+        photoUrl: (ch['photo_url'] as String?) ?? '',
+        sampleRequired: (ch['sample_required'] as bool?) ?? false,
+        masterId: masterId,
+        patternTop: patternTop,
+        patternPant: patternPant);
+    if (lotId == null) throw Exception('Could not create the factory lot. Please try again.');
+    await sb.from('raw_challan').update({'lot_id': lotId}).eq('id', challanId);
   }
 
   /// Delete a stock-inward receipt (and its colour lots cascade). Admin-only in
@@ -308,8 +349,7 @@ class ShopRepo {
     final dno = (designNo == null || designNo.isEmpty) ? cno : designNo;
 
     // Copy each chosen pattern's rates (mirrors LotsRepo._applyPatternRates) BEFORE
-    // the insert, so they go in with the lot. Shop can INSERT a lot but not UPDATE
-    // one (RLS), so a separate rates update would be silently dropped.
+    // the insert, so they go in with the lot.
     final rates = <String, num>{};
     Future<void> addRates(String? pid, String garment) async {
       if (pid == null) return;

@@ -98,7 +98,7 @@ export function PendingBox({
   );
 }
 
-/** "Pieces received" dialog: qty, reason when fewer, optional work photo. */
+/** "Pieces received" dialog: qty, reason when it differs, optional work photo. */
 export function ReceiveDialog({
   open,
   title,
@@ -132,16 +132,16 @@ export function ReceiveDialog({
   }, [open, max]);
 
   const q = /^\d+$/.test(qty.trim()) ? parseInt(qty.trim(), 10) : null;
-  const fewer = q != null && q < max;
+  const differs = q != null && q !== max;
 
   const submit = async () => {
-    if (q == null || q < 0 || q > max) {
-      setError(`Enter a number from 0 to ${max}`);
+    if (q == null || q < 0) {
+      setError(t('Enter the pieces received'));
       return;
     }
     const r = reason.trim();
-    if (q < max && !r) {
-      setError(t('Please give a reason for the missing pieces'));
+    if (q !== max && !r) {
+      setError(t(q < max ? 'Please give a reason for the missing pieces' : 'Please give a reason for the extra pieces'));
       return;
     }
     setError(null);
@@ -149,7 +149,7 @@ export function ReceiveDialog({
     try {
       let path = '';
       if (photo) path = await uploadFile(BUCKETS.lot, photo, `${lotId}/${newUuid()}.jpg`);
-      await onSubmit(q, q < max ? r : null, path);
+      await onSubmit(q, q !== max ? r : null, path);
     } catch (e: any) {
       // Surface upload/submit failures instead of leaving the dialog spinning.
       setError(e?.message ?? t('Something went wrong'));
@@ -177,7 +177,7 @@ export function ReceiveDialog({
     >
       <div className="space-y-3">
         <Input
-          label={`Pieces received (max ${max})`}
+          label={`Pieces received (expected ${max})`}
           inputMode="numeric"
           value={qty}
           onChange={(e) => {
@@ -187,8 +187,15 @@ export function ReceiveDialog({
           error={error}
           autoFocus
         />
-        {fewer && (
-          <Input label={t('Reason for fewer pieces')} value={reason} onChange={(e) => setReason(e.target.value)} />
+        {differs && (
+          <Input
+            label={t(q < max ? 'Reason for fewer pieces' : 'Reason for extra pieces')}
+            value={reason}
+            onChange={(e) => {
+              setReason(e.target.value);
+              setError(null);
+            }}
+          />
         )}
         <PhotoField label={t('Photo of the work')} onPicked={(b) => setPhoto(b)} />
       </div>

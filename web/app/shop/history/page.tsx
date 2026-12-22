@@ -41,7 +41,8 @@ export default function ShopHistoryPage() {
   const factoryLots = useMemo(
     () =>
       chH.data
-        .filter((c) => c.jobType === 'factory' || c.recvDate != null)
+        // a Factory challan not yet sent to the factory has no lot to list
+        .filter((c) => (c.jobType === 'factory' && (c.lotId || c.closed)) || c.recvDate != null)
         .sort((a, b) => (b.factoryLotNo ?? 0) - (a.factoryLotNo ?? 0)),
     [chH.data],
   );

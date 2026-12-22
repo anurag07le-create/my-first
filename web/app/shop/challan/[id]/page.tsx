@@ -31,6 +31,7 @@ import { dateDMY, numStr } from '@/lib/format';
 import { SIZE_LABELS, fabricCatLabel, cutFor, round2, type FabricCat } from '@/lib/shopTypes';
 import { printChallan } from './_challanPrint';
 import { ReceiveDialog } from './ReceiveDialog';
+import { SendToFactoryDialog } from './SendToFactoryDialog';
 
 export default function ChallanDetailPage() {
   const t = useT();
@@ -50,6 +51,7 @@ export default function ChallanDetailPage() {
   const { profile } = useAuth();
   const admin = isAdmin(profile);
   const [receiving, setReceiving] = useState(false);
+  const [sending, setSending] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -82,6 +84,8 @@ export default function ChallanDetailPage() {
 
   const totalPcs = lines.reduce((a, l) => a + l.pieces, 0);
   const received = challan.recvDate != null;
+  // A Factory challan has no lot until an admin sends it to the factory.
+  const notSent = challan.jobType === 'factory' && !challan.lotId && !challan.closed;
 
   const doPrint = () =>
     printChallan({ settings, challan, jobber, lines, firstInward, fabricName, lotsById });
@@ -216,6 +220,11 @@ export default function ChallanDetailPage() {
                 {t('Receive goods')}
               </Button>
             )}
+            {admin && notSent && (
+              <Button icon={<IconCheck size={18} />} onClick={() => setSending(true)}>
+                {t('Send to factory')}
+              </Button>
+            )}
             {admin && (
               <Button variant="outline" icon={<IconEdit size={18} />} onClick={openEdit}>
                 {t('Edit')}
@@ -230,6 +239,7 @@ export default function ChallanDetailPage() {
           {challan.jobType === 'factory' ? t('Factory') : t('Outside job')}
         </Badge>
         {challan.factoryLotNo != null && <Badge tone="neutral">FL-{challan.factoryLotNo}</Badge>}
+        {notSent && <Badge tone="warning">{t('Not sent to factory yet')}</Badge>}
         {challan.jobType === 'factory' && challan.lotId && (
           challan.closed ? (
             <Badge tone="success">{t('Lot completed')}</Badge>
@@ -426,6 +436,19 @@ export default function ChallanDetailPage() {
         lines={lines}
         onSaved={() => setReceiving(false)}
       />
+
+      {admin && (
+        <SendToFactoryDialog
+          open={sending}
+          onClose={() => setSending(false)}
+          challan={challan}
+          lines={lines}
+          onSaved={() => {
+            setSending(false);
+            chH.reload();
+          }}
+        />
+      )}
 
       <ConfirmDialog
         open={deleting}

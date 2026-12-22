@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:my_first/core/i18n.dart';
 import 'package:my_first/core/supabase.dart';
@@ -6,7 +7,7 @@ import 'package:my_first/core/tokens.dart';
 import 'package:my_first/features/common/widgets.dart';
 import 'package:my_first/providers/providers.dart';
 
-/// Workshop name, language, PIN, sign out.
+/// Workshop name, lots-per-jobber limit, language, PIN, sign out.
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
@@ -17,8 +18,10 @@ class SettingsScreen extends ConsumerStatefulWidget {
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   late Future<Map<String, dynamic>?> _workshop;
   final _name = TextEditingController();
+  final _maxLots = TextEditingController();
   String? _loadedId;
   bool _saving = false;
+  bool _savingMaxLots = false;
 
   @override
   void initState() {
@@ -29,15 +32,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   @override
   void dispose() {
     _name.dispose();
+    _maxLots.dispose();
     super.dispose();
   }
 
   Future<Map<String, dynamic>?> _loadWorkshop() async {
-    final row = await sb.from('workshops').select('id, name').limit(1).maybeSingle();
+    final row = await sb.from('workshops').select().limit(1).maybeSingle();
     if (!mounted) return row;
     if (row != null) {
       _loadedId = row['id'] as String?;
       _name.text = (row['name'] as String?) ?? '';
+      _maxLots.text = '${(row['max_active_lots'] as num?)?.toInt() ?? 2}';
     }
     return row;
   }
@@ -56,6 +61,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       if (mounted) showSnack(context, '$e', error: true);
     } finally {
       if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _saveMaxLots() async {
+    final v = int.tryParse(_maxLots.text.trim());
+    if (v == null || v < 1 || _loadedId == null) {
+      showSnack(context, tr(context, 'Enter a number of 1 or more'), error: true);
+      return;
+    }
+    setState(() => _savingMaxLots = true);
+    try {
+      await sb.from('workshops').update({'max_active_lots': v}).eq('id', _loadedId!);
+      if (mounted) showSnack(context, tr(context, 'Saved'));
+    } catch (e) {
+      if (mounted) showSnack(context, '$e', error: true);
+    } finally {
+      if (mounted) setState(() => _savingMaxLots = false);
     }
   }
 
@@ -120,25 +142,57 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               if (snap.hasError || snap.data == null) {
                 return Text(snap.hasError ? '${snap.error}' : tr(context, 'No workshop found.'));
               }
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              return Column(
                 children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _name,
-                      decoration: InputDecoration(
-                        labelText: tr(context, 'Workshop name'),
-                        border: OutlineInputBorder(),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _name,
+                          decoration: InputDecoration(
+                            labelText: tr(context, 'Workshop name'),
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
                       ),
-                    ),
+                      const HGap(Gap.sm),
+                      SizedBox(
+                        height: 56,
+                        child: FilledButton(
+                          onPressed: _saving ? null : _saveName,
+                          child: Text(tr(context, 'Save')),
+                        ),
+                      ),
+                    ],
                   ),
-                  const HGap(Gap.sm),
-                  SizedBox(
-                    height: 56,
-                    child: FilledButton(
-                      onPressed: _saving ? null : _saveName,
-                      child: Text(tr(context, 'Save')),
-                    ),
+                  const VGap(Gap.md),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _maxLots,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                            LengthLimitingTextInputFormatter(3),
+                          ],
+                          decoration: InputDecoration(
+                            labelText: tr(context, 'Max lots per jobber'),
+                            border: const OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                      const HGap(Gap.sm),
+                      SizedBox(
+                        height: 56,
+                        child: FilledButton(
+                          onPressed: _savingMaxLots ? null : _saveMaxLots,
+                          child: Text(tr(context, 'Save')),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               );
