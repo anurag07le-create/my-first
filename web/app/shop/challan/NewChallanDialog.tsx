@@ -8,7 +8,7 @@ import { Segmented } from '@/components/ui/Segmented';
 import { Select } from '@/components/ui/Select';
 import { PhotoField } from '@/components/PhotoField';
 import { useToast } from '@/components/ui/Toast';
-import { useFabricTypes, useRawInward, useRawJobbers, useRawLots, useUsedByLot, useWorkers, usePatterns } from '@/lib/hooks/data';
+import { useFabricTypes, useRawInward, useRawJobbers, useRawLots, useUsedByLot } from '@/lib/hooks/data';
 import { addRawJobber, createChallan, type ChallanLineDraft } from '@/lib/db/shop';
 import { useT } from '@/lib/i18n/context';
 import { todayStr, numStr } from '@/lib/format';
@@ -36,9 +36,6 @@ export function NewChallanDialog({ open, onClose, onSaved }: { open: boolean; on
   const { data: lots } = useRawLots();
   const { data: fabrics } = useFabricTypes();
   const { data: jobbers } = useRawJobbers();
-  const { data: workers } = useWorkers();
-  const { data: patterns } = usePatterns();
-  const masters = useMemo(() => workers.filter((w) => w.isActive && w.types.includes('cut')), [workers]);
   const used = useUsedByLot();
 
   const [jobType, setJobType] = useState<JobType>('outside');
@@ -46,9 +43,6 @@ export function NewChallanDialog({ open, onClose, onSaved }: { open: boolean; on
   const [designNo, setDesignNo] = useState('');
   const [returnDate, setReturnDate] = useState(returnDefault());
   const [jobberId, setJobberId] = useState('');
-  const [masterId, setMasterId] = useState(''); // Factory: cutting master (worker)
-  const [topPattern, setTopPattern] = useState('');
-  const [pantPattern, setPantPattern] = useState('');
   const [addingJobber, setAddingJobber] = useState(false);
   const [newJobber, setNewJobber] = useState('');
   const [jobBusy, setJobBusy] = useState(false);
@@ -71,9 +65,6 @@ export function NewChallanDialog({ open, onClose, onSaved }: { open: boolean; on
     setDesignNo('');
     setReturnDate(returnDefault());
     setJobberId('');
-    setMasterId('');
-    setTopPattern('');
-    setPantPattern('');
     setAddingJobber(false);
     setNewJobber('');
     setLengthInch('');
@@ -186,11 +177,6 @@ export function NewChallanDialog({ open, onClose, onSaved }: { open: boolean; on
     if (!isFactory && !jobberId) return setErr(t("Pick the jobber's name first."));
     const lines = [...topLines, ...botLines];
     if (lines.length === 0) return setErr(t('Pick cloth that yields at least one piece'));
-    if (isFactory) {
-      if (!masterId) return setErr(t('Select the cutting master.'));
-      if (topLines.length > 0 && !topPattern) return setErr(t('Select a Top pattern (tops have quantities).'));
-      if (botLines.length > 0 && !pantPattern) return setErr(t('Select a Pant pattern (pants have quantities).'));
-    }
 
     setBusy(true);
     try {
@@ -202,9 +188,6 @@ export function NewChallanDialog({ open, onClose, onSaved }: { open: boolean; on
         returnDate: returnDate || null,
         cuttingType: jobType === 'factory' ? 'Shop cutting' : '',
         jobberId: isFactory ? null : jobberId || null, // outside = jobber; factory has none
-        masterId: isFactory ? masterId || null : null,
-        patternTop: isFactory ? topPattern || null : null,
-        patternPant: isFactory ? pantPattern || null : null,
         lengthInch: lengthInch ? parseFloat(lengthInch) : null,
         astar,
         topCut: topLines.length ? topLines[0].metresPerPiece : null,
@@ -213,7 +196,7 @@ export function NewChallanDialog({ open, onClose, onSaved }: { open: boolean; on
         sampleRequired: jobType === 'factory' && sampleRequired,
         lines,
       });
-      toast.show(jobType === 'factory' ? t('Factory challan saved — lot created') : t('Challan created'));
+      toast.show(jobType === 'factory' ? t('Factory challan saved — not sent to factory yet') : t('Challan created'));
       onSaved();
     } catch (e: any) {
       setBusy(false);
@@ -381,29 +364,7 @@ export function NewChallanDialog({ open, onClose, onSaved }: { open: boolean; on
           </>
         )}
 
-        {jobType === 'factory' ? (
-          <div className="space-y-3">
-            <Select
-              label={t('Cutting master')}
-              value={masterId}
-              onChange={(e) => setMasterId(e.target.value)}
-              placeholder={t('Select name')}
-              options={masters.map((w) => ({ value: w.id, label: w.fullName }))}
-            />
-            <Select
-              label={t('Top pattern')}
-              value={topPattern}
-              onChange={(e) => setTopPattern(e.target.value)}
-              options={[{ value: '', label: t('None') }, ...patterns.map((p) => ({ value: p.id, label: p.name }))]}
-            />
-            <Select
-              label={t('Pant pattern')}
-              value={pantPattern}
-              onChange={(e) => setPantPattern(e.target.value)}
-              options={[{ value: '', label: t('None') }, ...patterns.map((p) => ({ value: p.id, label: p.name }))]}
-            />
-          </div>
-        ) : (
+        {jobType !== 'factory' && (
         <div>
           <div className="flex items-end gap-2">
             <div className="flex-1">

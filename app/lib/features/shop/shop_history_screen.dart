@@ -22,7 +22,8 @@ class ShopHistoryScreen extends ConsumerWidget {
         loading: () => const LoadingView(),
         error: (e, _) => ErrorView(message: '$e', onRetry: () => refreshShop(ref)),
         data: (challans) {
-          final factoryLots = challans.where((c) => c.isFactory || c.received).toList();
+          // a Factory challan not yet sent to the factory has no lot to list
+          final factoryLots = challans.where((c) => (c.isFactory && (c.lotId != null || c.closed)) || c.received).toList();
           // build a combined activity feed
           final events = <(_DateKey, String, String)>[];
           // inwards grouped

@@ -4,6 +4,7 @@ import { workshopId } from '@/lib/db/workshop';
 import { uploadFile, newUuid, BUCKETS } from '@/lib/db/storage';
 import { asRates } from '@/lib/types';
 import {
+  parseRawChallanLine,
   parseShopSettings,
   type FabricCat,
   type JobType,
@@ -166,14 +167,11 @@ export interface ChallanDraft {
   returnDate: string | null;
   cuttingType: string;
   jobberId: string | null;
-  masterId?: string | null; // Factory: cutting master (worker) -> lots.master_id
-  patternTop?: string | null; // Factory: rate patterns -> lots.pattern_top / pattern_pant / rates
-  patternPant?: string | null;
   lengthInch: number | null;
   astar: string;
   topCut: number | null; // per-piece metres used for top (default 1.40)
   bottomCut: number | null; // per-piece metres used for bottom (default 1.45)
-  challanPhoto?: Blob | null; // optional; stored on the challan (Factory: also the lot's photo)
+  challanPhoto?: Blob | null; // optional; stored on the challan (Factory: also the lot's photo once sent)
   sampleRequired?: boolean; // Factory: hold the lot in cutting until sample approved
   lines: ChallanLineDraft[];
 }
@@ -218,8 +216,7 @@ async function createFactoryLot(
   const dno = designNo.trim() || cno;
 
   // Copy each chosen pattern's rates (mirrors the app's _applyPatternRates) BEFORE the
-  // insert, so they go in with the lot. Shop can INSERT a lot but not UPDATE one (RLS),
-  // so a separate rates update would be silently dropped.
+  // insert, so they go in with the lot.
   const rates: Record<string, number> = {};
   const addRates = async (pid: string | null, garment: 'top' | 'pant') => {
     if (!pid) return;
@@ -306,7 +303,7 @@ async function insertLotGroups(lotId: string, lines: ChallanLineDraft[]): Promis
 
 /** Create a raw_challan + one raw_challan_line per colour. A blank challan no.
  *  draws the next number from the auto series (next_challan_no RPC). A Factory
- *  challan also creates a Factory lot and closes itself. */
+ *  challan creates NO lot here — it waits (lot_id null) for sendToFactory. */
 export async function createChallan(d: ChallanDraft): Promise<string> {
   const ws = await workshopId();
   const isFactory = d.jobType === 'factory';
@@ -369,19 +366,66 @@ export async function createChallan(d: ChallanDraft): Promise<string> {
     if (lErr) throw lErr;
   }
 
-  // A Factory challan flows straight into stitching: create the lot now and link
-  // it. The challan photo (if any) becomes the lot's image too. The challan stays
-  // OPEN until the factory lot is completed — a DB trigger then closes it.
-  if (isFactory) {
-    const lotId = await createFactoryLot(ws, challanNo, d.designNo, d.lines, photoPath, !!d.sampleRequired,
-      d.masterId ?? null, d.patternTop ?? null, d.patternPant ?? null);
-    const { error: uErr } = await sb
-      .from('raw_challan')
-      .update({ lot_id: lotId })
-      .eq('id', challanId);
-    if (uErr) throw uErr;
-  }
   return challanId;
+}
+
+/** Admin step: push a saved Factory challan into production. Creates the lot from
+ *  the challan's lines with the chosen cutting master and rate patterns, then
+ *  links it. The challan stays OPEN until that lot is completed — a DB trigger
+ *  then closes it. Mirrors the app's ShopRepo.sendToFactory. */
+export async function sendToFactory(
+  challanId: string,
+  masterId: string,
+  patternTop: string | null,
+  patternPant: string | null,
+): Promise<void> {
+  const ws = await workshopId();
+  const { data: ch, error: cErr } = await sb
+    .from('raw_challan')
+    .select('job_type, lot_id, design_no, challan_no, photo_url, sample_required')
+    .eq('id', challanId)
+    .single();
+  if (cErr) throw cErr;
+  if (ch.job_type !== 'factory') throw new Error('Only a Factory challan can be sent to the factory.');
+  if (ch.lot_id) throw new Error('This challan has already been sent to the factory.');
+
+  const { data: rows, error: lErr } = await sb
+    .from('raw_challan_line')
+    .select('*')
+    .eq('challan_id', challanId)
+    .order('created_at', { ascending: true });
+  if (lErr) throw lErr;
+  const saved = (rows ?? []).map(parseRawChallanLine);
+  if (!saved.length) throw new Error('A challan needs at least one cloth line.');
+  // Tops first, then bottoms — the order the challan form builds them in.
+  const lines: ChallanLineDraft[] = [
+    ...saved.filter((l) => l.cat !== 'bottom'),
+    ...saved.filter((l) => l.cat === 'bottom'),
+  ].map((l) => ({
+    rawLotId: l.rawLotId ?? '',
+    colour: l.colour,
+    cat: l.cat,
+    metresUsed: l.metresUsed,
+    metresPerPiece: l.metresPerPiece,
+    sizes: l.sizes,
+    pieces: l.pieces,
+    leftM: l.leftM,
+  }));
+
+  const lotId = await createFactoryLot(
+    ws,
+    (ch.challan_no as string | null) ?? '',
+    (ch.design_no as string | null) ?? '',
+    lines,
+    (ch.photo_url as string | null) ?? '',
+    !!ch.sample_required,
+    masterId,
+    patternTop,
+    patternPant,
+  );
+  if (!lotId) throw new Error('Could not create the factory lot. Please try again.');
+  const { error: uErr } = await sb.from('raw_challan').update({ lot_id: lotId }).eq('id', challanId);
+  if (uErr) throw uErr;
 }
 
 export async function deleteChallan(id: string): Promise<void> {
