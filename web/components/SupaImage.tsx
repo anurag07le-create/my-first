@@ -29,27 +29,39 @@ export function SupaImage({
   fit?: 'cover' | 'contain';
   zoomable?: boolean;
 }) {
-  const [url, setUrl] = useState<string | null>(path ? cache.get(`${bucket}/${path}`) ?? null : null);
+  const key = path ? `${bucket}/${path}` : '';
+  // Track which (bucket/path) the resolved URL belongs to, so a reused component
+  // (e.g. a scrolled/re-sorted table row) never shows a previous row's image.
+  const [resolved, setResolved] = useState<{ key: string; url: string } | null>(() => {
+    const u = key ? cache.get(key) : undefined;
+    return u ? { key, url: u } : null;
+  });
   const [full, setFull] = useState(false);
 
   useEffect(() => {
-    if (!path) return;
-    const key = `${bucket}/${path}`;
-    if (cache.has(key)) {
-      setUrl(cache.get(key)!);
+    if (!key) {
+      setResolved(null);
+      return;
+    }
+    const cached = cache.get(key);
+    if (cached) {
+      setResolved({ key, url: cached });
       return;
     }
     let alive = true;
     signedUrl(bucket, path)
       .then((u) => {
         cache.set(key, u);
-        if (alive) setUrl(u);
+        if (alive) setResolved({ key, url: u });
       })
       .catch(() => {});
     return () => {
       alive = false;
     };
-  }, [bucket, path]);
+  }, [bucket, path, key]);
+
+  // Only use the URL when it matches the current path — never a stale one.
+  const url = resolved && resolved.key === key ? resolved.url : null;
 
   const placeholder = (
     <div
