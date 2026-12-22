@@ -56,6 +56,9 @@ class _SupaImageState extends State<SupaImage> {
         builder: (context, snap) {
           if (!snap.hasData) return ph;
           return CachedNetworkImage(
+            // Key by the photo so a recycled list row (e.g. the incharge lot
+            // list) never shows a neighbouring lot's cached image.
+            key: ValueKey('${widget.bucket}/${widget.path}'),
             imageUrl: snap.data!,
             cacheKey: '${widget.bucket}/${widget.path}',
             width: widget.width,
