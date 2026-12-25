@@ -112,6 +112,11 @@ final shopLinesProvider =
     FutureProvider<List<RawChallanLine>>((ref) => ref.read(shopRepo).allLines());
 final shopChallansProvider =
     FutureProvider<List<RawChallan>>((ref) => ref.read(shopRepo).challans());
+/// Soft-deleted rows still inside the 7-day restore window.
+final shopDeletedInwardsProvider =
+    FutureProvider((ref) => ref.read(shopRepo).deletedInwards());
+final shopDeletedChallansProvider =
+    FutureProvider<List<RawChallan>>((ref) => ref.read(shopRepo).deletedChallans());
 final shopSettingsProvider =
     FutureProvider<ShopSettings>((ref) => ref.read(shopRepo).settings());
 
@@ -131,6 +136,8 @@ void refreshShop(WidgetRef ref) {
   ref.invalidate(shopLotsProvider);
   ref.invalidate(shopLinesProvider);
   ref.invalidate(shopChallansProvider);
+  ref.invalidate(shopDeletedInwardsProvider);
+  ref.invalidate(shopDeletedChallansProvider);
 }
 
 // --------------------------- expenses (admin) ------------------------------

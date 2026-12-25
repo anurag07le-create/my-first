@@ -33,6 +33,7 @@ import {
   setSamplePhoto,
   approveSample,
   rejectSample,
+  splitLine,
 } from '@/lib/db/lots';
 import { BUCKETS } from '@/lib/db/storage';
 import { PhotoField } from '@/components/PhotoField';
@@ -41,7 +42,7 @@ import { useT } from '@/lib/i18n/context';
 import { lotLabel, dateDMY } from '@/lib/format';
 import { Stage } from '@/lib/stages';
 import { garmentLabel, lotIsClosed, isAdmin, isSampleApprover, readOnly, roleList, type Lot, type LotGroup, type LotLine, type WorkType } from '@/lib/types';
-import { ActivityList, PendingBox, RatesCard, ReceiveDialog, WorkerSelect, type Row } from './_parts';
+import { ActivityList, PendingBox, RatesCard, ReceiveDialog, SplitDialog, WorkerSelect, type Row } from './_parts';
 
 type Tab = 'cutting' | 'stitching' | 'qc' | 'trimming' | 'packing';
 const TABS: Tab[] = ['cutting', 'stitching', 'qc', 'trimming', 'packing'];
@@ -87,6 +88,7 @@ export default function LotDetailPage() {
   const [tab, setTab] = useState<Tab>('stitching');
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [receive, setReceive] = useState<ReceiveTarget | null>(null);
+  const [split, setSplit] = useState<Row | null>(null);
   const [invoice, setInvoice] = useState('');
   const [confirm, setConfirm] = useState<'close' | 'delete' | null>(null);
   const [actBusy, setActBusy] = useState(false);
@@ -155,6 +157,9 @@ export default function LotDetailPage() {
             ? lines.filter((x) => x.stage === Stage.ironing && x.isPending).length
             : 0;
 
+  // Only large lots may split one size across several jobbers.
+  const canSplit = lines.reduce((a, x) => a + x.qty, 0) > 400;
+
   // ---------------------------------------------------------- line actions
   const pendingBox = (r: Row) => {
     const sf = ({ 1: r.x.jobberId, 2: r.x.qcBy, 3: r.x.trimmerId, 4: r.x.packerId } as Record<number, string | null>)[r.x.stage];
@@ -186,13 +191,21 @@ export default function LotDetailPage() {
     const { x, label: lb } = r;
     if (tab === 'stitching') {
       if (x.stage === Stage.pending) {
+        const jobbers = workersFor(r.g.type === 'top' ? 'top' : 'pant');
         return (
-          <WorkerSelect
-            hint={t('Assign jobber')}
-            workers={workersFor(r.g.type === 'top' ? 'top' : 'pant')}
-            disabled={busyKey === x.id}
-            onPick={(w) => run(() => assignStitch(x, w, lb), t('Assigned'), x.id)}
-          />
+          <div className="space-y-2">
+            <WorkerSelect
+              hint={t('Assign jobber')}
+              workers={jobbers}
+              disabled={busyKey === x.id}
+              onPick={(w) => run(() => assignStitch(x, w, lb), t('Assigned'), x.id)}
+            />
+            {canSplit && x.qty > 1 && jobbers.length > 1 && (
+              <Button size="sm" variant="outline" fullWidth disabled={busyKey === x.id} onClick={() => setSplit(r)}>
+                {t('Split across jobbers')}
+              </Button>
+            )}
+          </div>
         );
       }
       if (x.stage === Stage.stitching) {
@@ -554,6 +567,18 @@ export default function LotDetailPage() {
           const r = receive!.row;
           const ok = await run(() => recordReceived(r.x, q, reason, r.label, photoPath), t('Submitted for approval'));
           if (ok) setReceive(null);
+        }}
+      />
+
+      <SplitDialog
+        open={split != null}
+        title={split?.label ?? ''}
+        total={split?.x.qty ?? 0}
+        workers={split ? workersFor(split.g.type === 'top' ? 'top' : 'pant') : []}
+        onClose={() => setSplit(null)}
+        onSubmit={async (shares) => {
+          const ok = await run(() => splitLine(split!.x, shares), t('Split done'));
+          if (ok) setSplit(null);
         }}
       />
 

@@ -199,6 +199,43 @@ class ErrorView extends StatelessWidget {
 }
 
 /// Show a floating snackbar.
+/// "Recently deleted" list with a Restore button per row (7-day soft delete).
+class RecentlyDeletedSection extends StatelessWidget {
+  final List<({String title, String subtitle, VoidCallback onRestore})> items;
+  const RecentlyDeletedSection({super.key, required this.items});
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      SectionTitle(tr(context, 'Recently deleted')),
+      if (items.isEmpty)
+        Text(tr(context, 'Nothing deleted recently'), style: TextStyle(color: muted, fontSize: 13))
+      else
+        AppCard(
+          child: Column(children: [
+            for (var i = 0; i < items.length; i++) ...[
+              if (i > 0) const Divider(height: Gap.lg),
+              Row(children: [
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(items[i].title, style: const TextStyle(fontWeight: FontWeight.w600)),
+                    Text(items[i].subtitle, style: TextStyle(color: muted, fontSize: 13)),
+                  ]),
+                ),
+                TextButton.icon(
+                  onPressed: items[i].onRestore,
+                  icon: const Icon(Icons.restore, size: 18),
+                  label: Text(tr(context, 'Restore')),
+                ),
+              ]),
+            ],
+          ]),
+        ),
+    ]);
+  }
+}
+
 void showSnack(BuildContext context, String message, {bool error = false}) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()

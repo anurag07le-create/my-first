@@ -206,6 +206,9 @@ export const readOnly = (p?: Profile | null) => {
 };
 /** Editing existing records (stock inward, rates, patterns…) is admin-only. */
 export const canEditData = (p?: Profile | null) => isAdmin(p);
+/** Can soft-delete / restore stock inward and outside challans: admin or
+ *  Shop manager (not the plain 'shop' role, not viewers). */
+export const canDeleteShop = (p?: Profile | null) => isAdmin(p) || roleList(p).includes('shop_manager');
 /** Can open Shop Settings (challan series + firm letterhead): workspace admin or
  *  the full 'shop' (Shop admin) role — never the limited Shop manager. */
 export const canEditShopSettings = (p?: Profile | null) =>

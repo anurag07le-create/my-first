@@ -174,6 +174,20 @@ export async function assignStitch(x: LotLine, workerId: string, label: string):
   await logEvent(x.lotId, `Stitching assigned: ${label}`);
 }
 
+/**
+ * Split a pending size across several jobbers (patch-037). The server swaps the
+ * line for one stitching line per jobber; shares must add up to x.qty.
+ */
+export async function splitLine(x: LotLine, shares: { jobberId: string; pieces: number }[]): Promise<void> {
+  for (const s of shares) await capActiveLots(s.jobberId, x.lotId);
+  const { error } = await sb.rpc('split_lot_line', {
+    p_line_id: x.id,
+    p_shares: shares.map((s) => ({ jobber_id: s.jobberId, pieces: s.pieces })),
+  });
+  if (error) throw error;
+  await logEvent(x.lotId, `Split ${x.size} across ${shares.length} jobbers`);
+}
+
 export async function changeJobber(x: LotLine, label: string): Promise<void> {
   const ts = { ...x.ts };
   delete ts.j;

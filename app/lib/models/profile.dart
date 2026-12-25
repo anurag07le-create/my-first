@@ -49,6 +49,10 @@ class Profile {
   /// Editing existing records (stock inward, rates, patterns, …) is admin-only.
   bool get canEditData => isAdmin;
 
+  /// Can delete / restore shop stock-inward receipts and outside challans:
+  /// admin or Shop manager only.
+  bool get canDeleteShop => isAdmin || allRoles.contains(AppRole.shop_manager);
+
   /// True when this person has access to both sides (needs a chooser).
   bool get hasBothSides => canShop && canFactory;
 

@@ -4,10 +4,17 @@ import { workshopId } from '@/lib/db/workshop';
 import { uploadFile, newUuid, BUCKETS } from '@/lib/db/storage';
 import { asRates } from '@/lib/types';
 import {
+  parseRawChallan,
   parseRawChallanLine,
+  parseRawInward,
+  parseRawLot,
   parseShopSettings,
   type FabricCat,
   type JobType,
+  type RawChallan,
+  type RawChallanLine,
+  type RawInward,
+  type RawLot,
   type ShopSettings,
 } from '@/lib/shopTypes';
 
@@ -114,9 +121,40 @@ export async function createInward(d: InwardDraft): Promise<string> {
   return firstId;
 }
 
-export async function deleteInward(id: string): Promise<void> {
-  const { error } = await sb.from('raw_inward').delete().eq('id', id);
+/** Stamp (or clear) deleted_at on a receipt and its cloth lots. */
+async function setInwardDeleted(id: string, deletedAt: string | null): Promise<void> {
+  const { error } = await sb.from('raw_inward').update({ deleted_at: deletedAt }).eq('id', id);
   if (error) throw error;
+  const { error: lErr } = await sb.from('raw_lots').update({ deleted_at: deletedAt }).eq('inward_id', id);
+  if (lErr) throw lErr;
+}
+
+/** Soft delete — recoverable for 7 days (patch-038). */
+export const deleteInward = (id: string) => setInwardDeleted(id, nowIso());
+export const restoreInward = (id: string) => setInwardDeleted(id, null);
+
+/** Oldest deleted_at still inside the 7-day recovery window. */
+const restoreCutoff = () => new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+
+export interface DeletedInward {
+  inward: RawInward;
+  lots: RawLot[];
+  deletedAt: Date;
+}
+/** Receipts deleted in the last 7 days, most recent first, with their lots. */
+export async function deletedInwards(): Promise<DeletedInward[]> {
+  const { data, error } = await sb
+    .from('raw_inward')
+    .select('*, lots:raw_lots(*)')
+    .not('deleted_at', 'is', null)
+    .gte('deleted_at', restoreCutoff())
+    .order('deleted_at', { ascending: false });
+  if (error) throw error;
+  return (data ?? []).map((r) => ({
+    inward: parseRawInward(r),
+    lots: ((r.lots as Record<string, any>[] | null) ?? []).map(parseRawLot),
+    deletedAt: new Date(r.deleted_at as string),
+  }));
 }
 
 /** Edit a stock-inward receipt's header details (admin-only in the UI). */
@@ -384,6 +422,7 @@ export async function sendToFactory(
     .from('raw_challan')
     .select('job_type, lot_id, design_no, challan_no, photo_url, sample_required')
     .eq('id', challanId)
+    .is('deleted_at', null)
     .single();
   if (cErr) throw cErr;
   if (ch.job_type !== 'factory') throw new Error('Only a Factory challan can be sent to the factory.');
@@ -393,6 +432,7 @@ export async function sendToFactory(
     .from('raw_challan_line')
     .select('*')
     .eq('challan_id', challanId)
+    .is('deleted_at', null)
     .order('created_at', { ascending: true });
   if (lErr) throw lErr;
   const saved = (rows ?? []).map(parseRawChallanLine);
@@ -428,9 +468,37 @@ export async function sendToFactory(
   if (uErr) throw uErr;
 }
 
-export async function deleteChallan(id: string): Promise<void> {
-  const { error } = await sb.from('raw_challan').delete().eq('id', id);
+/** Stamp (or clear) deleted_at on a challan and its cloth lines. */
+async function setChallanDeleted(id: string, deletedAt: string | null): Promise<void> {
+  const { error } = await sb.from('raw_challan').update({ deleted_at: deletedAt }).eq('id', id);
   if (error) throw error;
+  const { error: lErr } = await sb.from('raw_challan_line').update({ deleted_at: deletedAt }).eq('challan_id', id);
+  if (lErr) throw lErr;
+}
+
+/** Soft delete — recoverable for 7 days (patch-038). Frees the cloth it used. */
+export const deleteChallan = (id: string) => setChallanDeleted(id, nowIso());
+export const restoreChallan = (id: string) => setChallanDeleted(id, null);
+
+export interface DeletedChallan {
+  challan: RawChallan;
+  lines: RawChallanLine[];
+  deletedAt: Date;
+}
+/** Challans deleted in the last 7 days, most recent first, with their lines. */
+export async function deletedChallans(): Promise<DeletedChallan[]> {
+  const { data, error } = await sb
+    .from('raw_challan')
+    .select('*, lines:raw_challan_line(*)')
+    .not('deleted_at', 'is', null)
+    .gte('deleted_at', restoreCutoff())
+    .order('deleted_at', { ascending: false });
+  if (error) throw error;
+  return (data ?? []).map((r) => ({
+    challan: parseRawChallan(r),
+    lines: ((r.lines as Record<string, any>[] | null) ?? []).map(parseRawChallanLine),
+    deletedAt: new Date(r.deleted_at as string),
+  }));
 }
 
 /** Edit a stock challan's header details (admin-only in the UI). Lines unchanged. */
@@ -472,6 +540,7 @@ export async function updateChallanLines(challanId: string, lines: ChallanLineDr
     .from('raw_challan')
     .select('job_type, lot_id, recv_date, lines:raw_challan_line(id)')
     .eq('id', challanId)
+    .is('deleted_at', null)
     .single();
   if (cErr) throw cErr;
   const lotId = (ch.lot_id as string | null) ?? null;
@@ -541,7 +610,8 @@ export async function receiveChallan(
   const { data: sentRows } = await sb
     .from('raw_challan_line')
     .select('sizes')
-    .eq('challan_id', challanId);
+    .eq('challan_id', challanId)
+    .is('deleted_at', null);
   let sent = 0;
   for (const r of sentRows ?? []) {
     for (const v of (r.sizes as number[] | null) ?? []) sent += Number(v) || 0;

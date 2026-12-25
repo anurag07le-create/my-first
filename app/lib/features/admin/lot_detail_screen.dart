@@ -543,9 +543,20 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
     );
   }
 
+  Future<void> _splitSize(LotLine x, String label, List<Worker> workers) async {
+    final shares = await showDialog<List<({String jobberId, int pieces})>>(
+      context: context,
+      builder: (_) => _SplitDialog(title: label, total: x.qty, workers: workers),
+    );
+    if (shares == null || !mounted) return;
+    await _run(() => ref.read(lotsRepo).splitLine(x, shares), ok: tr(context, 'Split done'));
+  }
+
   List<Widget> _stitching(List<LotLine> lines, List<LotGroup> groups) {
     final repo = ref.read(lotsRepo);
     final out = <Widget>[];
+    // Only large lots may split one size across several jobbers.
+    final canSplit = lines.fold<int>(0, (a, x) => a + x.qty) > 400;
     for (final g in groups) {
       final gl = _linesOf(lines, g);
       if (gl.isEmpty) continue;
@@ -579,6 +590,11 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
             workers: workers,
             onPick: (id) => _run(() => repo.assignStitch(x, id, label), ok: tr(context, 'Assigned')),
           ));
+          if (canSplit && x.qty > 1 && workers.length > 1) {
+            actions.add(const VGap(Gap.sm));
+            actions.add(_bigButton('Split across jobbers', () => _splitSize(x, label, workers),
+                outlined: true, icon: Icons.call_split));
+          }
         } else if (x.stage == Stage.stitching) {
           if (x.isPending) {
             actions.add(_pendingBox(x, label));
@@ -1088,6 +1104,129 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
           if (mounted) showSnack(context, 'Could not delete: $e', error: true);
         }
       },
+    );
+  }
+}
+
+/// Divides one size between two or more jobbers. Pops the shares on Save.
+class _SplitDialog extends StatefulWidget {
+  final String title;
+  final int total;
+  final List<Worker> workers;
+  const _SplitDialog({required this.title, required this.total, required this.workers});
+
+  @override
+  State<_SplitDialog> createState() => _SplitDialogState();
+}
+
+class _SplitRow {
+  String? jobberId;
+  final pieces = TextEditingController();
+  int get count => int.tryParse(pieces.text.trim()) ?? 0;
+}
+
+class _SplitDialogState extends State<_SplitDialog> {
+  final List<_SplitRow> _rows = [_SplitRow(), _SplitRow()];
+  // Removed rows keep their controllers until the dialog is disposed.
+  final List<_SplitRow> _removed = [];
+
+  @override
+  void dispose() {
+    for (final r in [..._rows, ..._removed]) {
+      r.pieces.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sum = _rows.fold<int>(0, (a, r) => a + r.count);
+    final remaining = widget.total - sum;
+    final picked = [for (final r in _rows) if (r.jobberId != null) r.jobberId!];
+    final repeated = picked.toSet().length != picked.length;
+    final valid = _rows.length >= 2 &&
+        picked.length == _rows.length &&
+        !repeated &&
+        _rows.every((r) => r.count > 0) &&
+        remaining == 0;
+    return AlertDialog(
+      title: Text('${tr(context, 'Split across jobbers')}\n${widget.title}'),
+      content: SizedBox(
+        width: double.maxFinite,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final r in _rows)
+                Padding(
+                  key: ObjectKey(r),
+                  padding: const EdgeInsets.only(top: Gap.sm),
+                  child: Row(children: [
+                    Expanded(
+                      flex: 3,
+                      child: DropdownButtonFormField<String>(
+                        isExpanded: true,
+                        value: r.jobberId,
+                        decoration: InputDecoration(labelText: tr(context, 'Jobber'), border: const OutlineInputBorder()),
+                        items: [
+                          for (final w in widget.workers) DropdownMenuItem(value: w.id, child: Text(w.fullName)),
+                        ],
+                        onChanged: (v) => setState(() => r.jobberId = v),
+                      ),
+                    ),
+                    const HGap(Gap.sm),
+                    Expanded(
+                      flex: 2,
+                      child: TextField(
+                        controller: r.pieces,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                        decoration: InputDecoration(labelText: tr(context, 'Pieces'), border: const OutlineInputBorder()),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ),
+                    if (_rows.length > 2)
+                      IconButton(
+                        tooltip: tr(context, 'Remove'),
+                        icon: const Icon(Icons.close),
+                        onPressed: () => setState(() {
+                          _rows.remove(r);
+                          _removed.add(r);
+                        }),
+                      ),
+                  ]),
+                ),
+              const VGap(Gap.sm),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: _rows.length < widget.workers.length ? () => setState(() => _rows.add(_SplitRow())) : null,
+                  icon: const Icon(Icons.add),
+                  label: Text(tr(context, 'Add jobber')),
+                ),
+              ),
+              Text(
+                '${tr(context, 'Total')}: $sum / ${widget.total}  ·  ${tr(context, 'Remaining')}: $remaining',
+                style: TextStyle(
+                    fontWeight: FontWeight.w700, color: remaining == 0 ? AppColors.success : AppColors.warning),
+              ),
+              if (repeated)
+                Text(tr(context, 'Choose a different jobber for each share.'),
+                    style: const TextStyle(color: AppColors.danger)),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(tr(context, 'Cancel'))),
+        FilledButton(
+          onPressed: valid
+              ? () => Navigator.pop(context, [for (final r in _rows) (jobberId: r.jobberId!, pieces: r.count)])
+              : null,
+          child: Text(tr(context, 'Save')),
+        ),
+      ],
     );
   }
 }

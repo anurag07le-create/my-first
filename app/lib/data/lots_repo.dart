@@ -188,6 +188,19 @@ class LotsRepo {
     await logEvent(x.lotId, 'Stitching assigned: $label');
   }
 
+  /// Split a pending size across several jobbers (patch-037). The server swaps
+  /// the line for one stitching line per jobber; shares must add up to x.qty.
+  Future<void> splitLine(LotLine x, List<({String jobberId, int pieces})> shares) async {
+    for (final s in shares) {
+      await _capActiveLots(s.jobberId, x.lotId);
+    }
+    await sb.rpc('split_lot_line', params: {
+      'p_line_id': x.id,
+      'p_shares': shares.map((s) => {'jobber_id': s.jobberId, 'pieces': s.pieces}).toList(),
+    });
+    await logEvent(x.lotId, 'Split ${x.size} across ${shares.length} jobbers');
+  }
+
   Future<void> changeJobber(LotLine x, String label) async {
     final ts = {...x.ts}..remove('j');
     await sb.from('lot_lines').update({

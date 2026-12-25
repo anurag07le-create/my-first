@@ -169,6 +169,7 @@ export function useRawJobbers() {
 export function useRawInward() {
   return useRealtimeList<RawInward>({
     table: 'raw_inward',
+    notDeleted: true,
     parse: parseRawInward,
     order: { column: 'inw_date', ascending: false },
   });
@@ -176,6 +177,7 @@ export function useRawInward() {
 export function useRawLots() {
   return useRealtimeList<RawLot>({
     table: 'raw_lots',
+    notDeleted: true,
     parse: parseRawLot,
     order: { column: 'id', ascending: true },
   });
@@ -183,6 +185,7 @@ export function useRawLots() {
 export function useRawChallan() {
   return useRealtimeList<RawChallan>({
     table: 'raw_challan',
+    notDeleted: true,
     parse: parseRawChallan,
     order: { column: 'ch_date', ascending: false },
   });
@@ -190,6 +193,7 @@ export function useRawChallan() {
 export function useRawChallanLines() {
   return useRealtimeList<RawChallanLine>({
     table: 'raw_challan_line',
+    notDeleted: true,
     parse: parseRawChallanLine,
     order: { column: 'id', ascending: true },
   });

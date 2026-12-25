@@ -203,6 +203,124 @@ export function ReceiveDialog({
   );
 }
 
+const emptyShares = () => [
+  { key: 0, jobberId: '', pieces: '' },
+  { key: 1, jobberId: '', pieces: '' },
+];
+
+/** Divides one size between two or more jobbers. */
+export function SplitDialog({
+  open,
+  title,
+  total,
+  workers,
+  onClose,
+  onSubmit,
+}: {
+  open: boolean;
+  title: string;
+  total: number;
+  workers: Worker[];
+  onClose: () => void;
+  onSubmit: (shares: { jobberId: string; pieces: number }[]) => Promise<void>;
+}) {
+  const t = useT();
+  const [rows, setRows] = useState(emptyShares);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setRows(emptyShares());
+      setBusy(false);
+    }
+  }, [open]);
+
+  const sum = rows.reduce((a, r) => a + (Number(r.pieces) || 0), 0);
+  const remaining = total - sum;
+  const picked = rows.map((r) => r.jobberId).filter(Boolean);
+  const repeated = new Set(picked).size !== picked.length;
+  const valid =
+    rows.length >= 2 && picked.length === rows.length && !repeated && rows.every((r) => Number(r.pieces) > 0) && remaining === 0;
+
+  const update = (key: number, patch: { jobberId?: string; pieces?: string }) =>
+    setRows((p) => p.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+
+  const submit = async () => {
+    setBusy(true);
+    try {
+      await onSubmit(rows.map((r) => ({ jobberId: r.jobberId, pieces: Number(r.pieces) })));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog
+      open={open}
+      onClose={busy ? () => {} : onClose}
+      title={`${t('Split across jobbers')} · ${title}`}
+      size="md"
+      footer={
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" size="sm" disabled={busy} onClick={onClose}>
+            {t('Cancel')}
+          </Button>
+          <Button size="sm" busy={busy} disabled={!valid} onClick={submit}>
+            {t('Save')}
+          </Button>
+        </div>
+      }
+    >
+      <div className="space-y-3">
+        {rows.map((r) => (
+          <div key={r.key} className="flex items-center gap-2">
+            <div className="min-w-0 flex-1">
+              <Select
+                aria-label={t('Jobber')}
+                value={r.jobberId}
+                placeholder={t('Jobber')}
+                options={workers.map((w) => ({ value: w.id, label: w.fullName }))}
+                onChange={(e) => update(r.key, { jobberId: e.target.value })}
+              />
+            </div>
+            <div className="w-24 shrink-0">
+              <Input
+                aria-label={t('Pieces')}
+                placeholder={t('Pieces')}
+                inputMode="numeric"
+                value={r.pieces}
+                onChange={(e) => update(r.key, { pieces: e.target.value.replace(/\D/g, '') })}
+              />
+            </div>
+            {rows.length > 2 && (
+              <button
+                type="button"
+                className="shrink-0 rounded-md p-1.5 text-muted hover:bg-surface-2 hover:text-ink"
+                aria-label={t('Remove')}
+                onClick={() => setRows((p) => p.filter((y) => y.key !== r.key))}
+              >
+                <IconClose size={16} />
+              </button>
+            )}
+          </div>
+        ))}
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={rows.length >= workers.length}
+          onClick={() => setRows((p) => [...p, { key: p[p.length - 1].key + 1, jobberId: '', pieces: '' }])}
+        >
+          {t('Add jobber')}
+        </Button>
+        <p className={`text-sm font-bold ${remaining === 0 ? 'text-success' : 'text-warning'}`}>
+          {t('Total')}: {sum} / {total} · {t('Remaining')}: {remaining}
+        </p>
+        {repeated && <p className="text-sm font-medium text-danger">{t('Choose a different jobber for each share.')}</p>}
+      </div>
+    </Dialog>
+  );
+}
+
 const DEPTS = ['cut', 'stitch', 'trim', 'iron'] as const;
 const GARMENTS = ['top', 'pant'] as const;
 const DEPT_LABEL = { cut: 'Cut', stitch: 'Stitch', trim: 'Trim', iron: 'Iron' } as const;

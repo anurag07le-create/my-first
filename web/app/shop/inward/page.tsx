@@ -13,7 +13,7 @@ import { useToast } from '@/components/ui/Toast';
 import { IconPlus, IconDownload, IconTrash, IconEdit } from '@/components/icons';
 import { useFabricTypes, useRawInward, useRawLots } from '@/lib/hooks/data';
 import { useAuth } from '@/components/providers/AuthProvider';
-import { isAdmin, readOnly } from '@/lib/types';
+import { canDeleteShop, isAdmin, readOnly } from '@/lib/types';
 import { useT } from '@/lib/i18n/context';
 import { dateDMY, numStr } from '@/lib/format';
 import { fabricCatLabel, round2, type RawInward } from '@/lib/shopTypes';
@@ -23,6 +23,7 @@ import { RAW_PHOTOS_BUCKET, deleteInward, updateInward } from '@/lib/db/shop';
 const ymd = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : '');
 import { NewInwardDialog } from './NewInwardDialog';
 import { InwardPhotoAction } from './InwardPhotoAction';
+import { DeletedInwards } from '../RecentlyDeleted';
 
 export default function InwardPage() {
   const t = useT();
@@ -30,6 +31,7 @@ export default function InwardPage() {
   const { profile } = useAuth();
   const admin = isAdmin(profile);
   const ro = readOnly(profile);
+  const canDelete = canDeleteShop(profile);
   const inwH = useRawInward();
   const lotsH = useRawLots();
   const fabH = useFabricTypes();
@@ -70,7 +72,7 @@ export default function InwardPage() {
   };
 
   const del = async (id: string) => {
-    if (!window.confirm(t('Delete this stock inward? This removes the receipt and its cloth and cannot be undone.'))) return;
+    if (!window.confirm(t('Delete this stock inward? You can restore it for 7 days.'))) return;
     try {
       await deleteInward(id);
       toast.show(t('Stock inward deleted'));
@@ -151,7 +153,7 @@ export default function InwardPage() {
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {lots.map((l) => (
                       <span key={l.id} className="rounded-pill bg-primary/10 px-2.5 py-1 text-xs font-semibold text-ink">
-                        {l.colour} · {numStr(l.metres)} m
+                        {l.colour} · {l.rolls.length} {t('lumps')} · {numStr(l.metres)} m
                       </span>
                     ))}
                   </div>
@@ -169,7 +171,7 @@ export default function InwardPage() {
                           <IconEdit size={16} />
                         </button>
                       )}
-                      {admin && (
+                      {canDelete && (
                         <button
                           type="button"
                           onClick={() => del(inw.id)}
@@ -186,6 +188,16 @@ export default function InwardPage() {
             );
           })}
         </div>
+      )}
+
+      {canDelete && (
+        <DeletedInwards
+          liveData={inwH.data}
+          onRestored={() => {
+            inwH.reload();
+            lotsH.reload();
+          }}
+        />
       )}
 
       <NewInwardDialog open={open} onClose={() => setOpen(false)} onSaved={() => setOpen(false)} />

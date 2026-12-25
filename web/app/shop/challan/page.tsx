@@ -12,7 +12,10 @@ import { IconPlus, IconScissors, IconChevronRight } from '@/components/icons';
 import { SupaImage } from '@/components/SupaImage';
 import { BUCKETS } from '@/lib/db/storage';
 import { useRawChallan, useRawChallanLines, useRawJobbers } from '@/lib/hooks/data';
+import { useAuth } from '@/components/providers/AuthProvider';
+import { canDeleteShop } from '@/lib/types';
 import { useT } from '@/lib/i18n/context';
+import { DeletedChallans } from '../RecentlyDeleted';
 import { dateDMY } from '@/lib/format';
 import { NewChallanDialog } from './NewChallanDialog';
 
@@ -20,6 +23,8 @@ export default function ChallanPage() {
   const t = useT();
   const chH = useRawChallan();
   const lineH = useRawChallanLines();
+  const { profile } = useAuth();
+  const canDelete = canDeleteShop(profile);
   const jobH = useRawJobbers();
   const [open, setOpen] = useState(false);
 
@@ -138,6 +143,16 @@ export default function ChallanPage() {
             </>
           )}
         </>
+      )}
+
+      {canDelete && (
+        <DeletedChallans
+          liveData={chH.data}
+          onRestored={() => {
+            chH.reload();
+            lineH.reload();
+          }}
+        />
       )}
 
       <NewChallanDialog open={open} onClose={() => setOpen(false)} onSaved={() => setOpen(false)} />

@@ -9,6 +9,8 @@ interface ListOpts<T> {
   order?: { column: string; ascending?: boolean };
   /** PostgREST filter, e.g. `lot_id=eq.<id>` (also applied to the query). */
   eq?: { column: string; value: string };
+  /** Hide soft-deleted rows (`deleted_at is null`). */
+  notDeleted?: boolean;
   /** client-side filter applied after fetch (e.g. only pending lines). */
   where?: (item: T) => boolean;
   /** disable until true (e.g. waiting for an id). */
@@ -21,7 +23,7 @@ interface ListOpts<T> {
  * (snapshot semantics), which is simple and correct at this app's scale.
  */
 export function useRealtimeList<T>(opts: ListOpts<T>) {
-  const { table, parse, order, eq, where, enabled = true } = opts;
+  const { table, parse, order, eq, notDeleted, where, enabled = true } = opts;
   const [data, setData] = useState<T[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -42,6 +44,7 @@ export function useRealtimeList<T>(opts: ListOpts<T>) {
       for (let from = 0; ; from += PAGE) {
         let q = sb.from(table).select('*');
         if (eq) q = q.eq(eq.column, eq.value);
+        if (notDeleted) q = q.is('deleted_at', null);
         if (order) q = q.order(order.column, { ascending: order.ascending ?? true });
         // stable tie-break so pages never overlap/skip rows
         if (!order || order.column !== 'id') q = q.order('id', { ascending: true });
@@ -62,7 +65,7 @@ export function useRealtimeList<T>(opts: ListOpts<T>) {
     } finally {
       if (token === reqRef.current) setLoading(false);
     }
-  }, [table, eq?.column, eq?.value, order?.column, order?.ascending]); // eslint-disable-line
+  }, [table, eq?.column, eq?.value, notDeleted, order?.column, order?.ascending]); // eslint-disable-line
 
   useEffect(() => {
     if (!enabled) {

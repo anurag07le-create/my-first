@@ -102,8 +102,8 @@ export function GlobalSearch({ base }: { base: 'admin' | 'shop' }) {
       const out: Hit[] = [];
       try {
         const [ch, inw, lots, jb, fb] = await Promise.all([
-          sb.from('raw_challan').select('id, challan_no, design_no, job_type').or(`challan_no.ilike.${like},design_no.ilike.${like}`).limit(6),
-          sb.from('raw_inward').select('id, party, party_bill_no, party_challan_no').or(`party.ilike.${like},party_bill_no.ilike.${like},party_challan_no.ilike.${like}`).limit(6),
+          sb.from('raw_challan').select('id, challan_no, design_no, job_type').is('deleted_at', null).or(`challan_no.ilike.${like},design_no.ilike.${like}`).limit(6),
+          sb.from('raw_inward').select('id, party, party_bill_no, party_challan_no').is('deleted_at', null).or(`party.ilike.${like},party_bill_no.ilike.${like},party_challan_no.ilike.${like}`).limit(6),
           (() => {
             const n = Number(safe);
             let f = `challan_no.ilike.${like},design_no.ilike.${like}`;

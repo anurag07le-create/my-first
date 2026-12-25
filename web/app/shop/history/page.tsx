@@ -14,13 +14,18 @@ import {
   useRawInward,
   useRawLots,
 } from '@/lib/hooks/data';
+import { useAuth } from '@/components/providers/AuthProvider';
+import { canDeleteShop } from '@/lib/types';
 import { useT } from '@/lib/i18n/context';
+import { DeletedChallans } from '../RecentlyDeleted';
 import { dateDMY } from '@/lib/format';
 
 export default function ShopHistoryPage() {
   const t = useT();
   const chH = useRawChallan();
   const lineH = useRawChallanLines();
+  const { profile } = useAuth();
+  const canDelete = canDeleteShop(profile);
   const inwH = useRawInward();
   const lotsH = useRawLots();
 
@@ -138,6 +143,16 @@ export default function ShopHistoryPage() {
             })}
           </ul>
         </Card>
+      )}
+
+      {canDelete && (
+        <DeletedChallans
+          liveData={chH.data}
+          onRestored={() => {
+            chH.reload();
+            lineH.reload();
+          }}
+        />
       )}
     </div>
   );
