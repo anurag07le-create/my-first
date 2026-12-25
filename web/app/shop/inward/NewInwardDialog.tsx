@@ -208,7 +208,9 @@ export function NewInwardDialog({ open, onClose, onSaved }: { open: boolean; onC
                 </div>
                 <div className="space-y-2">
                   {b.rows.map((r, ri) => {
-                    const total = round2(parseLumps(r.lumps).reduce((a, x) => a + x, 0));
+                    const parsed = parseLumps(r.lumps);
+                    const total = round2(parsed.reduce((a, x) => a + x, 0));
+                    const n = parsed.length;
                     return (
                       <div key={ri} className="rounded-lg border border-line bg-surface p-3">
                         <div className="flex gap-2">
@@ -225,7 +227,8 @@ export function NewInwardDialog({ open, onClose, onSaved }: { open: boolean; onC
                           )}
                         </div>
                         <div className="mt-1.5 text-right text-xs text-muted">
-                          {t('Total')}: <span className="font-bold text-primary">{numStr(total)} m</span>
+                          {n > 0 && <>{n} {t('lumps')} · </>}
+                          <span className="font-bold text-primary">{numStr(total)} m</span>
                         </div>
                       </div>
                     );

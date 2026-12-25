@@ -21,6 +21,8 @@ class ShopInwardScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final lotsA = ref.watch(shopLotsProvider);
     final readOnly = ref.watch(profileProvider).valueOrNull?.readOnly ?? false;
+    final canDelete = ref.watch(profileProvider).valueOrNull?.canDeleteShop ?? false;
+    final deleted = canDelete ? ref.watch(shopDeletedInwardsProvider).valueOrNull : null;
     return Scaffold(
       appBar: AppBar(title: Text(tr(context, 'Stock inward')), actions: [shopSearchButton(context)]),
       floatingActionButton: readOnly
@@ -41,15 +43,25 @@ class ShopInwardScreen extends ConsumerWidget {
             byInward.putIfAbsent(lot.inwardId, () => []).add(lot);
             if (lot.inward != null) inwards[lot.inwardId] = lot.inward!;
           }
-          if (byInward.isEmpty) {
-            return EmptyState(icon: Icons.call_received, title: tr(context, 'No stock inward yet.'), subtitle: tr(context, 'Tap New inward to record cloth received from a party.'));
-          }
+          final empty = EmptyState(icon: Icons.call_received, title: tr(context, 'No stock inward yet.'), subtitle: tr(context, 'Tap New inward to record cloth received from a party.'));
+          // those who can restore still need the section below when nothing is live
+          if (byInward.isEmpty && !canDelete) return empty;
           final ids = inwards.keys.toList()
             ..sort((a, b) => (inwards[b]!.inwDate ?? DateTime(2000)).compareTo(inwards[a]!.inwDate ?? DateTime(2000)));
           return ListView(
             padding: const EdgeInsets.all(Gap.lg),
             children: [
+              if (byInward.isEmpty) empty,
               for (final id in ids) _inwardCard(context, ref, inwards[id]!, byInward[id]!),
+              if (deleted != null)
+                RecentlyDeletedSection(items: [
+                  for (final d in deleted)
+                    (
+                      title: '${d.inward.fabric?.name ?? tr(context, 'Fabric')} · ${metres(d.lots.fold<num>(0, (a, l) => a + l.metres))} m',
+                      subtitle: '${dateOnly(d.inward.inwDate)} · ${d.inward.party?.isNotEmpty == true ? d.inward.party : tr(context, 'No party')} · ${tr(context, 'Bill')} ${d.inward.partyBillNo ?? '–'}',
+                      onRestore: () => _restoreInward(context, ref, d.inward.id),
+                    ),
+                ]),
               const VGap(80),
             ],
           );
@@ -63,6 +75,7 @@ class ShopInwardScreen extends ConsumerWidget {
     final f = inw.fabric;
     final hasPhoto = inw.photoUrl != null && inw.photoUrl!.isNotEmpty;
     final isAdmin = ref.watch(profileProvider).valueOrNull?.isAdmin ?? false;
+    final canDelete = ref.watch(profileProvider).valueOrNull?.canDeleteShop ?? false;
     return Padding(
       padding: const EdgeInsets.only(bottom: Gap.md),
       child: AppCard(
@@ -76,20 +89,20 @@ class ShopInwardScreen extends ConsumerWidget {
               ),
               Row(mainAxisSize: MainAxisSize.min, children: [
                 Text('${metres(total)} m', style: const TextStyle(fontWeight: FontWeight.w800)),
-                if (isAdmin) ...[
+                if (isAdmin)
                   IconButton(
                     visualDensity: VisualDensity.compact,
                     icon: const Icon(Icons.edit_outlined, size: 20),
                     tooltip: tr(context, 'Edit'),
                     onPressed: () => _editInward(context, ref, inw),
                   ),
+                if (canDelete)
                   IconButton(
                     visualDensity: VisualDensity.compact,
                     icon: const Icon(Icons.delete_outline, color: AppColors.danger, size: 20),
                     tooltip: tr(context, 'Delete'),
                     onPressed: () => _confirmDeleteInward(context, ref, inw),
                   ),
-                ],
               ]),
             ]),
             const VGap(2),
@@ -188,7 +201,7 @@ class ShopInwardScreen extends ConsumerWidget {
       builder: (d) => AlertDialog(
         title: Text(tr(d, 'Delete stock inward?')),
         content: Text(
-            '${inw.fabric?.name ?? tr(d, 'Fabric')} · ${inw.party?.isNotEmpty == true ? inw.party : tr(d, 'No party')}\n\n${tr(d, 'This removes the receipt and its cloth. It cannot be undone.')}'),
+            '${inw.fabric?.name ?? tr(d, 'Fabric')} · ${inw.party?.isNotEmpty == true ? inw.party : tr(d, 'No party')}\n\n${tr(d, 'Delete this stock inward? You can restore it for 7 days.')}'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(d, false), child: Text(tr(d, 'Cancel'))),
           FilledButton(
@@ -204,6 +217,16 @@ class ShopInwardScreen extends ConsumerWidget {
       await ref.read(shopRepo).deleteInward(inw.id);
       refreshShop(ref);
       if (context.mounted) showSnack(context, tr(context, 'Stock inward deleted'));
+    } catch (e) {
+      if (context.mounted) showSnack(context, '$e', error: true);
+    }
+  }
+
+  Future<void> _restoreInward(BuildContext context, WidgetRef ref, String inwardId) async {
+    try {
+      await ref.read(shopRepo).restoreInward(inwardId);
+      refreshShop(ref);
+      if (context.mounted) showSnack(context, tr(context, 'Restored'));
     } catch (e) {
       if (context.mounted) showSnack(context, '$e', error: true);
     }

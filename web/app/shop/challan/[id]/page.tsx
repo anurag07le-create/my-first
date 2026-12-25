@@ -14,7 +14,7 @@ import { useToast } from '@/components/ui/Toast';
 import { IconDownload, IconChevronLeft, IconTrash, IconCheck, IconEdit } from '@/components/icons';
 import { SupaImage } from '@/components/SupaImage';
 import { useAuth } from '@/components/providers/AuthProvider';
-import { isAdmin } from '@/lib/types';
+import { canDeleteShop, isAdmin } from '@/lib/types';
 import { BUCKETS } from '@/lib/db/storage';
 import {
   useFabricTypes,
@@ -50,6 +50,7 @@ export default function ChallanDetailPage() {
 
   const { profile } = useAuth();
   const admin = isAdmin(profile);
+  const canDelete = canDeleteShop(profile);
   const [receiving, setReceiving] = useState(false);
   const [sending, setSending] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -318,7 +319,7 @@ export default function ChallanDetailPage() {
         </div>
       )}
 
-      {admin && (
+      {canDelete && challan.jobType === 'outside' && (
         <div className="mt-6">
           <Button variant="ghost" size="sm" icon={<IconTrash size={16} />} className="text-danger" onClick={() => setDeleting(true)}>
             {t('Delete challan')}
@@ -454,8 +455,8 @@ export default function ChallanDetailPage() {
         open={deleting}
         onClose={() => setDeleting(false)}
         onConfirm={doDelete}
-        title={t('Delete this challan?')}
-        message={t('This also removes its cutting lines. Cannot be undone.')}
+        title={t('Delete challan')}
+        message={t('Delete this challan? You can restore it for 7 days.')}
         confirmLabel={t('Delete')}
         danger
         busy={busy}

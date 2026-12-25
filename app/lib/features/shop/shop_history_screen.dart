@@ -6,6 +6,7 @@ import '../../core/tokens.dart';
 import '../../models/shop.dart';
 import '../../providers/providers.dart';
 import '../common/widgets.dart';
+import 'shop_challan_screen.dart';
 import 'shop_search_screen.dart';
 
 class ShopHistoryScreen extends ConsumerWidget {
@@ -15,6 +16,8 @@ class ShopHistoryScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final challansA = ref.watch(shopChallansProvider);
     final lots = ref.watch(shopLotsProvider).valueOrNull ?? const [];
+    final canDelete = ref.watch(profileProvider).valueOrNull?.canDeleteShop ?? false;
+    final deleted = canDelete ? ref.watch(shopDeletedChallansProvider).valueOrNull : null;
 
     return Scaffold(
       appBar: AppBar(title: Text(tr(context, 'History')), actions: [shopSearchButton(context)]),
@@ -25,7 +28,8 @@ class ShopHistoryScreen extends ConsumerWidget {
           // a Factory challan not yet sent to the factory has no lot to list
           final factoryLots = challans.where((c) => (c.isFactory && (c.lotId != null || c.closed)) || c.received).toList();
           // build a combined activity feed
-          final events = <(_DateKey, String, String)>[];
+          // (date, title, subtitle, challan that can be deleted from this row)
+          final events = <(_DateKey, String, String, RawChallan?)>[];
           // inwards grouped
           final inwards = <String, RawInward>{};
           final byInward = <String, List<RawLot>>{};
@@ -40,6 +44,7 @@ class ShopHistoryScreen extends ConsumerWidget {
               _DateKey(inw.inwDate),
               '${tr(context, 'Inward')} · ${inw.fabric?.name ?? ''}',
               '${metres(total)} m · ${inw.party ?? tr(context, 'No party')}',
+              null,
             ));
           }
           for (final ch in challans) {
@@ -47,6 +52,7 @@ class ShopHistoryScreen extends ConsumerWidget {
               _DateKey(ch.chDate),
               '${tr(context, 'Challan')} ${ch.challanNo ?? '–'} → ${ch.isFactory ? tr(context, 'Factory') : (ch.jobber?.name ?? '')}',
               '${ch.piecesSent} ${tr(context, 'pcs')} · ${tr(context, 'Design')} ${ch.designNo ?? '–'}',
+              canDelete && ch.jobType == 'outside' ? ch : null,
             ));
           }
           events.sort((a, b) => b.$1.compareTo(a.$1));
@@ -77,17 +83,43 @@ class ShopHistoryScreen extends ConsumerWidget {
                             ]),
                           ),
                           Text(dateOnly(events[i].$1.d), style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12)),
+                          if (events[i].$4 != null)
+                            IconButton(
+                              visualDensity: VisualDensity.compact,
+                              icon: const Icon(Icons.delete_outline, color: AppColors.danger, size: 20),
+                              tooltip: tr(context, 'Delete'),
+                              onPressed: () => confirmDeleteChallan(context, ref, events[i].$4!),
+                            ),
                         ]),
                       ],
                     ],
                   ),
                 ),
+              if (deleted != null)
+                RecentlyDeletedSection(items: [
+                  for (final ch in deleted)
+                    (
+                      title: '${tr(context, 'Challan')} ${ch.challanNo ?? '–'} → ${ch.jobber?.name ?? ''}',
+                      subtitle: '${dateOnly(ch.chDate)} · ${ch.piecesSent} ${tr(context, 'pcs')} · ${tr(context, 'Design')} ${ch.designNo ?? '–'}',
+                      onRestore: () => _restoreChallan(context, ref, ch.id),
+                    ),
+                ]),
               const VGap(Gap.xxl),
             ],
           );
         },
       ),
     );
+  }
+
+  Future<void> _restoreChallan(BuildContext context, WidgetRef ref, String id) async {
+    try {
+      await ref.read(shopRepo).restoreChallan(id);
+      refreshShop(ref);
+      if (context.mounted) showSnack(context, tr(context, 'Restored'));
+    } catch (e) {
+      if (context.mounted) showSnack(context, '$e', error: true);
+    }
   }
 
   Widget _factoryCard(BuildContext context, RawChallan ch) {

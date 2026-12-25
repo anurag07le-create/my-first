@@ -8,6 +8,11 @@ import 'storage_repo.dart';
 String _d(DateTime d) =>
     '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
+String _now() => DateTime.now().toUtc().toIso8601String();
+
+/// Oldest `deleted_at` that can still be restored.
+String _restoreCutoff() => DateTime.now().toUtc().subtract(const Duration(days: 7)).toIso8601String();
+
 /// One colour line being handed out on a stock challan.
 class RawLineDraft {
   final String? rawLotId;
@@ -88,6 +93,7 @@ class ShopRepo {
     final rows = await sb
         .from('raw_lots')
         .select('*, inward:raw_inward(*, fabric:fabric_types(*))')
+        .filter('deleted_at', 'is', null)
         .order('created_at');
     return (rows as List)
         .map((e) => RawLot.fromMap(Map<String, dynamic>.from(e)))
@@ -96,7 +102,7 @@ class ShopRepo {
 
   /// All challan lines (used to compute each lot's remaining balance).
   Future<List<RawChallanLine>> allLines() async {
-    final rows = await sb.from('raw_challan_line').select();
+    final rows = await sb.from('raw_challan_line').select().filter('deleted_at', 'is', null);
     return (rows as List)
         .map((e) => RawChallanLine.fromMap(Map<String, dynamic>.from(e)))
         .toList();
@@ -106,7 +112,41 @@ class ShopRepo {
     final rows = await sb
         .from('raw_challan')
         .select('*, jobber:raw_jobbers(*), lines:raw_challan_line(*)')
+        .filter('deleted_at', 'is', null)
+        .filter('lines.deleted_at', 'is', null)
         .order('created_at', ascending: false);
+    return (rows as List)
+        .map((e) => RawChallan.fromMap(Map<String, dynamic>.from(e)))
+        .toList();
+  }
+
+  // ---------------------------- recently deleted --------------------------
+  /// Inwards deleted in the last 7 days (newest first), with their colour lots.
+  Future<List<({RawInward inward, List<RawLot> lots})>> deletedInwards() async {
+    final rows = await sb
+        .from('raw_inward')
+        .select('*, fabric:fabric_types(*), lots:raw_lots(*)')
+        .gte('deleted_at', _restoreCutoff())
+        .order('deleted_at', ascending: false);
+    return (rows as List).map((e) {
+      final m = Map<String, dynamic>.from(e);
+      return (
+        inward: RawInward.fromMap(m),
+        lots: (m['lots'] as List? ?? const [])
+            .map((l) => RawLot.fromMap(Map<String, dynamic>.from(l)))
+            .toList(),
+      );
+    }).toList();
+  }
+
+  /// Outside challans deleted in the last 7 days (newest first).
+  Future<List<RawChallan>> deletedChallans() async {
+    final rows = await sb
+        .from('raw_challan')
+        .select('*, jobber:raw_jobbers(*), lines:raw_challan_line(*)')
+        .eq('job_type', 'outside')
+        .gte('deleted_at', _restoreCutoff())
+        .order('deleted_at', ascending: false);
     return (rows as List)
         .map((e) => RawChallan.fromMap(Map<String, dynamic>.from(e)))
         .toList();
@@ -246,7 +286,12 @@ class ShopRepo {
     if (ch['job_type'] != 'factory') throw Exception('Only a Factory challan can be sent to the factory.');
     if (ch['lot_id'] != null) throw Exception('This challan has already been sent to the factory.');
 
-    final rows = await sb.from('raw_challan_line').select().eq('challan_id', challanId).order('created_at', ascending: true);
+    final rows = await sb
+        .from('raw_challan_line')
+        .select()
+        .eq('challan_id', challanId)
+        .filter('deleted_at', 'is', null)
+        .order('created_at', ascending: true);
     final saved = (rows as List)
         .map((e) => RawChallanLine.fromMap(Map<String, dynamic>.from(e)))
         .toList();
@@ -279,11 +324,16 @@ class ShopRepo {
     await sb.from('raw_challan').update({'lot_id': lotId}).eq('id', challanId);
   }
 
-  /// Delete a stock-inward receipt (and its colour lots cascade). Admin-only in
-  /// the UI; any challan lines that used these lots keep their numbers but lose
-  /// the lot link.
-  Future<void> deleteInward(String inwardId) =>
-      sb.from('raw_inward').delete().eq('id', inwardId);
+  /// Soft-delete a stock-inward receipt and its colour lots (restorable for
+  /// 7 days). Admin / Shop manager only in the UI.
+  Future<void> deleteInward(String inwardId) => _stampInward(inwardId, _now());
+
+  Future<void> restoreInward(String inwardId) => _stampInward(inwardId, null);
+
+  Future<void> _stampInward(String inwardId, String? deletedAt) async {
+    await sb.from('raw_inward').update({'deleted_at': deletedAt}).eq('id', inwardId);
+    await sb.from('raw_lots').update({'deleted_at': deletedAt}).eq('inward_id', inwardId);
+  }
 
   /// Edit a stock challan's header details (admin-only in the UI). Cloth lines
   /// are left unchanged.
@@ -308,8 +358,16 @@ class ShopRepo {
     }).eq('id', id);
   }
 
-  /// Delete a stock challan (and its lines cascade). Admin-only in the UI.
-  Future<void> deleteChallan(String id) => sb.from('raw_challan').delete().eq('id', id);
+  /// Soft-delete a stock challan and its lines (restorable for 7 days). Offered
+  /// in the UI for outside challans only, to admin / Shop manager.
+  Future<void> deleteChallan(String id) => _stampChallan(id, _now());
+
+  Future<void> restoreChallan(String id) => _stampChallan(id, null);
+
+  Future<void> _stampChallan(String id, String? deletedAt) async {
+    await sb.from('raw_challan').update({'deleted_at': deletedAt}).eq('id', id);
+    await sb.from('raw_challan_line').update({'deleted_at': deletedAt}).eq('challan_id', id);
+  }
 
   /// Edit a stock-inward receipt's header details (admin-only in the UI).
   Future<void> updateInward(
@@ -488,6 +546,8 @@ class ShopRepo {
     }
   }
 
+  // Deliberately counts soft-deleted challans too, so restoring one can never
+  // bring back an already re-used factory lot number.
   Future<int> _nextFactoryLot(String ws) async {
     final rows = await sb
         .from('raw_challan')
@@ -511,6 +571,7 @@ class ShopRepo {
         .from('raw_challan')
         .select('factory_lot_no, lines:raw_challan_line(sizes)')
         .eq('id', challanId)
+        .filter('lines.deleted_at', 'is', null)
         .single();
     int? lot = ch['factory_lot_no'] == null ? null : asInt(ch['factory_lot_no']);
     lot ??= await _nextFactoryLot(ws);

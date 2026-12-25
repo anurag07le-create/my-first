@@ -64,6 +64,7 @@ class _ChallanCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final jobber = ch.isFactory ? tr(context, 'Factory') : (ch.jobber?.name ?? '—');
     final isAdmin = ref.watch(profileProvider).valueOrNull?.isAdmin ?? false;
+    final canDelete = ref.watch(profileProvider).valueOrNull?.canDeleteShop ?? false;
     return Padding(
       padding: const EdgeInsets.only(bottom: Gap.md),
       child: AppCard(
@@ -140,9 +141,9 @@ class _ChallanCard extends ConsumerWidget {
                   icon: const Icon(Icons.edit_outlined, size: 18),
                   label: Text(tr(context, 'Edit')),
                 ),
-              if (isAdmin)
+              if (canDelete && ch.jobType == 'outside')
                 TextButton.icon(
-                  onPressed: () => _confirmDeleteChallan(context, ref),
+                  onPressed: () => confirmDeleteChallan(context, ref, ch),
                   icon: const Icon(Icons.delete_outline, size: 18, color: AppColors.danger),
                   label: Text(tr(context, 'Delete'), style: const TextStyle(color: AppColors.danger)),
                 ),
@@ -168,31 +169,32 @@ class _ChallanCard extends ConsumerWidget {
   Future<void> _editChallan(BuildContext context, WidgetRef ref) async {
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => EditChallanScreen(challan: ch)));
   }
+}
 
-  Future<void> _confirmDeleteChallan(BuildContext context, WidgetRef ref) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (d) => AlertDialog(
-        title: Text(tr(d, 'Delete challan?')),
-        content: Text('${tr(d, 'Challan')} ${ch.challanNo ?? '–'}\n\n${tr(d, 'This removes the challan and its lines. It cannot be undone.')}'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(d, false), child: Text(tr(d, 'Cancel'))),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
-            onPressed: () => Navigator.pop(d, true),
-            child: Text(tr(d, 'Delete')),
-          ),
-        ],
-      ),
-    );
-    if (ok == true) {
-      try {
-        await ref.read(shopRepo).deleteChallan(ch.id);
-        refreshShop(ref);
-        if (context.mounted) showSnack(context, tr(context, 'Challan deleted'));
-      } catch (e) {
-        if (context.mounted) showSnack(context, '$e', error: true);
-      }
+/// Confirm, then soft-delete an outside challan (shared with the History screen).
+Future<void> confirmDeleteChallan(BuildContext context, WidgetRef ref, RawChallan ch) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (d) => AlertDialog(
+      title: Text(tr(d, 'Delete challan?')),
+      content: Text('${tr(d, 'Challan')} ${ch.challanNo ?? '–'}\n\n${tr(d, 'Delete this challan? You can restore it for 7 days.')}'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(d, false), child: Text(tr(d, 'Cancel'))),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+          onPressed: () => Navigator.pop(d, true),
+          child: Text(tr(d, 'Delete')),
+        ),
+      ],
+    ),
+  );
+  if (ok == true) {
+    try {
+      await ref.read(shopRepo).deleteChallan(ch.id);
+      refreshShop(ref);
+      if (context.mounted) showSnack(context, tr(context, 'Challan deleted'));
+    } catch (e) {
+      if (context.mounted) showSnack(context, '$e', error: true);
     }
   }
 }
