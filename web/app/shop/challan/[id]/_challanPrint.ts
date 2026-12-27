@@ -36,10 +36,10 @@ function detailsTable(title: string, lines: RawChallanLine[], lotsById: Record<s
   for (let r = 0; r < maxRows; r++) {
     body += '<tr>';
     for (const c of cols) body += `<td>${c.rolls[r] != null ? numStr(c.rolls[r]) : ''}</td>`;
-    body += `<td>${r === 0 ? `<b>${numStr(grand)}</b>` : ''}</td>`;
+    body += `<td class="tot">${r === 0 ? `<b>${numStr(grand)}</b>` : ''}</td>`;
     body += '</tr>';
   }
-  const totals = `<tr>${colTotals.map((tot) => `<td><b>${numStr(tot)}</b></td>`).join('')}<td></td></tr>`;
+  const totals = `<tr>${colTotals.map((tot) => `<td class="tot"><b>${numStr(tot)}</b></td>`).join('')}<td></td></tr>`;
 
   return `<table class="grid details">${head}${body}${totals}</table>`;
 }
@@ -96,7 +96,7 @@ export function buildChallanHtml(inp: ChallanPrintInput, photoUrl?: string | nul
       .join('')}</tr>`;
   }
   const sizeTotal = `<tr><td class="k"><b>TOTAL</b></td>${lines
-    .map((l) => `<td><b>${l.pieces}</b></td>`)
+    .map((l) => `<td class="tot"><b>${l.pieces}</b></td>`)
     .join('')}</tr>`;
 
   const rules = (settings?.terms || '')
@@ -125,6 +125,8 @@ export function buildChallanHtml(inp: ChallanPrintInput, photoUrl?: string | nul
   table.grid th, table.grid td { border: 1px solid #000; padding: 3px 5px; text-align: center; font-size: 11px; }
   table.grid th.hd { background: #d9d9d9; font-weight: 800; letter-spacing: 1px; }
   table.grid th { background: #eee; font-weight: 700; }
+  /* Total numbers a bit larger than the 11px body so they stand out. */
+  table.grid td.tot { font-size: 13px; font-weight: 800; }
   .summary { display: flex; margin-top: 8px; }
   .summary div { flex: 1; border: 1.5px solid #000; padding: 5px; text-align: center; }
   .summary .lbl { font-size: 10px; font-weight: 700; color: #333; }

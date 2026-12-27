@@ -21,6 +21,9 @@ String _m(num n) {
   return r == r.roundToDouble() ? r.toStringAsFixed(0) : r.toStringAsFixed(2);
 }
 
+/// Total numbers are drawn a bit larger than the 8.5 body size so they stand out.
+const double _totalFs = 10.5;
+
 /// Build + share a jobwork challan PDF for [ch] in the TM Textiles paper format.
 Future<void> sharePdf(BuildContext context, WidgetRef ref, RawChallan ch) async {
   try {
@@ -120,8 +123,8 @@ Future<Uint8List> _build(
         children: [
           pw.TableRow(children: [for (final c in cols) cell(c.colour.toUpperCase(), head: true), cell('TOTAL', head: true)]),
           for (var i = 0; i < maxRows; i++)
-            pw.TableRow(children: [for (final c in cols) cell(i < c.rolls.length ? _n2(c.rolls[i]) : ''), i == 0 ? cell(_m(grand), head: true) : cell('')]),
-          pw.TableRow(children: [for (final c in cols) cell(_m(c.rolls.fold<num>(0, (a, b) => a + b)), head: true), cell('')]),
+            pw.TableRow(children: [for (final c in cols) cell(i < c.rolls.length ? _n2(c.rolls[i]) : ''), i == 0 ? cell(_m(grand), head: true, fs: _totalFs) : cell('')]),
+          pw.TableRow(children: [for (final c in cols) cell(_m(c.rolls.fold<num>(0, (a, b) => a + b)), head: true, fs: _totalFs), cell('')]),
         ],
       ),
     ]);
@@ -136,7 +139,7 @@ Future<Uint8List> _build(
       children: [
         pw.TableRow(children: [cell('SIZE', head: true, bg: PdfColors.grey300), for (final lb in labels) cell(lb, head: true, bg: PdfColors.grey300)]),
         for (var i = 0; i < 4; i++) pw.TableRow(children: [cell(['M', 'L', 'XL', 'XXL'][i], head: true), for (final l in ch.lines) cell('${l.sizes[i]}')]),
-        pw.TableRow(children: [cell('TOTAL', head: true), for (final l in ch.lines) cell('${l.pieces}', head: true)]),
+        pw.TableRow(children: [cell('TOTAL', head: true), for (final l in ch.lines) cell('${l.pieces}', head: true, fs: _totalFs)]),
       ],
     );
   }
@@ -205,8 +208,8 @@ Future<Uint8List> _build(
             pw.TableRow(children: [cell('BOTTOM CUT', head: true), cell(ch.bottomCut == null ? '-' : '${_n2(ch.bottomCut!)} MTR')]),
             pw.TableRow(children: [cell('ASTAR', head: true), cell(ch.astar?.isNotEmpty == true ? ch.astar! : '-')]),
             pw.TableRow(children: [cell('LENGTH', head: true), cell(ch.lengthInch?.isNotEmpty == true ? '${ch.lengthInch} INCH' : '-')]),
-            pw.TableRow(children: [cell('TOP TOTAL', head: true), cell('$topPcs', head: true)]),
-            pw.TableRow(children: [cell('BOTTOM TOTAL', head: true), cell('$bottomPcs', head: true)]),
+            pw.TableRow(children: [cell('TOP TOTAL', head: true), cell('$topPcs', head: true, fs: _totalFs)]),
+            pw.TableRow(children: [cell('BOTTOM TOTAL', head: true), cell('$bottomPcs', head: true, fs: _totalFs)]),
           ])),
           pw.Padding(padding: const pw.EdgeInsets.only(left: 3), child: sizeTable()),
         ]),
