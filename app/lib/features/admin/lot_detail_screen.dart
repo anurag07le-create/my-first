@@ -22,6 +22,12 @@ import 'package:my_first/models/outside_work.dart';
 import 'package:my_first/models/worker.dart';
 import 'package:my_first/providers/providers.dart';
 
+/// Compact money format: no decimals when whole, else two.
+String _money(num n) {
+  final r = (n * 100).round() / 100;
+  return r == r.roundToDouble() ? r.toStringAsFixed(0) : r.toStringAsFixed(2);
+}
+
 enum _Tab { cutting, stitching, qc, trimming, packing }
 
 String _tabLabel(BuildContext context, _Tab t) => switch (t) {
@@ -1174,7 +1180,7 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
                 style: const TextStyle(color: AppColors.success, fontSize: 13)),
           Text(
             [
-              if (w.rate != null) '${tr(context, 'Rate')}: ₹${_m(w.rate!)}',
+              if (w.rate != null) '${tr(context, 'Rate')}: ₹${_money(w.rate!)}',
               if (w.dateOut != null) dateOnly(w.dateOut),
             ].join('  ·  '),
             style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
