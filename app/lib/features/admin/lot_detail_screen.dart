@@ -41,6 +41,7 @@ class LotDetailScreen extends ConsumerStatefulWidget {
 
 class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
   _Tab _tab = _Tab.stitching;
+  GarmentType _garment = GarmentType.top;
   final _invoiceCtrl = TextEditingController();
   bool _invoiceInit = false;
   bool _sharing = false;
@@ -233,6 +234,13 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
 
   Widget _body(Lot lot, List<LotLine> lines, List<LotGroup> groups) {
     final readOnly = ref.watch(profileProvider).valueOrNull?.readOnly ?? false;
+    // Split the per-size lists into Top / Bottom tabs when the lot has both.
+    final types = {for (final g in groups) g.type};
+    final showGarmentTabs = types.length > 1;
+    final garment =
+        showGarmentTabs ? _garment : (types.isEmpty ? GarmentType.top : types.first);
+    final stageGroups =
+        showGarmentTabs ? groups.where((g) => g.type == garment).toList() : groups;
     return ListView(
       padding: const EdgeInsets.all(Gap.lg),
       children: [
@@ -254,8 +262,12 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
             onSelectionChanged: (s) => setState(() => _tab = s.first),
           ),
         ),
+        if (showGarmentTabs) ...[
+          const VGap(Gap.sm),
+          _garmentToggle(),
+        ],
         const VGap(Gap.md),
-        ..._stageContent(lot, lines, groups),
+        ..._stageContent(lot, lines, stageGroups),
         // Lot-management sections live on the Cutting (overview) tab only,
         // so rates/billing/activity don't repeat under every stage tab.
         if (_tab == _Tab.cutting) ...[
@@ -279,6 +291,22 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
         ],
         const VGap(Gap.xl),
       ],
+    );
+  }
+
+  // ----------------------------------------------------------- garment tabs
+  Widget _garmentToggle() {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: SegmentedButton<GarmentType>(
+        showSelectedIcon: false,
+        segments: [
+          ButtonSegment(value: GarmentType.top, label: Text(tr(context, 'Top'))),
+          ButtonSegment(value: GarmentType.pant, label: Text(tr(context, 'Bottom'))),
+        ],
+        selected: {_garment},
+        onSelectionChanged: (s) => setState(() => _garment = s.first),
+      ),
     );
   }
 
