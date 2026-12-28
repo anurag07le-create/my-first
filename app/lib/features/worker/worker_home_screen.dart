@@ -64,9 +64,11 @@ class WorkerHomeScreen extends ConsumerWidget {
     final roles = profile?.roles ?? const <AppRole>[];
 
     final tabs = <_TabDef>[];
-    // jobber stages (do the work)
+    // jobber stages (do the work). Packing is a shared pool — every packing
+    // worker sees the whole lot and self-submits; other stages stay per-worker.
     for (final r in roles.where((r) => r.isJobber)) {
-      tabs.add(_TabDef(r.label, _JobberList(stage: r.jobberStage!)));
+      final body = r == AppRole.packing ? const _PackingPool() : _JobberList(stage: r.jobberStage!);
+      tabs.add(_TabDef(r.label, body));
     }
     // QC
     if (roles.contains(AppRole.qc)) {
@@ -583,6 +585,140 @@ class _CreateLotView extends ConsumerWidget {
         ],
       ],
     );
+  }
+}
+
+// ------------------------------------------------------------- packing pool
+/// Shared packing: every packing worker sees the whole lot (all colours/sizes
+/// that have reached packing), split into Top / Bottom tabs. Any packing worker
+/// enters the pieces they packed for a size and submits for approval — credited
+/// to them. A size already submitted is locked until a manager approves it.
+class _PackingPool extends ConsumerStatefulWidget {
+  const _PackingPool();
+  @override
+  ConsumerState<_PackingPool> createState() => _PackingPoolState();
+}
+
+class _PackingPoolState extends ConsumerState<_PackingPool> {
+  GarmentType _garment = GarmentType.top;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = L.of(context);
+    final lots = ref.watch(lotsProvider).valueOrNull ?? const <Lot>[];
+    final jobs = _collect(ref, lots, {4}); // stage 4 = at packing/ironing
+    if (jobs.isEmpty) {
+      return EmptyState(icon: Icons.inventory_2_outlined, title: l.nothingWaiting);
+    }
+    final types = {for (final j in jobs) if (j.group != null) j.group!.type};
+    final showTabs = types.length > 1;
+    final garment = showTabs ? _garment : (types.isEmpty ? GarmentType.top : types.first);
+    final shown = showTabs ? jobs.where((j) => j.group?.type == garment).toList() : jobs;
+
+    // Group the visible sizes by lot, keeping _collect's newest-lot-first order.
+    final byLot = <String, List<_Job>>{};
+    for (final j in shown) {
+      (byLot[j.lot.id] ??= []).add(j);
+    }
+    final items = <Widget>[];
+    for (final entry in byLot.entries) {
+      items.add(_LotHeaderCard(lot: entry.value.first.lot));
+      items.add(const VGap(Gap.sm));
+      for (final j in entry.value) {
+        items.add(_PackingLineCard(job: j));
+        items.add(const VGap(Gap.sm));
+      }
+      items.add(const VGap(Gap.md));
+    }
+
+    return Column(
+      children: [
+        if (showTabs)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.md, Gap.lg, 0),
+            child: SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<GarmentType>(
+                showSelectedIcon: false,
+                segments: [
+                  ButtonSegment(value: GarmentType.top, label: Text(tr(context, 'Top'))),
+                  ButtonSegment(value: GarmentType.pant, label: Text(tr(context, 'Bottom'))),
+                ],
+                selected: {_garment},
+                onSelectionChanged: (s) => setState(() => _garment = s.first),
+              ),
+            ),
+          ),
+        Expanded(
+          child: items.isEmpty
+              ? EmptyState(icon: Icons.inventory_2_outlined, title: l.nothingWaiting)
+              : ListView(padding: const EdgeInsets.all(Gap.lg), children: items),
+        ),
+      ],
+    );
+  }
+}
+
+class _PackingLineCard extends ConsumerWidget {
+  final _Job job;
+  const _PackingLineCard({required this.job});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final x = job.line;
+    final g = job.group;
+    final pcs = _piecesAt(x); // stage 4 -> q3 (trimmed pieces to pack)
+    final title = '${g == null ? '' : '${g.colour} ${g.type.label}  ·  '}${x.size}';
+    final who = x.isPending ? (ref.watch(workerMapProvider)[x.packerId]?.fullName ?? '') : '';
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Expanded(child: Text(title, style: const TextStyle(fontWeight: FontWeight.w700))),
+            Text('$pcs ${tr(context, 'pcs')}', style: const TextStyle(fontWeight: FontWeight.w700)),
+          ]),
+          const VGap(Gap.sm),
+          if (x.isPending) ...[
+            if (who.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: Gap.xs),
+                child: Text('${tr(context, 'Packed by')} $who',
+                    style: const TextStyle(color: AppColors.warning, fontWeight: FontWeight.w700, fontSize: 12)),
+              ),
+            const _WaitingPill(),
+          ] else
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: FilledButton.icon(
+                icon: const Icon(Icons.inventory_2_outlined),
+                label: Text(tr(context, 'Packing done — enter pieces')),
+                onPressed: () => _submit(context, ref),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _submit(BuildContext context, WidgetRef ref) async {
+    final result = await showModalBottomSheet<(int, String?)>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _ReceiveSheet(max: _piecesAt(job.line), title: job.label),
+    );
+    if (result == null) return;
+    final repo = ref.read(lotsRepo);
+    try {
+      final wid = await repo.ensureMyWorker();
+      await repo.recordReceived(job.line, result.$1, result.$2, job.label, workerId: wid);
+      ref.invalidate(duesProvider);
+      if (context.mounted) showSnack(context, tr(context, 'Submitted for approval'));
+    } catch (e) {
+      if (context.mounted) showSnack(context, '$e', error: true);
+    }
   }
 }
 

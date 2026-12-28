@@ -40,6 +40,7 @@ import {
   changeJobber,
   changeWorker,
   managerReceive,
+  recordReceived,
 } from '@/lib/db/lots';
 import { piecesAt } from './_lib';
 import { ReceiveDialog } from './_ReceiveDialog';
@@ -116,13 +117,18 @@ export default function WorkerHomePage() {
   const reload = () => lines.reload();
   const tabs: TabDef[] = [];
   for (const r of roles.filter(isJobberRole)) {
-    // Only the lines assigned to this worker, never everyone's at the stage.
-    const jobs = myId ? collect([jobberStage(r)!]).filter((j) => assigneeAt(j.line) === myId) : [];
-    tabs.push({
-      key: `j-${r}`,
-      label: t(appRoleLabel[r]),
-      body: <JobberList jobs={jobs} reload={reload} />,
-    });
+    // Packing is a shared pool — every packing worker sees the whole lot and
+    // self-submits. Other jobber stages show only this worker's assigned lines.
+    const body =
+      r === 'packing' ? (
+        <PackingPool jobs={collect([4])} reload={reload} />
+      ) : (
+        <JobberList
+          jobs={myId ? collect([jobberStage(r)!]).filter((j) => assigneeAt(j.line) === myId) : []}
+          reload={reload}
+        />
+      );
+    tabs.push({ key: `j-${r}`, label: t(appRoleLabel[r]), body });
   }
   if (roles.includes('qc')) {
     tabs.push({ key: 'qc', label: t('QC'), body: <QcList jobs={collect([2])} reload={reload} /> });
@@ -217,6 +223,107 @@ function JobCard({ job }: { job: Job }) {
           <IconEye size={18} className="shrink-0" />
           <span>{t('Your manager records this when done')}</span>
         </div>
+      )}
+    </Card>
+  );
+}
+
+// ------------------------------------------------------------- packing pool
+/** Shared packing: every packing worker sees the whole lot (all colours/sizes
+ *  at packing), split into Top / Bottom tabs. Any of them enters the pieces they
+ *  packed for a size and submits for approval — credited to them. A size already
+ *  submitted is locked until a manager approves it. */
+function PackingPool({ jobs, reload }: { jobs: Job[]; reload: () => void }) {
+  const t = useT();
+  const [garment, setGarment] = useState<'top' | 'pant'>('top');
+  const [receiving, setReceiving] = useState<Job | null>(null);
+  if (jobs.length === 0) return <Nothing />;
+
+  const types = new Set(jobs.map((j) => j.group?.type).filter(Boolean) as ('top' | 'pant')[]);
+  const showTabs = types.size > 1;
+  const sel = showTabs ? garment : ([...types][0] ?? 'top');
+  const shown = showTabs ? jobs.filter((j) => j.group?.type === sel) : jobs;
+
+  const order: Lot[] = [];
+  const byLot = new Map<string, Job[]>();
+  for (const j of shown) {
+    if (!byLot.has(j.lot.id)) {
+      byLot.set(j.lot.id, []);
+      order.push(j.lot);
+    }
+    byLot.get(j.lot.id)!.push(j);
+  }
+
+  return (
+    <>
+      {showTabs && (
+        <div className="mb-4 max-w-xs">
+          <Segmented
+            value={sel}
+            onChange={(v) => setGarment(v as 'top' | 'pant')}
+            options={[
+              { value: 'top', label: t('Top') },
+              { value: 'pant', label: t('Bottom') },
+            ]}
+          />
+        </div>
+      )}
+      <div className="flex flex-col gap-7">
+        {order.map((lot) => (
+          <div key={lot.id} className="flex flex-col gap-2.5">
+            <LotHeaderCard lot={lot} />
+            <div className="grid gap-3 md:grid-cols-2">
+              {byLot.get(lot.id)!.map((j) => (
+                <PackingCard key={j.line.id} job={j} onReceive={() => setReceiving(j)} />
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+      <ReceiveDialog
+        job={receiving}
+        max={receiving ? piecesAt(receiving.line) : 0}
+        onClose={() => setReceiving(null)}
+        onDone={reload}
+        savedMessage="Submitted for approval"
+        onSave={
+          receiving
+            ? async (qty, reason) => {
+                const wid = await ensureMyWorker();
+                await recordReceived(receiving.line, qty, reason, receiving.label, '', wid);
+              }
+            : undefined
+        }
+      />
+    </>
+  );
+}
+
+function PackingCard({ job, onReceive }: { job: Job; onReceive: () => void }) {
+  const t = useT();
+  const names = useWorkerMap();
+  const x = job.line;
+  const who = x.isPending ? (x.packerId && names[x.packerId]?.fullName) || '' : '';
+  return (
+    <Card className="flex flex-col gap-3 p-4">
+      <div className="font-head text-base font-bold text-ink">{job.label}</div>
+      <Pieces n={piecesAt(x)} />
+      {x.isPending ? (
+        <div className="flex flex-col items-center gap-1 rounded-md bg-warning-soft px-3 py-3 text-center text-sm font-bold text-warning-ink">
+          {who && (
+            <span className="text-xs">
+              {t('Packed by')} {who}
+            </span>
+          )}
+          <span className="inline-flex items-center justify-center gap-2">
+            <IconClock size={18} />
+            {t('Submitted — waiting for approval')}
+          </span>
+        </div>
+      ) : (
+        <Button size="lg" fullWidth icon={<IconCheck size={20} />} onClick={onReceive}>
+          {t('Packing done — enter pieces')}
+        </Button>
       )}
     </Card>
   );
