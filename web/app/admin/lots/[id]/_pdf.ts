@@ -3,6 +3,7 @@ import autoTable from 'jspdf-autotable';
 import { dateOnly, lotLabel } from '@/lib/format';
 import { Stage } from '@/lib/stages';
 import { garmentLabel, type Lot, type LotGroup, type LotLine } from '@/lib/types';
+import type { OutsideWork } from '@/lib/db/outsideWork';
 
 /**
  * Client-side PDFs mirroring the Flutter job card / challan / bill
@@ -89,13 +90,13 @@ export function jobCardPdf({ lot, lines, groups, masterName }: PdfInput) {
   doc.save(`jobcard-${label}.pdf`);
 }
 
-export function challanPdf({ lot, lines }: PdfInput) {
+export function challanPdf({ lot, lines }: PdfInput, outside: OutsideWork[] = []) {
   const label = lotLabel(lot.lotNo);
   const packed = lines.filter((x) => x.stage === Stage.packed).reduce((a, x) => a + x.currentQty, 0);
   const invoice = (lot.invoiceNo ?? '').trim();
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
-  const y = header(doc, 'Delivery Challan');
-  kv(doc, y, [
+  let y = header(doc, 'Delivery Challan');
+  y = kv(doc, y, [
     ['Lot no', label],
     ['Design', lot.designNo],
     ['Colours', lot.colours.join(', ')],
@@ -103,6 +104,17 @@ export function challanPdf({ lot, lines }: PdfInput) {
     ['Invoice no', invoice || '-'],
     ['Date', dateOnly(lot.invoicedAt ?? new Date())],
   ]);
+  if (outside.length > 0) {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(12);
+    doc.text('Outside / handwork', M, y + 10);
+    table(
+      doc,
+      y + 18,
+      ['Party', 'Work', 'Given', 'Received'],
+      outside.map((w) => [w.party, w.workType, `${w.givenTotal}`, w.isReceived ? `${w.receivedTotal}` : '-']),
+    );
+  }
   footerLines(doc, ['Received by: ____________________________']);
   doc.save(`challan-${label}.pdf`);
 }

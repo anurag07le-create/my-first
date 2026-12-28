@@ -36,13 +36,14 @@ import {
   splitLine,
 } from '@/lib/db/lots';
 import { BUCKETS } from '@/lib/db/storage';
+import { outsideWorkForLot } from '@/lib/db/outsideWork';
 import { PhotoField } from '@/components/PhotoField';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { useT } from '@/lib/i18n/context';
 import { lotLabel, dateDMY } from '@/lib/format';
 import { Stage } from '@/lib/stages';
 import { garmentLabel, lotIsClosed, isAdmin, isSampleApprover, readOnly, roleList, type Lot, type LotGroup, type LotLine, type WorkType } from '@/lib/types';
-import { ActivityList, PendingBox, RatesCard, ReceiveDialog, SplitDialog, WorkerSelect, type Row } from './_parts';
+import { ActivityList, OutsideWorkSection, PendingBox, RatesCard, ReceiveDialog, SplitDialog, WorkerSelect, type Row } from './_parts';
 
 type Tab = 'cutting' | 'stitching' | 'qc' | 'trimming' | 'packing';
 const TABS: Tab[] = ['cutting', 'stitching', 'qc', 'trimming', 'packing'];
@@ -86,6 +87,7 @@ export default function LotDetailPage() {
   const workersQ = useWorkers();
 
   const [tab, setTab] = useState<Tab>('stitching');
+  const [garment, setGarment] = useState<'top' | 'pant'>('top');
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [receive, setReceive] = useState<ReceiveTarget | null>(null);
   const [split, setSplit] = useState<Row | null>(null);
@@ -145,6 +147,12 @@ export default function LotDetailPage() {
   const packed = lines.filter((x) => x.stage === Stage.packed).reduce((a, x) => a + x.currentQty, 0);
   const lineLabel = (g: LotGroup, x: LotLine) => `${g.colour} ${garmentLabel[g.type]} , ${x.size}`;
   const linesOf = (g: LotGroup) => lines.filter((x) => x.groupId === g.id);
+
+  // Top / Bottom tabs: split the per-size lists by garment when the lot has both.
+  const garmentTypes = new Set(groups.map((g) => g.type));
+  const showGarmentTabs = garmentTypes.size > 1;
+  const gSel = showGarmentTabs ? garment : ([...garmentTypes][0] ?? 'top');
+  const viewGroups = showGarmentTabs ? groups.filter((g) => g.type === gSel) : groups;
 
   const pendingCount = (tb: Tab) =>
     tb === 'stitching'
@@ -295,7 +303,7 @@ export default function LotDetailPage() {
   const stageSections = () => {
     const stg = TAB_STAGE[tab];
     const out: React.ReactNode[] = [];
-    for (const g of groups) {
+    for (const g of viewGroups) {
       const gl = linesOf(g).filter((x) => stg == null || x.stage === stg);
       if (gl.length === 0) continue;
       const rows: Row[] = gl.map((x) => ({ g, x, label: lineLabel(g, x) }));
@@ -338,11 +346,11 @@ export default function LotDetailPage() {
 
   // --------------------------------------------------------------- overview
   const cutting = () =>
-    groups.length === 0 ? (
+    viewGroups.length === 0 ? (
       <EmptyState title={t('No groups in this lot')} />
     ) : (
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {groups.map((g) => {
+        {viewGroups.map((g) => {
           const gl = linesOf(g);
           return (
             <Card key={g.id}>
@@ -390,7 +398,7 @@ export default function LotDetailPage() {
       const pdf = await import('./_pdf');
       const input = { lot, lines, groups, masterName };
       if (kind === 'job') pdf.jobCardPdf(input);
-      else if (kind === 'challan') pdf.challanPdf(input);
+      else if (kind === 'challan') pdf.challanPdf(input, await outsideWorkForLot(lot.id));
       else pdf.billPdf(input);
     } catch (e: any) {
       const what = kind === 'job' ? 'job card' : kind;
@@ -427,6 +435,8 @@ export default function LotDetailPage() {
           {pdfBtn('job', 'Share job card (PDF)')}
           {pdfBtn('challan', 'Share challan (PDF)')}
         </Card>
+        <SectionTitle>{t('Outside work')}</SectionTitle>
+        <OutsideWorkSection lotId={lot.id} colours={lot.colours} readOnly={ro} />
       </div>
       <div>
         {!ro && (<>
@@ -552,6 +562,19 @@ export default function LotDetailPage() {
           }))}
         />
       </div>
+
+      {showGarmentTabs && (
+        <div className="mt-3 max-w-xs">
+          <Segmented
+            value={gSel}
+            onChange={(v) => setGarment(v as 'top' | 'pant')}
+            options={[
+              { value: 'top', label: t('Top') },
+              { value: 'pant', label: t('Bottom') },
+            ]}
+          />
+        </div>
+      )}
 
       <div className="mt-3 space-y-3">{tab === 'cutting' ? cutting() : stageSections()}</div>
 
