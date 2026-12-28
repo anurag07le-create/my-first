@@ -18,6 +18,7 @@ import 'package:my_first/features/common/supa_image.dart';
 import 'package:my_first/features/common/widgets.dart';
 import 'package:my_first/models/enums.dart';
 import 'package:my_first/models/lot.dart';
+import 'package:my_first/models/outside_work.dart';
 import 'package:my_first/models/worker.dart';
 import 'package:my_first/providers/providers.dart';
 
@@ -278,6 +279,8 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
           ],
           SectionTitle(tr(context, 'Lot slip')),
           _slip(lot, lines, groups),
+          SectionTitle(tr(context, 'Outside work')),
+          _outsideWork(lot, readOnly),
           if (!readOnly) ...[
             SectionTitle(tr(context, 'Billing & closing')),
             _billing(lot, lines),
@@ -896,6 +899,7 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
       final packed = lines.where((x) => x.stage == Stage.packed).fold<int>(0, (a, x) => a + x.currentQty);
       final invoice = (lot.invoiceNo ?? '').trim();
       final date = dateOnly(lot.invoicedAt ?? DateTime.now());
+      final outwork = await ref.read(outsideWorkRepo).forLot(lot.id);
       final doc = pw.Document();
       doc.addPage(pw.Page(
         pageFormat: PdfPageFormat.a4,
@@ -913,6 +917,39 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
             _pdfKv('Packed pieces', '$packed'),
             _pdfKv('Invoice no', invoice.isEmpty ? '-' : invoice),
             _pdfKv('Date', date),
+            if (outwork.isNotEmpty) ...[
+              pw.SizedBox(height: 16),
+              pw.Text('Outside / handwork',
+                  style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 13)),
+              pw.SizedBox(height: 6),
+              pw.Table(
+                border: pw.TableBorder.all(color: PdfColors.grey600),
+                columnWidths: {
+                  0: const pw.FlexColumnWidth(3),
+                  1: const pw.FlexColumnWidth(3),
+                  2: const pw.FlexColumnWidth(1.6),
+                  3: const pw.FlexColumnWidth(1.6),
+                },
+                children: [
+                  pw.TableRow(
+                    decoration: const pw.BoxDecoration(color: PdfColors.grey300),
+                    children: [
+                      _pdfCell('Party', bold: true),
+                      _pdfCell('Work', bold: true),
+                      _pdfCell('Given', bold: true, align: pw.TextAlign.right),
+                      _pdfCell('Received', bold: true, align: pw.TextAlign.right),
+                    ],
+                  ),
+                  for (final w in outwork)
+                    pw.TableRow(children: [
+                      _pdfCell(w.party),
+                      _pdfCell(w.workType),
+                      _pdfCell('${w.givenTotal}', align: pw.TextAlign.right),
+                      _pdfCell(w.isReceived ? '${w.receivedTotal}' : '-', align: pw.TextAlign.right),
+                    ]),
+                ],
+              ),
+            ],
             pw.Spacer(),
             pw.Text('Received by: ____________________________'),
           ],
@@ -1069,6 +1106,125 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
         ],
       ),
     );
+  }
+
+  // ----------------------------------------------------------- outside work
+  Widget _outsideWork(Lot lot, bool readOnly) {
+    final async = ref.watch(lotOutsideWorkProvider(lot.id));
+    final scheme = Theme.of(context).colorScheme;
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          async.when(
+            loading: () => const Padding(
+                padding: EdgeInsets.symmetric(vertical: Gap.sm), child: LinearProgressIndicator()),
+            error: (e, _) => Text('$e'),
+            data: (list) => list.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(vertical: Gap.xs),
+                    child: Text(tr(context, 'No outside / handwork sent yet.'),
+                        style: TextStyle(color: scheme.onSurfaceVariant)),
+                  )
+                : Column(children: [for (final w in list) _outsideWorkTile(lot, w, readOnly)]),
+          ),
+          if (!readOnly) ...[
+            const VGap(Gap.sm),
+            _bigButton('Add outside work', () => _addOutsideWork(lot),
+                outlined: true, icon: Icons.add),
+          ],
+        ],
+      ),
+    );
+  }
+
+  String _piecesByColour(Map<String, int> m) =>
+      m.entries.where((e) => e.value > 0).map((e) => '${e.key}: ${e.value}').join(', ');
+
+  Widget _outsideWorkTile(Lot lot, OutsideWork w, bool readOnly) {
+    final scheme = Theme.of(context).colorScheme;
+    final title = [w.party, if (w.workType.isNotEmpty) w.workType]
+        .where((s) => s.isNotEmpty)
+        .join('  ·  ');
+    return Container(
+      margin: const EdgeInsets.only(bottom: Gap.sm),
+      padding: const EdgeInsets.all(Gap.sm),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest.withValues(alpha: 0.4),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Expanded(
+                child: Text(title.isEmpty ? tr(context, 'Outside work') : title,
+                    style: const TextStyle(fontWeight: FontWeight.w700))),
+            if (w.isReceived)
+              StatusPill(tr(context, 'Received'), fg: AppColors.success, bg: AppColors.successBg)
+            else
+              StatusPill(tr(context, 'Out'),
+                  fg: AppColors.warning, bg: AppColors.warning.withValues(alpha: 0.14)),
+          ]),
+          const VGap(Gap.xs),
+          Text('${tr(context, 'Given')}: ${_piecesByColour(w.given)}  (${w.givenTotal})',
+              style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13)),
+          if (w.isReceived)
+            Text('${tr(context, 'Received')}: ${_piecesByColour(w.received)}  (${w.receivedTotal})',
+                style: const TextStyle(color: AppColors.success, fontSize: 13)),
+          Text(
+            [
+              if (w.rate != null) '${tr(context, 'Rate')}: ₹${_m(w.rate!)}',
+              if (w.dateOut != null) dateOnly(w.dateOut),
+            ].join('  ·  '),
+            style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
+          ),
+          if ((w.note ?? '').isNotEmpty)
+            Text(w.note!, style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13)),
+          if (!readOnly && !w.isReceived) ...[
+            const VGap(Gap.xs),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                onPressed: () => _receiveOutsideWork(lot, w),
+                icon: const Icon(Icons.inventory_2_outlined, size: 18),
+                label: Text(tr(context, 'Receive back')),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Future<void> _addOutsideWork(Lot lot) async {
+    final data = await showDialog<_OutsideWorkDraft>(
+      context: context,
+      builder: (_) => _OutsideWorkDialog(colours: lot.colours),
+    );
+    if (data == null || !mounted) return;
+    await _run(
+      () => ref.read(outsideWorkRepo).create(
+            lotId: lot.id,
+            party: data.party,
+            workType: data.workType,
+            given: data.given,
+            rate: data.rate,
+            note: data.note,
+            dateOut: data.date,
+          ),
+      ok: tr(context, 'Outside work added'),
+    );
+  }
+
+  Future<void> _receiveOutsideWork(Lot lot, OutsideWork w) async {
+    final received = await showDialog<Map<String, int>>(
+      context: context,
+      builder: (_) => _ReceiveBackDialog(colours: lot.colours, given: w.given),
+    );
+    if (received == null || !mounted) return;
+    await _run(() => ref.read(outsideWorkRepo).receiveBack(w.id, received),
+        ok: tr(context, 'Received'));
   }
 
   // -------------------------------------------------------------- activity
@@ -1470,6 +1626,252 @@ class _RatesCardState extends State<_RatesCard> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Draft returned by the "Add outside work" dialog.
+class _OutsideWorkDraft {
+  final String party;
+  final String workType;
+  final Map<String, int> given;
+  final num? rate;
+  final String? note;
+  final DateTime? date;
+  _OutsideWorkDraft({
+    required this.party,
+    required this.workType,
+    required this.given,
+    this.rate,
+    this.note,
+    this.date,
+  });
+}
+
+/// Form to send pieces out for embroidery / handwork / outside work.
+class _OutsideWorkDialog extends StatefulWidget {
+  final List<String> colours;
+  const _OutsideWorkDialog({required this.colours});
+  @override
+  State<_OutsideWorkDialog> createState() => _OutsideWorkDialogState();
+}
+
+class _OutsideWorkDialogState extends State<_OutsideWorkDialog> {
+  final _party = TextEditingController();
+  final _workType = TextEditingController();
+  final _rate = TextEditingController();
+  final _note = TextEditingController();
+  late final Map<String, TextEditingController> _qty = {
+    for (final c in widget.colours) c: TextEditingController(),
+  };
+  DateTime _date = DateTime.now();
+
+  @override
+  void dispose() {
+    _party.dispose();
+    _workType.dispose();
+    _rate.dispose();
+    _note.dispose();
+    for (final c in _qty.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final given = {
+      for (final e in _qty.entries) e.key: int.tryParse(e.value.text.trim()) ?? 0,
+    };
+    final total = given.values.fold<int>(0, (a, b) => a + b);
+    final valid = _party.text.trim().isNotEmpty && total > 0;
+    return AlertDialog(
+      title: Text(tr(context, 'Add outside work')),
+      content: SizedBox(
+        width: double.maxFinite,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                controller: _party,
+                textCapitalization: TextCapitalization.words,
+                decoration: InputDecoration(
+                    labelText: tr(context, 'Jobber / party name'),
+                    border: const OutlineInputBorder()),
+                onChanged: (_) => setState(() {}),
+              ),
+              const VGap(Gap.sm),
+              TextField(
+                controller: _workType,
+                decoration: InputDecoration(
+                    labelText: tr(context, 'Work type (optional)'),
+                    hintText: tr(context, 'Embroidery, handwork, computer…'),
+                    border: const OutlineInputBorder()),
+              ),
+              const VGap(Gap.md),
+              Text(tr(context, 'Pieces given, per colour'),
+                  style: const TextStyle(fontWeight: FontWeight.w700)),
+              for (final c in widget.colours)
+                Padding(
+                  padding: const EdgeInsets.only(top: Gap.xs),
+                  child: Row(children: [
+                    Expanded(flex: 2, child: Text(c)),
+                    Expanded(
+                      flex: 3,
+                      child: TextField(
+                        controller: _qty[c],
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                        decoration: InputDecoration(
+                            labelText: tr(context, 'Pieces'),
+                            border: const OutlineInputBorder(),
+                            isDense: true),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ),
+                  ]),
+                ),
+              const VGap(Gap.md),
+              Row(children: [
+                Expanded(
+                  child: TextField(
+                    controller: _rate,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}'))],
+                    decoration: InputDecoration(
+                        labelText: tr(context, 'Rate (optional)'),
+                        border: const OutlineInputBorder()),
+                  ),
+                ),
+                const HGap(Gap.sm),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () async {
+                      final d = await showDatePicker(
+                        context: context,
+                        initialDate: _date,
+                        firstDate: DateTime(2020),
+                        lastDate: DateTime.now().add(const Duration(days: 365)),
+                      );
+                      if (d != null) setState(() => _date = d);
+                    },
+                    icon: const Icon(Icons.calendar_today_outlined, size: 18),
+                    label: Text(dateOnly(_date)),
+                  ),
+                ),
+              ]),
+              const VGap(Gap.sm),
+              TextField(
+                controller: _note,
+                decoration: InputDecoration(
+                    labelText: tr(context, 'Note (optional)'), border: const OutlineInputBorder()),
+              ),
+              const VGap(Gap.sm),
+              Text('${tr(context, 'Total')}: $total',
+                  style: const TextStyle(fontWeight: FontWeight.w700)),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(tr(context, 'Cancel'))),
+        FilledButton(
+          onPressed: valid
+              ? () => Navigator.pop(
+                    context,
+                    _OutsideWorkDraft(
+                      party: _party.text.trim(),
+                      workType: _workType.text.trim(),
+                      given: {for (final e in given.entries) if (e.value > 0) e.key: e.value},
+                      rate: num.tryParse(_rate.text.trim()),
+                      note: _note.text.trim().isEmpty ? null : _note.text.trim(),
+                      date: _date,
+                    ),
+                  )
+              : null,
+          child: Text(tr(context, 'Save')),
+        ),
+      ],
+    );
+  }
+}
+
+/// Enter the pieces returned (per colour) for an outside-work challan.
+class _ReceiveBackDialog extends StatefulWidget {
+  final List<String> colours;
+  final Map<String, int> given;
+  const _ReceiveBackDialog({required this.colours, required this.given});
+  @override
+  State<_ReceiveBackDialog> createState() => _ReceiveBackDialogState();
+}
+
+class _ReceiveBackDialogState extends State<_ReceiveBackDialog> {
+  late final Map<String, TextEditingController> _qty = {
+    for (final c in widget.colours)
+      c: TextEditingController(text: '${widget.given[c] ?? 0}'),
+  };
+
+  @override
+  void dispose() {
+    for (final c in _qty.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final received = {
+      for (final e in _qty.entries) e.key: int.tryParse(e.value.text.trim()) ?? 0,
+    };
+    final total = received.values.fold<int>(0, (a, b) => a + b);
+    return AlertDialog(
+      title: Text(tr(context, 'Receive back')),
+      content: SizedBox(
+        width: double.maxFinite,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(tr(context, 'Pieces received, per colour'),
+                  style: const TextStyle(fontWeight: FontWeight.w700)),
+              for (final c in widget.colours)
+                Padding(
+                  padding: const EdgeInsets.only(top: Gap.xs),
+                  child: Row(children: [
+                    Expanded(
+                        flex: 2, child: Text('$c  (${tr(context, 'of')} ${widget.given[c] ?? 0})')),
+                    Expanded(
+                      flex: 3,
+                      child: TextField(
+                        controller: _qty[c],
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                        decoration:
+                            const InputDecoration(border: OutlineInputBorder(), isDense: true),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ),
+                  ]),
+                ),
+              const VGap(Gap.sm),
+              Text('${tr(context, 'Total')}: $total',
+                  style: const TextStyle(fontWeight: FontWeight.w700)),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(tr(context, 'Cancel'))),
+        FilledButton(
+          onPressed: () => Navigator.pop(
+              context, {for (final e in received.entries) if (e.value > 0) e.key: e.value}),
+          child: Text(tr(context, 'Save')),
+        ),
+      ],
     );
   }
 }

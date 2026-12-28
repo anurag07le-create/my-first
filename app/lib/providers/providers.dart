@@ -3,6 +3,7 @@ import '../data/advances_repo.dart';
 import '../data/auth_repo.dart';
 import '../data/expenses_repo.dart';
 import '../data/lots_repo.dart';
+import '../data/outside_work_repo.dart';
 import '../data/patterns_repo.dart';
 import '../data/payments_repo.dart';
 import '../data/shop_repo.dart';
@@ -12,6 +13,7 @@ import '../models/activity.dart';
 import '../models/advance.dart';
 import '../models/expense.dart';
 import '../models/lot.dart';
+import '../models/outside_work.dart';
 import '../models/pattern.dart';
 import '../models/payment.dart';
 import '../models/profile.dart';
@@ -28,6 +30,11 @@ final storageRepo = Provider((_) => StorageRepo());
 final advancesRepo = Provider((_) => AdvancesRepo());
 final shopRepo = Provider((_) => ShopRepo());
 final expensesRepo = Provider((_) => ExpensesRepo());
+final outsideWorkRepo = Provider((_) => OutsideWorkRepo());
+
+/// Outside / handwork job challans for one lot (live).
+final lotOutsideWorkProvider = StreamProvider.family<List<OutsideWork>, String>(
+    (ref, lotId) => ref.read(outsideWorkRepo).watchForLot(lotId));
 
 // Which side of the app is open for a user who has both: null -> show chooser,
 // 'shop' -> Shop (raw material), 'factory' -> the stitching app.
