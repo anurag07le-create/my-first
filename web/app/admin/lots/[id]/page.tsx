@@ -45,10 +45,11 @@ import { Stage } from '@/lib/stages';
 import { garmentLabel, lotIsClosed, isAdmin, isSampleApprover, readOnly, roleList, type Lot, type LotGroup, type LotLine, type WorkType } from '@/lib/types';
 import { ActivityList, OutsideWorkSection, PendingBox, RatesCard, ReceiveDialog, SplitDialog, WorkerSelect, type Row } from './_parts';
 
-type Tab = 'cutting' | 'stitching' | 'qc' | 'trimming' | 'packing';
-const TABS: Tab[] = ['cutting', 'stitching', 'qc', 'trimming', 'packing'];
+type Tab = 'cutting' | 'outside' | 'stitching' | 'qc' | 'trimming' | 'packing';
+const TABS: Tab[] = ['cutting', 'outside', 'stitching', 'qc', 'trimming', 'packing'];
 const TAB_LABEL: Record<Tab, string> = {
   cutting: 'Cutting',
+  outside: 'Outside work',
   stitching: 'Stitching',
   qc: 'QC',
   trimming: 'Trimming',
@@ -340,6 +341,7 @@ export default function LotDetailPage() {
       trimming: t('No lines at trimming'),
       packing: t('No lines at packing'),
       cutting: '',
+      outside: '',
     }[tab];
     return <EmptyState title={empty} />;
   };
@@ -435,8 +437,6 @@ export default function LotDetailPage() {
           {pdfBtn('job', 'Share job card (PDF)')}
           {pdfBtn('challan', 'Share challan (PDF)')}
         </Card>
-        <SectionTitle>{t('Outside work')}</SectionTitle>
-        <OutsideWorkSection lotId={lot.id} colours={lot.colours} readOnly={ro} />
       </div>
       <div>
         {!ro && (<>
@@ -563,7 +563,7 @@ export default function LotDetailPage() {
         />
       </div>
 
-      {showGarmentTabs && (
+      {showGarmentTabs && tab !== 'outside' && (
         <div className="mt-3 max-w-xs">
           <Segmented
             value={gSel}
@@ -576,7 +576,18 @@ export default function LotDetailPage() {
         </div>
       )}
 
-      <div className="mt-3 space-y-3">{tab === 'cutting' ? cutting() : stageSections()}</div>
+      <div className="mt-3 space-y-3">
+        {tab === 'cutting' ? (
+          cutting()
+        ) : tab === 'outside' ? (
+          <>
+            <SectionTitle>{t('Outside work')}</SectionTitle>
+            <OutsideWorkSection lotId={lot.id} colours={lot.colours} readOnly={ro} />
+          </>
+        ) : (
+          stageSections()
+        )}
+      </div>
 
       {tab === 'cutting' && overview}
 

@@ -28,10 +28,11 @@ String _money(num n) {
   return r == r.roundToDouble() ? r.toStringAsFixed(0) : r.toStringAsFixed(2);
 }
 
-enum _Tab { cutting, stitching, qc, trimming, packing }
+enum _Tab { cutting, outside, stitching, qc, trimming, packing }
 
 String _tabLabel(BuildContext context, _Tab t) => switch (t) {
       _Tab.cutting => tr(context, 'Cutting'),
+      _Tab.outside => tr(context, 'Outside work'),
       _Tab.stitching => tr(context, 'Stitching'),
       _Tab.qc => tr(context, 'QC'),
       _Tab.trimming => tr(context, 'Trimming'),
@@ -269,7 +270,7 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
             onSelectionChanged: (s) => setState(() => _tab = s.first),
           ),
         ),
-        if (showGarmentTabs) ...[
+        if (showGarmentTabs && _tab != _Tab.outside) ...[
           const VGap(Gap.sm),
           _garmentToggle(),
         ],
@@ -285,8 +286,6 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
           ],
           SectionTitle(tr(context, 'Lot slip')),
           _slip(lot, lines, groups),
-          SectionTitle(tr(context, 'Outside work')),
-          _outsideWork(lot, readOnly),
           if (!readOnly) ...[
             SectionTitle(tr(context, 'Billing & closing')),
             _billing(lot, lines),
@@ -381,6 +380,9 @@ class _LotDetailScreenState extends ConsumerState<LotDetailScreen> {
     switch (_tab) {
       case _Tab.cutting:
         return _cutting(lines, groups);
+      case _Tab.outside:
+        final ro = ref.watch(profileProvider).valueOrNull?.readOnly ?? false;
+        return [const VGap(Gap.sm), _outsideWork(lot, ro)];
       case _Tab.stitching:
         return _stitching(lines, groups);
       case _Tab.qc:
