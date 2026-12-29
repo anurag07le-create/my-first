@@ -4,6 +4,7 @@ import '../../core/supabase.dart';
 import '../../providers/providers.dart';
 import '../admin/admin_shell.dart';
 import '../common/widgets.dart';
+import '../handwork/handwork_screen.dart';
 import '../shop/shop_shell.dart';
 import '../shop/side_chooser_screen.dart';
 import '../worker/worker_shell.dart';
@@ -46,6 +47,7 @@ class AuthGate extends ConsumerWidget {
           final side = ref.watch(sideProvider);
           if (side == 'shop') return const ShopShell();
           if (side == 'factory') return factoryShell();
+          if (side == 'handwork' && p.canHandwork) return const HandworkScreen();
           return const SideChooserScreen();
         }
         return factoryShell();

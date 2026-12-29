@@ -9,6 +9,13 @@ class OutsideWorkRepo {
     return (row?['id'] as String?) ?? '';
   }
 
+  /// Live list of ALL handwork challans, newest first (standalone module).
+  Stream<List<OutsideWork>> watchAll() => sb
+      .from('outside_work')
+      .stream(primaryKey: ['id'])
+      .order('created_at', ascending: false)
+      .map((rows) => rows.map(OutsideWork.fromMap).toList());
+
   /// Live outside-work challans for one lot, newest first.
   Stream<List<OutsideWork>> watchForLot(String lotId) => sb
       .from('outside_work')
@@ -28,7 +35,8 @@ class OutsideWorkRepo {
   }
 
   Future<void> create({
-    required String lotId,
+    String? lotId,
+    String designNo = '',
     required String party,
     String workType = '',
     required Map<String, int> given,
@@ -39,6 +47,7 @@ class OutsideWorkRepo {
     await sb.from('outside_work').insert({
       'workshop_id': await _ws(),
       'lot_id': lotId,
+      'design_no': designNo,
       'party': party,
       'work_type': workType,
       'given': given,

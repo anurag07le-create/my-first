@@ -214,6 +214,7 @@ class ShopRepo {
     String? lengthInch,
     Uint8List? challanPhoto, // optional; shown on the challan/PDF, and (Factory) on the lot once sent
     bool sampleRequired = false, // Factory: hold the lot in cutting until sample approved
+    String? handworkId, // optional link to a standalone handwork challan
     required List<RawLineDraft> lines,
   }) async {
     final ws = await workshopId();
@@ -245,6 +246,7 @@ class ShopRepo {
       if (lengthInch != null && lengthInch.isNotEmpty) 'length_inch': lengthInch,
       if (factoryLot != null) 'factory_lot_no': factoryLot,
       if (isFactory) 'sample_required': sampleRequired,
+      if (handworkId != null) 'handwork_id': handworkId,
       'created_by': uid,
     }).select('id').single();
     final chId = ch['id'] as String;

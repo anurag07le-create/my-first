@@ -32,6 +32,10 @@ final shopRepo = Provider((_) => ShopRepo());
 final expensesRepo = Provider((_) => ExpensesRepo());
 final outsideWorkRepo = Provider((_) => OutsideWorkRepo());
 
+/// All handwork / outside-job challans (live) — the standalone Handwork module.
+final handworkProvider = StreamProvider<List<OutsideWork>>(
+    (ref) => ref.read(outsideWorkRepo).watchAll());
+
 /// Outside / handwork job challans for one lot (live).
 final lotOutsideWorkProvider = StreamProvider.family<List<OutsideWork>, String>(
     (ref, lotId) => ref.read(outsideWorkRepo).watchForLot(lotId));

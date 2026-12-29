@@ -38,6 +38,9 @@ class Profile {
   /// Can enter the Factory (stitching) side: admin, or any non-shop access.
   bool get canFactory => isAdmin || allRoles.any((r) => !r.isShop);
 
+  /// Can enter the standalone Handwork side (admin only).
+  bool get canHandwork => isAdmin;
+
   /// Approves cutting samples (admin or the sample-approver role).
   bool get isSampleApprover => isAdmin || allRoles.any((r) => r.isSampleApprover);
 
