@@ -28,6 +28,7 @@ import {
   qcApprove,
   recordReceived,
   rejectPending,
+  undoStage,
   saveInvoice,
   setRates,
   setSamplePhoto,
@@ -36,14 +37,13 @@ import {
   splitLine,
 } from '@/lib/db/lots';
 import { BUCKETS } from '@/lib/db/storage';
-import { outsideWorkForLot } from '@/lib/db/outsideWork';
 import { PhotoField } from '@/components/PhotoField';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { useT } from '@/lib/i18n/context';
 import { lotLabel, dateDMY } from '@/lib/format';
 import { Stage } from '@/lib/stages';
 import { garmentLabel, lotIsClosed, isAdmin, isSampleApprover, readOnly, roleList, type Lot, type LotGroup, type LotLine, type WorkType } from '@/lib/types';
-import { ActivityList, OutsideWorkSection, PendingBox, RatesCard, ReceiveDialog, SplitDialog, WorkerSelect, type Row } from './_parts';
+import { ActivityList, PendingBox, RatesCard, ReceiveDialog, SplitDialog, WorkerSelect, type Row } from './_parts';
 
 type Tab = 'cutting' | 'stitching' | 'qc' | 'trimming' | 'packing';
 const TABS: Tab[] = ['cutting', 'stitching', 'qc', 'trimming', 'packing'];
@@ -80,6 +80,7 @@ export default function LotDetailPage() {
 
   const { profile } = useAuth();
   const ro = readOnly(profile);
+  const admin = isAdmin(profile);
   const lots = useLots();
   const linesQ = useLotLines(id);
   const groupsQ = useLotGroups(id);
@@ -259,6 +260,32 @@ export default function LotDetailPage() {
     );
   };
 
+  // Admin only: undo a received/completed line (send the pieces back a stage).
+  const undoBtn = (r: Row): React.ReactNode => {
+    if (!admin || r.x.stage < Stage.qc) return null;
+    return (
+      <Button
+        size="sm"
+        variant="outline"
+        fullWidth
+        className="mt-2"
+        busy={busyKey === `undo-${r.x.id}`}
+        onClick={() => {
+          if (
+            typeof window !== 'undefined' &&
+            window.confirm(
+              t('Undo this step? The pieces go back to the previous department so they can be entered again. This only moves the stage back — it does not change pay.'),
+            )
+          ) {
+            run(() => undoStage(r.x, r.label), t('Sent back a stage'), `undo-${r.x.id}`);
+          }
+        }}
+      >
+        {t('Undo (send back a stage)')}
+      </Button>
+    );
+  };
+
   const piecesFor = (x: LotLine) => (tab === 'stitching' ? x.qty : tab === 'packing' ? x.q3 : x.q2);
   const workerLine = (x: LotLine): string => {
     if (tab === 'trimming') return x.trimmerId ? `${t('Trimmer')}: ${nameOf(x.trimmerId)}` : '';
@@ -279,11 +306,12 @@ export default function LotDetailPage() {
         return p ? <SupaImage bucket={BUCKETS.lot} path={p} width={36} height={36} /> : null;
       },
     },
-    { key: 'act', header: t('Action'), className: 'min-w-[260px]', render: (r) => actionsFor(r) },
+    { key: 'act', header: t('Action'), className: 'min-w-[260px]', render: (r) => (<>{actionsFor(r)}{undoBtn(r)}</>) },
   ];
 
   const mobileCard = (r: Row) => {
     const act = actionsFor(r);
+    const undo = undoBtn(r);
     const p = photoOf(r.x);
     return (
       <Card key={r.x.id}>
@@ -295,7 +323,7 @@ export default function LotDetailPage() {
         </div>
         {workerLine(r.x) && <p className="mt-1 text-sm text-muted">{workerLine(r.x)}</p>}
         {p && <SupaImage bucket={BUCKETS.lot} path={p} width={44} height={44} className="mt-2" />}
-        {act && <div className="mt-3">{act}</div>}
+        {(act || undo) && <div className="mt-3">{act}{undo}</div>}
       </Card>
     );
   };
@@ -398,7 +426,7 @@ export default function LotDetailPage() {
       const pdf = await import('./_pdf');
       const input = { lot, lines, groups, masterName };
       if (kind === 'job') pdf.jobCardPdf(input);
-      else if (kind === 'challan') pdf.challanPdf(input, await outsideWorkForLot(lot.id));
+      else if (kind === 'challan') pdf.challanPdf(input);
       else pdf.billPdf(input);
     } catch (e: any) {
       const what = kind === 'job' ? 'job card' : kind;
@@ -435,8 +463,6 @@ export default function LotDetailPage() {
           {pdfBtn('job', 'Share job card (PDF)')}
           {pdfBtn('challan', 'Share challan (PDF)')}
         </Card>
-        <SectionTitle>{t('Outside work')}</SectionTitle>
-        <OutsideWorkSection lotId={lot.id} colours={lot.colours} readOnly={ro} />
       </div>
       <div>
         {!ro && (<>

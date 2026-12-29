@@ -211,6 +211,7 @@ export interface ChallanDraft {
   bottomCut: number | null; // per-piece metres used for bottom (default 1.45)
   challanPhoto?: Blob | null; // optional; stored on the challan (Factory: also the lot's photo once sent)
   sampleRequired?: boolean; // Factory: hold the lot in cutting until sample approved
+  handworkId?: string | null; // optional link to a standalone handwork challan
   lines: ChallanLineDraft[];
 }
 
@@ -380,6 +381,7 @@ export async function createChallan(d: ChallanDraft): Promise<string> {
       factory_lot_no: factoryLotNo,
       photo_url: photoPath || null,
       sample_required: isFactory ? !!d.sampleRequired : false,
+      handwork_id: isFactory ? null : d.handworkId ?? null,
       created_by: await currentUid(),
     })
     .select('id')

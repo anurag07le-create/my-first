@@ -6,7 +6,8 @@ import { workshopId } from '@/lib/db/workshop';
  *  computer work, accessories). Reference-only — never affects pay. */
 export interface OutsideWork {
   id: string;
-  lotId: string;
+  lotId: string | null; // optional legacy link to a factory lot
+  designNo: string; // design number for this handwork challan
   party: string;
   workType: string;
   given: Record<string, number>; // colour -> pieces issued
@@ -19,6 +20,7 @@ export interface OutsideWork {
   givenTotal: number;
   receivedTotal: number;
   isReceived: boolean;
+  isClosed: boolean;
 }
 
 const ints = (v: unknown): Record<string, number> => {
@@ -36,7 +38,8 @@ export function parseOutsideWork(r: Record<string, any>): OutsideWork {
   const received = ints(r.received);
   return {
     id: r.id,
-    lotId: r.lot_id,
+    lotId: r.lot_id ?? null,
+    designNo: r.design_no ?? '',
     party: r.party ?? '',
     workType: r.work_type ?? '',
     given,
@@ -49,6 +52,7 @@ export function parseOutsideWork(r: Record<string, any>): OutsideWork {
     givenTotal: sum(given),
     receivedTotal: sum(received),
     isReceived: r.received_at != null,
+    isClosed: r.received_at != null,
   };
 }
 
@@ -62,8 +66,19 @@ export async function outsideWorkForLot(lotId: string): Promise<OutsideWork[]> {
   return (data ?? []).map(parseOutsideWork);
 }
 
+/** All handwork / outside-job challans, newest first (standalone module). */
+export async function listHandwork(): Promise<OutsideWork[]> {
+  const { data, error } = await sb
+    .from('outside_work')
+    .select('*')
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return (data ?? []).map(parseOutsideWork);
+}
+
 export async function createOutsideWork(input: {
-  lotId: string;
+  lotId?: string | null;
+  designNo?: string;
   party: string;
   workType?: string;
   given: Record<string, number>;
@@ -73,7 +88,8 @@ export async function createOutsideWork(input: {
 }): Promise<void> {
   const { error } = await sb.from('outside_work').insert({
     workshop_id: await workshopId(),
-    lot_id: input.lotId,
+    lot_id: input.lotId ?? null,
+    design_no: input.designNo ?? '',
     party: input.party,
     work_type: input.workType ?? '',
     given: input.given,
