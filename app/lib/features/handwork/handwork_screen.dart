@@ -145,20 +145,24 @@ class _HandworkTile extends ConsumerWidget {
           Text(_piecesLine(context, w.given, w.received),
               style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13)),
           const VGap(Gap.sm),
-          Row(children: [
-            OutlinedButton.icon(
-              onPressed: () => shareHandworkPdf(context, ref, w),
-              icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
-              label: Text(tr(context, 'Print')),
-            ),
-            const HGap(Gap.sm),
-            if (!closed)
-              FilledButton.icon(
+          if (!closed)
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
                 onPressed: () => _receive(context, ref),
                 icon: const Icon(Icons.inventory_2_outlined, size: 18),
-                label: Text(tr(context, 'Receive & close')),
+                label: Text(tr(context, 'Receive goods back')),
               ),
-          ]),
+            ),
+          if (!closed) const VGap(Gap.sm),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: () => shareHandworkPdf(context, ref, w),
+              icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
+              label: Text(tr(context, 'Share / print PDF')),
+            ),
+          ),
         ],
       ),
     ));
