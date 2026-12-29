@@ -128,6 +128,12 @@ class _HandworkTile extends ConsumerWidget {
                         fontWeight: FontWeight.w700,
                         fontSize: 12)),
               ),
+              IconButton(
+                tooltip: tr(context, 'Delete'),
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.delete_outline, size: 20, color: AppColors.danger),
+                onPressed: () => _delete(context, ref),
+              ),
             ],
           ),
           if (w.workType.isNotEmpty) ...[
@@ -188,6 +194,33 @@ class _HandworkTile extends ConsumerWidget {
       parts.add(recv.isEmpty ? '${e.key}: ${e.value}' : '${e.key}: ${e.value}→$r');
     }
     return parts.join(',  ');
+  }
+
+  Future<void> _delete(BuildContext context, WidgetRef ref) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text(tr(context, 'Delete handwork challan?')),
+        content: Text(tr(context,
+            'This permanently removes this handwork challan. It cannot be undone.')),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false), child: Text(tr(context, 'Cancel'))),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(tr(context, 'Delete')),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await ref.read(outsideWorkRepo).delete(w.id);
+      if (context.mounted) showSnack(context, tr(context, 'Handwork challan deleted'));
+    } catch (e) {
+      if (context.mounted) showSnack(context, '${tr(context, 'Could not delete')}: $e', error: true);
+    }
   }
 
   Future<void> _receive(BuildContext context, WidgetRef ref) async {

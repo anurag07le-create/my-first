@@ -14,7 +14,8 @@ import { useAuth } from '@/components/providers/AuthProvider';
 import { useT } from '@/lib/i18n/context';
 import { dateOnly } from '@/lib/format';
 import { isAdmin } from '@/lib/types';
-import { listHandwork, createOutsideWork, receiveOutsideWork, type OutsideWork } from '@/lib/db/outsideWork';
+import { listHandwork, createOutsideWork, receiveOutsideWork, deleteOutsideWork, type OutsideWork } from '@/lib/db/outsideWork';
+import { IconTrash } from '@/components/icons';
 
 const piecesByColour = (m: Record<string, number>) =>
   Object.entries(m)
@@ -31,6 +32,16 @@ export default function HandworkPage() {
   const [receiving, setReceiving] = useState<OutsideWork | null>(null);
 
   const reload = () => listHandwork().then(setList).catch(() => setList([]));
+  const del = async (w: OutsideWork) => {
+    if (typeof window !== 'undefined' && !window.confirm(t('Delete this handwork challan? This cannot be undone.'))) return;
+    try {
+      await deleteOutsideWork(w.id);
+      toast.show(t('Deleted'));
+      reload();
+    } catch (e: any) {
+      toast.show(e?.message ?? String(e), { error: true });
+    }
+  };
   useEffect(() => {
     let on = true;
     listHandwork()
@@ -78,9 +89,20 @@ export default function HandworkPage() {
                   {[w.designNo ? `${t('Design')} ${w.designNo}` : '', w.party].filter(Boolean).join('  ·  ') ||
                     t('Handwork')}
                 </span>
-                <StatusPill fg={w.isClosed ? '#059669' : '#B45309'} bg={w.isClosed ? '#D1FAE5' : '#FEF3C7'}>
-                  {w.isClosed ? t('Closed') : t('Open')}
-                </StatusPill>
+                <div className="flex items-center gap-2">
+                  <StatusPill fg={w.isClosed ? '#059669' : '#B45309'} bg={w.isClosed ? '#D1FAE5' : '#FEF3C7'}>
+                    {w.isClosed ? t('Closed') : t('Open')}
+                  </StatusPill>
+                  <button
+                    type="button"
+                    onClick={() => del(w)}
+                    title={t('Delete')}
+                    aria-label={t('Delete')}
+                    className="rounded-md p-1.5 text-danger hover:bg-danger/10"
+                  >
+                    <IconTrash size={18} />
+                  </button>
+                </div>
               </div>
               {w.workType && <p className="text-sm text-muted">{w.workType}</p>}
               <p className="text-sm text-muted">
