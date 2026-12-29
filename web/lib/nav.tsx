@@ -71,13 +71,13 @@ export const adminGroups: NavGroup[] = [
 export const adminPrimary: NavItem[] = [
   { href: '/admin', labelKey: 'Home', icon: IconHome },
   { href: '/admin/lots', labelKey: 'Lots', icon: IconLots },
+  { href: '/admin/handwork', labelKey: 'Handwork', icon: IconLots },
   { href: '/admin/team', labelKey: 'Team', icon: IconTeam },
   { href: '/admin/pay', labelKey: 'Pay', icon: IconPay },
 ];
 
 /** Secondary items shown in the phone "More" sheet. */
 export const adminSecondary: NavItem[] = [
-  { href: '/admin/handwork', labelKey: 'Handwork', icon: IconLots },
   { href: '/admin/approvals', labelKey: 'Approvals', icon: IconApprovals, badge: 'approvals' },
   { href: '/admin/analytics', labelKey: 'Analytics', icon: IconAnalytics },
   { href: '/admin/patterns', labelKey: 'Rate patterns', icon: IconPatterns },
