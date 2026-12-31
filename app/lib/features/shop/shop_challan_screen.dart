@@ -78,26 +78,34 @@ class _ChallanCard extends ConsumerWidget {
             const VGap(2),
             Text('${dateOnly(ch.chDate)} · $jobber · ${tr(context, 'Design')} ${ch.designNo?.isNotEmpty == true ? ch.designNo : '–'}',
                 style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13)),
-            if (ch.handworkId != null) ...[
-              const VGap(4),
+            // Automatic handwork link: any handwork challan with the same design no.
+            if ((ch.designNo ?? '').trim().isNotEmpty)
               Builder(builder: (context) {
-                final matches = (ref.watch(handworkProvider).valueOrNull ?? const [])
-                    .where((h) => h.id == ch.handworkId);
-                final hw = matches.isEmpty ? null : matches.first;
-                final label = hw == null
-                    ? tr(context, 'Handwork linked')
-                    : '${tr(context, 'Handwork')}: ${hw.designNo.isNotEmpty ? hw.designNo : hw.party}';
-                return Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(Icons.back_hand_outlined, size: 14, color: Theme.of(context).colorScheme.primary),
-                  const HGap(4),
-                  Text(label,
-                      style: TextStyle(
-                          color: Theme.of(context).colorScheme.primary,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600)),
-                ]);
+                final hw = (ref.watch(handworkProvider).valueOrNull ?? const [])
+                    .where((h) => h.designNo.trim() == (ch.designNo ?? '').trim())
+                    .toList();
+                if (hw.isEmpty) return const SizedBox.shrink();
+                final label = hw
+                    .map((h) => h.isClosed
+                        ? '${tr(context, 'done')}'
+                        : (h.currentLeg?.jobber ?? ''))
+                    .where((s) => s.isNotEmpty)
+                    .join(', ');
+                return Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(Icons.back_hand_outlined, size: 14, color: Theme.of(context).colorScheme.primary),
+                    const HGap(4),
+                    Expanded(
+                      child: Text('${tr(context, 'Handwork')}: ${hw.length} · $label',
+                          style: TextStyle(
+                              color: Theme.of(context).colorScheme.primary,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600)),
+                    ),
+                  ]),
+                );
               }),
-            ],
             const VGap(4),
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               if (ch.photoUrl != null && ch.photoUrl!.isNotEmpty) ...[
@@ -645,7 +653,6 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
   final _astar = TextEditingController();
   final _length = TextEditingController();
   String? _jobberId;
-  String? _handworkId; // optional link to a standalone handwork challan
   // Selected inwards per side. Each one is its own material block (a widget that
   // owns its Cut + "metres to use" controllers); the parent only reads them at
   // submit and never rebuilds on keystrokes.
@@ -736,7 +743,6 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
             lengthInch: _length.text,
             challanPhoto: _challanPhoto,
             sampleRequired: isFactory && _sampleRequired,
-            handworkId: isFactory ? null : _handworkId,
             lines: lines,
           );
       if (!mounted) return;
@@ -755,7 +761,6 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
     final lots = ref.watch(shopLotsProvider).valueOrNull ?? const [];
     final bal = ref.watch(shopBalancesProvider);
     final jobbers = ref.watch(jobbersProvider).valueOrNull ?? const [];
-    final handwork = ref.watch(handworkProvider).valueOrNull ?? const [];
     final topGroups = _groups(lots, bal, 'top', _topInwardIds);
     final bottomGroups = _groups(lots, bal, 'bottom', _bottomInwardIds);
 
@@ -809,30 +814,10 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
               onChanged: (v) => setState(() => _jobberId = v),
             ),
             TextButton.icon(onPressed: _addJobber, icon: const Icon(Icons.add, size: 18), label: Text(tr(context, 'Add name'))),
-            const VGap(Gap.sm),
-            Text(tr(context, 'Link handwork challan (optional)'), style: _lblStyle(context)),
-            const VGap(Gap.xs),
-            DropdownButtonFormField<String?>(
-              value: _handworkId,
-              isExpanded: true,
-              decoration: const InputDecoration(border: OutlineInputBorder()),
-              hint: Text(tr(context, 'None')),
-              items: [
-                DropdownMenuItem<String?>(value: null, child: Text(tr(context, 'None'))),
-                for (final h in handwork)
-                  DropdownMenuItem<String?>(
-                    value: h.id,
-                    child: Text(
-                      [
-                        if (h.designNo.isNotEmpty) '${tr(context, 'Design')} ${h.designNo}',
-                        if (h.party.isNotEmpty) h.party,
-                        h.isClosed ? tr(context, 'Closed') : tr(context, 'Open'),
-                      ].join(' · '),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-              ],
-              onChanged: (v) => setState(() => _handworkId = v),
+            Padding(
+              padding: const EdgeInsets.only(top: Gap.xs),
+              child: Text(tr(context, 'A handwork challan with the same design number links automatically.'),
+                  style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12)),
             ),
           ],
           const VGap(Gap.sm),
