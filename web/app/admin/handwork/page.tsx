@@ -9,29 +9,61 @@ import { Dialog } from '@/components/ui/Dialog';
 import { StatusPill } from '@/components/ui/Badge';
 import { LoadingView } from '@/components/ui/Spinner';
 import { useToast } from '@/components/ui/Toast';
-import { IconPlus } from '@/components/icons';
+import { IconPlus, IconTrash } from '@/components/icons';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { useT } from '@/lib/i18n/context';
-import { dateOnly } from '@/lib/format';
 import { isAdmin } from '@/lib/types';
-import { listHandwork, createOutsideWork, receiveOutsideWork, deleteOutsideWork, type OutsideWork } from '@/lib/db/outsideWork';
-import { IconTrash } from '@/components/icons';
+import {
+  listHandwork,
+  createHandwork,
+  updateHandworkLegs,
+  deleteOutsideWork,
+  challanNosByDesign,
+  legToDb,
+  type OutsideWork,
+  type HandworkLeg,
+} from '@/lib/db/outsideWork';
 
-const piecesByColour = (m: Record<string, number>) =>
+const pieces = (m: Record<string, number>) =>
   Object.entries(m)
     .filter(([, v]) => v > 0)
     .map(([k, v]) => `${k}: ${v}`)
     .join(', ');
+const today = () => new Date().toISOString().slice(0, 10);
 
 export default function HandworkPage() {
   const t = useT();
   const toast = useToast();
   const { profile } = useAuth();
   const [list, setList] = useState<OutsideWork[] | null>(null);
+  const [challanMap, setChallanMap] = useState<Record<string, string[]>>({});
   const [adding, setAdding] = useState(false);
-  const [receiving, setReceiving] = useState<OutsideWork | null>(null);
+  const [legFor, setLegFor] = useState<OutsideWork | null>(null); // forward dialog
+  const [receiveFor, setReceiveFor] = useState<OutsideWork | null>(null);
 
-  const reload = () => listHandwork().then(setList).catch(() => setList([]));
+  const reload = () => {
+    listHandwork().then(setList).catch(() => setList([]));
+    challanNosByDesign().then(setChallanMap).catch(() => setChallanMap({}));
+  };
+  useEffect(() => {
+    let on = true;
+    listHandwork().then((r) => on && setList(r)).catch(() => on && setList([]));
+    challanNosByDesign().then((m) => on && setChallanMap(m)).catch(() => {});
+    return () => {
+      on = false;
+    };
+  }, []);
+
+  const save = async (w: OutsideWork, legs: HandworkLeg[], closed?: boolean, msg?: string) => {
+    try {
+      await updateHandworkLegs(w.id, legs.map(legToDb), closed);
+      toast.show(msg ?? t('Saved'));
+      reload();
+    } catch (e: any) {
+      toast.show(e?.message ?? String(e), { error: true });
+    }
+  };
+
   const del = async (w: OutsideWork) => {
     if (typeof window !== 'undefined' && !window.confirm(t('Delete this handwork challan? This cannot be undone.'))) return;
     try {
@@ -42,15 +74,8 @@ export default function HandworkPage() {
       toast.show(e?.message ?? String(e), { error: true });
     }
   };
-  useEffect(() => {
-    let on = true;
-    listHandwork()
-      .then((r) => on && setList(r))
-      .catch(() => on && setList([]));
-    return () => {
-      on = false;
-    };
-  }, []);
+
+  const complete = (w: OutsideWork) => save(w, w.legs, true, t('Challan completed'));
 
   if (profile && !isAdmin(profile)) {
     return (
@@ -82,58 +107,93 @@ export default function HandworkPage() {
         </Card>
       ) : (
         <div className="space-y-3">
-          {list.map((w) => (
-            <Card key={w.id} className="space-y-1">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-bold text-ink">
-                  {[w.designNo ? `${t('Design')} ${w.designNo}` : '', w.party].filter(Boolean).join('  ·  ') ||
-                    t('Handwork')}
-                </span>
-                <div className="flex items-center gap-2">
-                  <StatusPill fg={w.isClosed ? '#059669' : '#B45309'} bg={w.isClosed ? '#D1FAE5' : '#FEF3C7'}>
-                    {w.isClosed ? t('Closed') : t('Open')}
-                  </StatusPill>
-                  <button
-                    type="button"
-                    onClick={() => del(w)}
-                    title={t('Delete')}
-                    aria-label={t('Delete')}
-                    className="rounded-md p-1.5 text-danger hover:bg-danger/10"
-                  >
-                    <IconTrash size={18} />
-                  </button>
+          {list.map((w) => {
+            const linked = w.designNo ? challanMap[w.designNo.trim()] ?? [] : [];
+            const status = w.isClosed
+              ? { label: t('Closed'), fg: '#059669', bg: '#D1FAE5' }
+              : w.isOut
+                ? { label: `${t('With')} ${w.currentLeg?.jobber ?? ''}`, fg: '#B45309', bg: '#FEF3C7' }
+                : { label: `${t('Received from')} ${w.currentLeg?.jobber ?? ''}`, fg: '#4b2fb0', bg: '#EDE9FE' };
+            return (
+              <Card key={w.id} className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-ink">
+                    {w.designNo ? `${t('Design')} ${w.designNo}` : t('Handwork')}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <StatusPill fg={status.fg} bg={status.bg}>{status.label}</StatusPill>
+                    <button
+                      type="button"
+                      onClick={() => del(w)}
+                      title={t('Delete')}
+                      aria-label={t('Delete')}
+                      className="rounded-md p-1.5 text-danger hover:bg-danger/10"
+                    >
+                      <IconTrash size={18} />
+                    </button>
+                  </div>
                 </div>
-              </div>
-              {w.workType && <p className="text-sm text-muted">{w.workType}</p>}
-              <p className="text-sm text-muted">
-                {t('Sent')}: {piecesByColour(w.given)} ({w.givenTotal})
-              </p>
-              {w.isClosed && (
-                <p className="text-sm text-success">
-                  {t('Received')}: {piecesByColour(w.received)} ({w.receivedTotal})
-                </p>
-              )}
-              <p className="text-sm text-muted">
-                {[w.rate != null ? `${t('Rate')}: ₹${w.rate}` : '', w.dateOut ? dateOnly(new Date(w.dateOut)) : '']
-                  .filter(Boolean)
-                  .join('  ·  ')}
-              </p>
-              {!w.isClosed && (
-                <Button size="sm" variant="outline" className="mt-2" onClick={() => setReceiving(w)}>
-                  {t('Receive & close')}
-                </Button>
-              )}
-            </Card>
-          ))}
+                {linked.length > 0 && (
+                  <p className="text-[13px] font-semibold text-primary">
+                    🔗 {t('Linked to challan')} {linked.join(', ')}
+                  </p>
+                )}
+                <div className="space-y-1">
+                  {w.legs.map((leg, i) => (
+                    <div key={i} className="rounded-md bg-field px-3 py-2">
+                      <div className="text-[13px] font-semibold text-ink">
+                        {i + 1}. {leg.jobber}
+                        {leg.workType ? `  ·  ${leg.workType}` : ''}
+                      </div>
+                      <div className="text-xs text-muted">
+                        {leg.isReceived
+                          ? `${t('sent')} ${leg.givenTotal} → ${t('received')} ${leg.receivedTotal}`
+                          : `${t('sent')} ${leg.givenTotal} (${t('out')})`}
+                        {leg.rate != null ? `  ·  ${t('Rate')}: ₹${leg.rate}` : ''}
+                      </div>
+                      <div className="text-xs text-muted">{pieces(leg.given)}</div>
+                    </div>
+                  ))}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {w.isOut && (
+                    <Button size="sm" onClick={() => setReceiveFor(w)}>
+                      {t('Receive from')} {w.currentLeg?.jobber ?? ''}
+                    </Button>
+                  )}
+                  {w.awaitingNext && (
+                    <>
+                      <Button size="sm" onClick={() => setLegFor(w)}>
+                        {t('Send to next jobber')}
+                      </Button>
+                      <Button size="sm" variant="outline" onClick={() => complete(w)}>
+                        {t('Mark complete')}
+                      </Button>
+                    </>
+                  )}
+                </div>
+              </Card>
+            );
+          })}
         </div>
       )}
 
-      <HandworkDialog
+      {/* create */}
+      <LegDialog
         open={adding}
+        askDesign
+        title={t('New handwork challan')}
         onClose={() => setAdding(false)}
-        onSubmit={async (draft) => {
+        onSubmit={async (d) => {
           try {
-            await createOutsideWork(draft);
+            await createHandwork({
+              designNo: d.designNo,
+              jobber: d.jobber,
+              workType: d.workType,
+              given: d.given,
+              rate: d.rate,
+              dateOut: d.date,
+            });
             toast.show(t('Handwork challan created'));
             setAdding(false);
             reload();
@@ -142,19 +202,44 @@ export default function HandworkPage() {
           }
         }}
       />
+
+      {/* forward to next jobber */}
+      <LegDialog
+        open={legFor != null}
+        title={t('Send to next jobber')}
+        prefill={legFor?.currentLeg?.received}
+        onClose={() => setLegFor(null)}
+        onSubmit={async (d) => {
+          const w = legFor!;
+          const next: HandworkLeg = {
+            jobber: d.jobber,
+            workType: d.workType,
+            given: d.given,
+            received: {},
+            rate: d.rate,
+            dateOut: d.date,
+            receivedAt: null,
+            givenTotal: 0,
+            receivedTotal: 0,
+            isReceived: false,
+          };
+          setLegFor(null);
+          await save(w, [...w.legs, next], undefined, t('Sent to the next jobber'));
+        }}
+      />
+
+      {/* receive current leg */}
       <ReceiveDialog
-        open={receiving != null}
-        given={receiving?.given ?? {}}
-        onClose={() => setReceiving(null)}
+        open={receiveFor != null}
+        given={receiveFor?.currentLeg?.given ?? {}}
+        onClose={() => setReceiveFor(null)}
         onSubmit={async (received) => {
-          try {
-            await receiveOutsideWork(receiving!.id, received);
-            toast.show(t('Challan closed'));
-            setReceiving(null);
-            reload();
-          } catch (e: any) {
-            toast.show(e?.message ?? String(e), { error: true });
-          }
+          const w = receiveFor!;
+          const legs = w.legs.map((l, i) =>
+            i === w.legs.length - 1 ? { ...l, received, receivedAt: today(), isReceived: true } : l,
+          );
+          setReceiveFor(null);
+          await save(w, legs, undefined, t('Received'));
         }}
       />
     </div>
@@ -163,49 +248,48 @@ export default function HandworkPage() {
 
 interface Draft {
   designNo: string;
-  party: string;
+  jobber: string;
   workType: string;
   given: Record<string, number>;
   rate: number | null;
-  note: string | null;
-  dateOut: string;
+  date: string;
 }
 
-function HandworkDialog({
+function LegDialog({
   open,
+  askDesign = false,
+  title,
+  prefill,
   onClose,
   onSubmit,
 }: {
   open: boolean;
+  askDesign?: boolean;
+  title: string;
+  prefill?: Record<string, number>;
   onClose: () => void;
   onSubmit: (d: Draft) => Promise<void>;
 }) {
   const t = useT();
   const [designNo, setDesignNo] = useState('');
-  const [party, setParty] = useState('');
+  const [jobber, setJobber] = useState('');
   const [workType, setWorkType] = useState('');
   const [rate, setRate] = useState('');
-  const [note, setNote] = useState('');
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [rows, setRows] = useState<{ colour: string; pcs: string }[]>([
-    { colour: '', pcs: '' },
-    { colour: '', pcs: '' },
-  ]);
+  const [date, setDate] = useState(today);
+  const [rows, setRows] = useState<{ colour: string; pcs: string }[]>([{ colour: '', pcs: '' }]);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (open) {
       setDesignNo('');
-      setParty('');
+      setJobber('');
       setWorkType('');
       setRate('');
-      setNote('');
-      setDate(new Date().toISOString().slice(0, 10));
-      setRows([
-        { colour: '', pcs: '' },
-        { colour: '', pcs: '' },
-      ]);
+      setDate(today());
+      const pre = prefill ? Object.entries(prefill).filter(([, v]) => v > 0) : [];
+      setRows(pre.length ? pre.map(([c, v]) => ({ colour: c, pcs: String(v) })) : [{ colour: '', pcs: '' }]);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   const given: Record<string, number> = {};
@@ -215,8 +299,7 @@ function HandworkDialog({
     if (c && q > 0) given[c] = (given[c] ?? 0) + q;
   }
   const total = Object.values(given).reduce((a, b) => a + b, 0);
-  const valid = party.trim().length > 0 && total > 0;
-
+  const valid = jobber.trim().length > 0 && total > 0;
   const setRow = (i: number, patch: Partial<{ colour: string; pcs: string }>) =>
     setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
 
@@ -225,12 +308,11 @@ function HandworkDialog({
     try {
       await onSubmit({
         designNo: designNo.trim(),
-        party: party.trim(),
+        jobber: jobber.trim(),
         workType: workType.trim(),
         given,
         rate: rate.trim() ? Number(rate) : null,
-        note: note.trim() || null,
-        dateOut: date,
+        date,
       });
     } finally {
       setBusy(false);
@@ -241,7 +323,7 @@ function HandworkDialog({
     <Dialog
       open={open}
       onClose={busy ? () => {} : onClose}
-      title={t('New handwork challan')}
+      title={title}
       size="sm"
       footer={
         <div className="flex justify-end gap-2">
@@ -255,8 +337,8 @@ function HandworkDialog({
       }
     >
       <div className="space-y-3">
-        <Input label={t('Design number')} value={designNo} onChange={(e) => setDesignNo(e.target.value)} />
-        <Input label={t('Jobber / party name')} value={party} onChange={(e) => setParty(e.target.value)} autoFocus />
+        {askDesign && <Input label={t('Design number')} value={designNo} onChange={(e) => setDesignNo(e.target.value)} />}
+        <Input label={t('Jobber / party name')} value={jobber} onChange={(e) => setJobber(e.target.value)} autoFocus />
         <Input
           label={t('Work type (optional)')}
           placeholder={t('Embroidery, handwork, computer…')}
@@ -267,12 +349,7 @@ function HandworkDialog({
           <p className="text-sm font-semibold text-ink">{t('Pieces given, per colour')}</p>
           {rows.map((r, i) => (
             <div key={i} className="flex gap-2">
-              <Input
-                className="flex-1"
-                placeholder={t('Colour')}
-                value={r.colour}
-                onChange={(e) => setRow(i, { colour: e.target.value })}
-              />
+              <Input className="flex-1" placeholder={t('Colour')} value={r.colour} onChange={(e) => setRow(i, { colour: e.target.value })} />
               <Input
                 className="w-24"
                 inputMode="numeric"
@@ -282,32 +359,14 @@ function HandworkDialog({
               />
             </div>
           ))}
-          <Button
-            variant="outline"
-            size="sm"
-            icon={<IconPlus size={16} />}
-            onClick={() => setRows((rs) => [...rs, { colour: '', pcs: '' }])}
-          >
+          <Button variant="outline" size="sm" icon={<IconPlus size={16} />} onClick={() => setRows((rs) => [...rs, { colour: '', pcs: '' }])}>
             {t('Add colour')}
           </Button>
         </div>
         <div className="flex gap-2">
-          <Input
-            className="flex-1"
-            label={t('Rate (optional)')}
-            inputMode="decimal"
-            value={rate}
-            onChange={(e) => setRate(e.target.value.replace(/[^\d.]/g, ''))}
-          />
-          <Input
-            className="flex-1"
-            label={t('Date')}
-            type="date"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-          />
+          <Input className="flex-1" label={t('Rate (optional)')} inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value.replace(/[^\d.]/g, ''))} />
+          <Input className="flex-1" label={t('Date')} type="date" value={date} onChange={(e) => setDate(e.target.value)} />
         </div>
-        <Input label={t('Note (optional)')} value={note} onChange={(e) => setNote(e.target.value)} />
         <p className="text-sm font-semibold text-ink">
           {t('Total')}: {total}
         </p>

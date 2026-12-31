@@ -10,7 +10,6 @@ import { PhotoField } from '@/components/PhotoField';
 import { useToast } from '@/components/ui/Toast';
 import { useFabricTypes, useRawInward, useRawJobbers, useRawLots, useUsedByLot } from '@/lib/hooks/data';
 import { addRawJobber, createChallan, type ChallanLineDraft } from '@/lib/db/shop';
-import { listHandwork, type OutsideWork } from '@/lib/db/outsideWork';
 import { useT } from '@/lib/i18n/context';
 import { todayStr, numStr } from '@/lib/format';
 import {
@@ -44,8 +43,6 @@ export function NewChallanDialog({ open, onClose, onSaved }: { open: boolean; on
   const [designNo, setDesignNo] = useState('');
   const [returnDate, setReturnDate] = useState(returnDefault());
   const [jobberId, setJobberId] = useState('');
-  const [handworkId, setHandworkId] = useState('');
-  const [handwork, setHandwork] = useState<OutsideWork[]>([]);
   const [addingJobber, setAddingJobber] = useState(false);
   const [newJobber, setNewJobber] = useState('');
   const [jobBusy, setJobBusy] = useState(false);
@@ -68,8 +65,6 @@ export function NewChallanDialog({ open, onClose, onSaved }: { open: boolean; on
     setDesignNo('');
     setReturnDate(returnDefault());
     setJobberId('');
-    setHandworkId('');
-    listHandwork().then(setHandwork).catch(() => setHandwork([]));
     setAddingJobber(false);
     setNewJobber('');
     setLengthInch('');
@@ -199,7 +194,6 @@ export function NewChallanDialog({ open, onClose, onSaved }: { open: boolean; on
         bottomCut: botLines.length ? botLines[0].metresPerPiece : null,
         challanPhoto,
         sampleRequired: jobType === 'factory' && sampleRequired,
-        handworkId: isFactory ? null : handworkId || null,
         lines,
       });
       toast.show(jobType === 'factory' ? t('Factory challan saved — not sent to factory yet') : t('Challan created'));
@@ -400,20 +394,9 @@ export function NewChallanDialog({ open, onClose, onSaved }: { open: boolean; on
         )}
 
         {jobType !== 'factory' && (
-          <Select
-            label={t('Link handwork challan (optional)')}
-            value={handworkId}
-            onChange={(e) => setHandworkId(e.target.value)}
-            options={[
-              { value: '', label: t('None') },
-              ...handwork.map((h) => ({
-                value: h.id,
-                label: [h.designNo ? `${t('Design')} ${h.designNo}` : '', h.party, h.isClosed ? t('Closed') : t('Open')]
-                  .filter(Boolean)
-                  .join(' · '),
-              })),
-            ]}
-          />
+          <p className="text-xs text-muted">
+            {t('A handwork challan with the same design number links automatically.')}
+          </p>
         )}
 
         <PhotoField
