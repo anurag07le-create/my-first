@@ -133,6 +133,7 @@ export async function listHandwork(): Promise<OutsideWork[]> {
 /** Create a handwork challan with its first jobber leg. */
 export async function createHandwork(input: {
   designNo?: string;
+  challanId?: string | null;
   jobber: string;
   workType?: string;
   given: Record<string, number>;
@@ -152,6 +153,7 @@ export async function createHandwork(input: {
   };
   const { error } = await sb.from('outside_work').insert({
     workshop_id: await workshopId(),
+    challan_id: input.challanId ?? null,
     design_no: input.designNo ?? '',
     party: input.jobber, // mirror leg 1 for back-compat
     work_type: input.workType ?? '',

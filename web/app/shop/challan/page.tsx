@@ -59,11 +59,13 @@ export default function ChallanPage() {
               <p className="font-bold text-ink">
                 {t('Ch')}. {c.challanNo} · {t('D')}.{c.designNo}
               </p>
-              <Badge tone={c.jobType === 'factory' ? 'info' : 'accent'}>
-                {c.jobType === 'factory' ? t('Factory') : t('Outside')}
+              <Badge tone={c.jobType === 'factory' ? 'info' : c.jobType === 'outside' ? 'accent' : 'warning'}>
+                {c.jobType === 'factory' ? t('Factory') : c.jobType === 'outside' ? t('Outside') : t('Add-on task')}
               </Badge>
               {c.factoryLotNo != null && <Badge tone="neutral">FL-{c.factoryLotNo}</Badge>}
-              {c.jobType === 'factory' && !c.lotId && !c.closed ? (
+              {c.jobType !== 'factory' && c.jobType !== 'outside' && !c.lotId && !c.closed ? (
+                <Badge tone="warning">{t('Not assigned yet')}</Badge>
+              ) : c.jobType === 'factory' && !c.lotId && !c.closed ? (
                 <Badge tone="warning">{t('Not sent to factory yet')}</Badge>
               ) : c.jobType === 'factory' && c.lotId ? (
                 c.closed ? (

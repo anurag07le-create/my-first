@@ -431,7 +431,8 @@ export async function sendToFactory(
     .is('deleted_at', null)
     .single();
   if (cErr) throw cErr;
-  if (ch.job_type !== 'factory') throw new Error('Only a Factory challan can be sent to the factory.');
+  // Any unassigned challan may be sent to the factory (an add-on assignment).
+  if (ch.job_type === 'outside') throw new Error('This is an outside-work challan.');
   if (ch.lot_id) throw new Error('This challan has already been sent to the factory.');
 
   const { data: rows, error: lErr } = await sb
@@ -470,7 +471,10 @@ export async function sendToFactory(
     patternPant,
   );
   if (!lotId) throw new Error('Could not create the factory lot. Please try again.');
-  const { error: uErr } = await sb.from('raw_challan').update({ lot_id: lotId }).eq('id', challanId);
+  const { error: uErr } = await sb
+    .from('raw_challan')
+    .update({ lot_id: lotId, job_type: 'factory' })
+    .eq('id', challanId);
   if (uErr) throw uErr;
 }
 

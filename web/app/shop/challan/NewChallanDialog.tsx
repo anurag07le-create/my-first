@@ -4,12 +4,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { Dialog } from '@/components/ui/Dialog';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { Segmented } from '@/components/ui/Segmented';
 import { Select } from '@/components/ui/Select';
 import { PhotoField } from '@/components/PhotoField';
 import { useToast } from '@/components/ui/Toast';
-import { useFabricTypes, useRawInward, useRawJobbers, useRawLots, useUsedByLot } from '@/lib/hooks/data';
-import { addRawJobber, createChallan, type ChallanLineDraft } from '@/lib/db/shop';
+import { useFabricTypes, useRawInward, useRawLots, useUsedByLot } from '@/lib/hooks/data';
+import { createChallan, type ChallanLineDraft } from '@/lib/db/shop';
 import { useT } from '@/lib/i18n/context';
 import { todayStr, numStr } from '@/lib/format';
 import {
@@ -18,7 +17,6 @@ import {
   SIZE_LABELS,
   round2,
   type FabricCat,
-  type JobType,
   type RawLot,
 } from '@/lib/shopTypes';
 
@@ -35,38 +33,27 @@ export function NewChallanDialog({ open, onClose, onSaved }: { open: boolean; on
   const { data: inwards } = useRawInward();
   const { data: lots } = useRawLots();
   const { data: fabrics } = useFabricTypes();
-  const { data: jobbers } = useRawJobbers();
   const used = useUsedByLot();
 
-  const [jobType, setJobType] = useState<JobType>('outside');
   const [chDate, setChDate] = useState(todayStr());
   const [designNo, setDesignNo] = useState('');
   const [returnDate, setReturnDate] = useState(returnDefault());
-  const [jobberId, setJobberId] = useState('');
-  const [addingJobber, setAddingJobber] = useState(false);
-  const [newJobber, setNewJobber] = useState('');
-  const [jobBusy, setJobBusy] = useState(false);
   const [lengthInch, setLengthInch] = useState('');
   const [astar, setAstar] = useState('');
   const [topIds, setTopIds] = useState<string[]>([]); // selected top inwards (each its own block)
   const [botIds, setBotIds] = useState<string[]>([]);
   const [pers, setPers] = useState<Record<string, string>>({}); // `${cat}:${inwardId}` -> cut (m/pc)
   const [useM, setUseM] = useState<Record<string, string>>({}); // rawLotId -> "metres to use"
-  const [challanPhoto, setChallanPhoto] = useState<Blob | null>(null); // optional, both job types
+  const [challanPhoto, setChallanPhoto] = useState<Blob | null>(null);
   const [challanPhotoPreview, setChallanPhotoPreview] = useState<string | null>(null);
-  const [sampleRequired, setSampleRequired] = useState(false); // Factory: hold lot until sample approved
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
-    setJobType('outside');
     setChDate(todayStr());
     setDesignNo('');
     setReturnDate(returnDefault());
-    setJobberId('');
-    setAddingJobber(false);
-    setNewJobber('');
     setLengthInch('');
     setAstar('');
     setTopIds([]);
@@ -159,51 +146,31 @@ export function NewChallanDialog({ open, onClose, onSaved }: { open: boolean; on
 
   const totalPcs = [...topLines, ...botLines].reduce((a, l) => a + l.pieces, 0);
 
-  const addJobber = async () => {
-    const n = newJobber.trim();
-    if (!n) return;
-    setJobBusy(true);
-    try {
-      await addRawJobber(n, '', '');
-      const match = jobbers.find((j) => j.name.toLowerCase() === n.toLowerCase());
-      if (match) setJobberId(match.id);
-      setNewJobber('');
-      setAddingJobber(false);
-      toast.show(t('Name added'));
-    } catch (e: any) {
-      toast.show(e?.message ?? `${e}`, { error: true });
-    } finally {
-      setJobBusy(false);
-    }
-  };
-
   const save = async () => {
     setErr(null);
     if (!designNo.trim()) return setErr(t('Enter the design no.'));
-    const isFactory = jobType === 'factory';
-    if (!isFactory && !jobberId) return setErr(t("Pick the jobber's name first."));
     const lines = [...topLines, ...botLines];
     if (lines.length === 0) return setErr(t('Pick cloth that yields at least one piece'));
 
     setBusy(true);
     try {
       await createChallan({
-        jobType,
+        jobType: 'pending', // neutral — assigned later via an add-on
         chDate,
         designNo,
         challanNo: '', // auto-assigned from the series
         returnDate: returnDate || null,
-        cuttingType: jobType === 'factory' ? 'Shop cutting' : '',
-        jobberId: isFactory ? null : jobberId || null, // outside = jobber; factory has none
+        cuttingType: '',
+        jobberId: null,
         lengthInch: lengthInch ? parseFloat(lengthInch) : null,
         astar,
         topCut: topLines.length ? topLines[0].metresPerPiece : null,
         bottomCut: botLines.length ? botLines[0].metresPerPiece : null,
         challanPhoto,
-        sampleRequired: jobType === 'factory' && sampleRequired,
+        sampleRequired: false,
         lines,
       });
-      toast.show(jobType === 'factory' ? t('Factory challan saved — not sent to factory yet') : t('Challan created'));
+      toast.show(t('Challan saved — assign it under Add-on task'));
       onSaved();
     } catch (e: any) {
       setBusy(false);
@@ -333,15 +300,6 @@ export function NewChallanDialog({ open, onClose, onSaved }: { open: boolean; on
       }
     >
       <div className="space-y-4">
-        <Segmented
-          value={jobType}
-          onChange={(v) => setJobType(v as JobType)}
-          options={[
-            { value: 'outside', label: t('Outside Job') },
-            { value: 'factory', label: t('Factory') },
-          ]}
-        />
-
         <div className="grid gap-4 sm:grid-cols-2">
           <Input label={t('Design no.')} value={designNo} onChange={(e) => setDesignNo(e.target.value)} />
           <div className="flex flex-col justify-end">
@@ -353,58 +311,9 @@ export function NewChallanDialog({ open, onClose, onSaved }: { open: boolean; on
           <Input label={t('Astar')} value={astar} onChange={(e) => setAstar(e.target.value)} />
         </div>
 
-        {jobType === 'factory' && (
-          <>
-            <p className="text-sm font-semibold text-muted">{t('Cutting: Shop cutting')}</p>
-            <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-line bg-surface-2 p-3">
-              <input
-                type="checkbox"
-                checked={sampleRequired}
-                onChange={(e) => setSampleRequired(e.target.checked)}
-                className="mt-0.5 h-4 w-4 accent-primary"
-              />
-              <span>
-                <span className="block text-sm font-semibold text-ink">{t('Sample approval required')}</span>
-                <span className="block text-xs text-muted">{t('Hold the lot in cutting until a sample is approved before stitching.')}</span>
-              </span>
-            </label>
-          </>
-        )}
-
-        {jobType !== 'factory' && (
-        <div>
-          <div className="flex items-end gap-2">
-            <div className="flex-1">
-              <Select
-                label={t("Jobber's name")}
-                value={jobberId}
-                onChange={(e) => setJobberId(e.target.value)}
-                placeholder={t('Select name')}
-                options={jobbers.map((j) => ({ value: j.id, label: j.name }))}
-              />
-            </div>
-            <Button type="button" variant="outline" className="h-11" onClick={() => setAddingJobber((v) => !v)}>
-              {t('Add name')}
-            </Button>
-          </div>
-          {addingJobber && (
-            <div className="mt-2 flex items-end gap-2">
-              <div className="flex-1">
-                <Input placeholder={t('New name')} value={newJobber} onChange={(e) => setNewJobber(e.target.value)} />
-              </div>
-              <Button type="button" className="h-11" busy={jobBusy} onClick={addJobber}>
-                {t('Add')}
-              </Button>
-            </div>
-          )}
-        </div>
-        )}
-
-        {jobType !== 'factory' && (
-          <p className="text-xs text-muted">
-            {t('A handwork challan with the same design number links automatically.')}
-          </p>
-        )}
+        <p className="text-xs text-muted">
+          {t('After saving, assign this challan to Factory or a jobber under Add-on task.')}
+        </p>
 
         <PhotoField
           label={t('Challan photo (optional)')}

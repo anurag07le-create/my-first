@@ -112,7 +112,7 @@ export function parseRawLot(m: Record<string, any>): RawLot {
 }
 
 // -------------------------------- RawChallan --------------------------------
-export type JobType = 'outside' | 'factory';
+export type JobType = 'outside' | 'factory' | 'pending';
 export interface RawChallan {
   id: string;
   workshopId: string;
