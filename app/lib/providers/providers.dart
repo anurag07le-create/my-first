@@ -3,6 +3,7 @@ import '../data/advances_repo.dart';
 import '../data/auth_repo.dart';
 import '../data/expenses_repo.dart';
 import '../data/lots_repo.dart';
+import '../data/dupatta_repo.dart';
 import '../data/outside_work_repo.dart';
 import '../data/patterns_repo.dart';
 import '../data/payments_repo.dart';
@@ -13,6 +14,7 @@ import '../models/activity.dart';
 import '../models/advance.dart';
 import '../models/expense.dart';
 import '../models/lot.dart';
+import '../models/dupatta.dart';
 import '../models/outside_work.dart';
 import '../models/pattern.dart';
 import '../models/payment.dart';
@@ -31,6 +33,11 @@ final advancesRepo = Provider((_) => AdvancesRepo());
 final shopRepo = Provider((_) => ShopRepo());
 final expensesRepo = Provider((_) => ExpensesRepo());
 final outsideWorkRepo = Provider((_) => OutsideWorkRepo());
+final dupattaRepo = Provider((_) => DupattaRepo());
+
+/// Live dupatta stock (the Dupatta section inventory).
+final dupattaStockProvider = StreamProvider<List<DupattaStock>>(
+    (ref) => ref.read(dupattaRepo).watchStock());
 
 /// All handwork / outside-job challans (live) — the standalone Handwork module.
 final handworkProvider = StreamProvider<List<OutsideWork>>(

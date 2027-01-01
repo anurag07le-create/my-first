@@ -6,6 +6,7 @@ import '../../core/tokens.dart';
 import '../../models/shop.dart';
 import '../../providers/providers.dart';
 import '../common/widgets.dart';
+import 'shop_dupatta_screen.dart';
 
 class ShopMoreScreen extends ConsumerWidget {
   const ShopMoreScreen({super.key});
@@ -17,6 +18,15 @@ class ShopMoreScreen extends ConsumerWidget {
       appBar: AppBar(title: Text(tr(context, 'More'))),
       body: ListView(
         children: [
+          ListTile(
+            leading: Icon(Icons.dry_cleaning_outlined, color: Theme.of(context).colorScheme.primary),
+            title: Text(tr(context, 'Dupatta'),
+                style: const TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: Text(tr(context, 'Dupatta stock, dying & attaching to challans')),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ShopDupattaScreen())),
+          ),
+          const Divider(),
           ListTile(
             leading: const Icon(Icons.category_outlined),
             title: Text(tr(context, 'Fabric types')),
