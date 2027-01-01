@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:my_first/core/i18n.dart';
 import '../../core/tokens.dart';
@@ -90,34 +91,77 @@ class FabricTypesScreen extends ConsumerWidget {
         child: Text(tr(c, 'None yet.'), style: TextStyle(color: Theme.of(c).colorScheme.onSurfaceVariant)),
       );
 
-  Widget _row(BuildContext context, WidgetRef ref, FabricType f) => Card(
-        margin: const EdgeInsets.symmetric(vertical: 4),
-        child: ListTile(
-          title: Text(f.name),
-          trailing: !(ref.watch(profileProvider).valueOrNull?.isAdmin ?? false)
-              ? null
-              : IconButton(
-            icon: const Icon(Icons.delete_outline, color: AppColors.danger),
-            onPressed: () async {
-              final ok = await showDialog<bool>(
-                context: context,
-                builder: (d) => AlertDialog(
-                  title: Text(tr(d, 'Delete fabric?')),
-                  content: Text(f.name),
-                  actions: [
-                    TextButton(onPressed: () => Navigator.pop(d, false), child: Text(tr(d, 'Cancel'))),
-                    FilledButton(onPressed: () => Navigator.pop(d, true), child: Text(tr(d, 'Delete'))),
-                  ],
-                ),
-              );
-              if (ok == true) await ref.read(shopRepo).deleteFabricType(f.id);
-            },
-          ),
+  Widget _row(BuildContext context, WidgetRef ref, FabricType f) {
+    final isAdmin = ref.watch(profileProvider).valueOrNull?.isAdmin ?? false;
+    final hasCut = f.avgCut != null && f.avgCut! > 0;
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      child: ListTile(
+        title: Text(f.name),
+        subtitle: Text(
+          hasCut ? '${tr(context, 'Avg cut')}: ${f.avgCut} ${tr(context, 'm/pc')}' : tr(context, 'No average cut set'),
+          style: TextStyle(
+              color: hasCut ? AppColors.primary : Theme.of(context).colorScheme.onSurfaceVariant,
+              fontSize: 12.5),
         ),
-      );
+        onTap: isAdmin ? () => _editAvgCut(context, ref, f) : null,
+        trailing: !isAdmin
+            ? null
+            : Row(mainAxisSize: MainAxisSize.min, children: [
+                IconButton(
+                  tooltip: tr(context, 'Average cut'),
+                  icon: const Icon(Icons.straighten_outlined),
+                  onPressed: () => _editAvgCut(context, ref, f),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.delete_outline, color: AppColors.danger),
+                  onPressed: () async {
+                    final ok = await showDialog<bool>(
+                      context: context,
+                      builder: (d) => AlertDialog(
+                        title: Text(tr(d, 'Delete fabric?')),
+                        content: Text(f.name),
+                        actions: [
+                          TextButton(onPressed: () => Navigator.pop(d, false), child: Text(tr(d, 'Cancel'))),
+                          FilledButton(onPressed: () => Navigator.pop(d, true), child: Text(tr(d, 'Delete'))),
+                        ],
+                      ),
+                    );
+                    if (ok == true) await ref.read(shopRepo).deleteFabricType(f.id);
+                  },
+                ),
+              ]),
+      ),
+    );
+  }
+
+  Future<void> _editAvgCut(BuildContext context, WidgetRef ref, FabricType f) async {
+    final cut = TextEditingController(text: f.avgCut == null ? '' : '${f.avgCut}');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text('${tr(d, 'Average cut')} — ${f.name}'),
+        content: TextField(
+          controller: cut,
+          autofocus: true,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}'))],
+          decoration: InputDecoration(labelText: tr(d, 'Average cut, metres per piece'), hintText: '1.40'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: Text(tr(d, 'Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(d, true), child: Text(tr(d, 'Save'))),
+        ],
+      ),
+    );
+    if (ok == true) {
+      await ref.read(shopRepo).setFabricAvgCut(f.id, num.tryParse(cut.text.trim()));
+    }
+  }
 
   Future<void> _add(BuildContext context, WidgetRef ref) async {
     final name = TextEditingController();
+    final cut = TextEditingController();
     String cat = 'top';
     final ok = await showDialog<bool>(
       context: context,
@@ -135,6 +179,14 @@ class FabricTypesScreen extends ConsumerWidget {
               selected: {cat},
               onSelectionChanged: (s) => setS(() => cat = s.first),
             ),
+            const VGap(Gap.md),
+            TextField(
+              controller: cut,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}'))],
+              decoration: InputDecoration(
+                  labelText: tr(d, 'Average cut, m/pc (optional)'), hintText: '1.40'),
+            ),
           ]),
           actions: [
             TextButton(onPressed: () => Navigator.pop(d, false), child: Text(tr(d, 'Cancel'))),
@@ -144,7 +196,7 @@ class FabricTypesScreen extends ConsumerWidget {
       ),
     );
     if (ok == true && name.text.trim().isNotEmpty) {
-      await ref.read(shopRepo).addFabricType(name.text.trim(), cat);
+      await ref.read(shopRepo).addFabricType(name.text.trim(), cat, avgCut: num.tryParse(cut.text.trim()));
     }
   }
 }

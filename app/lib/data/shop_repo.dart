@@ -59,13 +59,18 @@ class ShopRepo {
       .order('name')
       .map((r) => r.map((e) => FabricType.fromMap(e)).toList());
 
-  Future<void> addFabricType(String name, String cat) async {
+  Future<void> addFabricType(String name, String cat, {num? avgCut}) async {
     await sb.from('fabric_types').insert({
       'workshop_id': await workshopId(),
       'name': name.trim(),
       'cat': cat,
+      'avg_cut': avgCut,
     });
   }
+
+  /// Set the average cut (m/pc) for an existing fabric type.
+  Future<void> setFabricAvgCut(String id, num? avgCut) =>
+      sb.from('fabric_types').update({'avg_cut': avgCut}).eq('id', id);
 
   Future<void> deleteFabricType(String id) =>
       sb.from('fabric_types').delete().eq('id', id);

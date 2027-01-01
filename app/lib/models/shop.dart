@@ -5,7 +5,8 @@ class FabricType {
   final String id;
   final String name;
   final String cat; // 'top' | 'bottom'
-  const FabricType({required this.id, required this.name, required this.cat});
+  final num? avgCut; // average cut, metres per piece (the "cut pattern")
+  const FabricType({required this.id, required this.name, required this.cat, this.avgCut});
 
   bool get isTop => cat == 'top';
   String get catLabel => isTop ? 'Top' : 'Bottom';
@@ -14,6 +15,7 @@ class FabricType {
         id: m['id'] as String,
         name: (m['name'] as String?) ?? '',
         cat: (m['cat'] as String?) ?? 'top',
+        avgCut: m['avg_cut'] == null ? null : asNum(m['avg_cut']),
       );
 }
 

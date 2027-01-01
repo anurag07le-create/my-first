@@ -1002,8 +1002,19 @@ class _MaterialBlock extends StatefulWidget {
 }
 
 class _MaterialBlockState extends State<_MaterialBlock> {
-  late final TextEditingController _perCtrl = TextEditingController(text: widget.defaultPer);
+  // The cut auto-fills from the material's average cut ("cut pattern") when set,
+  // else the old default. The admin can still override it per challan.
+  late final TextEditingController _perCtrl = TextEditingController(text: _initialPer());
   final Map<String, TextEditingController> _useM = {};
+
+  String _initialPer() {
+    final avg = widget.group.isNotEmpty ? widget.group.first.fabric?.avgCut : null;
+    if (avg != null && avg > 0) {
+      final s = avg.toStringAsFixed(2);
+      return s.contains('.') ? s.replaceFirst(RegExp(r'\.?0+$'), '') : s;
+    }
+    return widget.defaultPer;
+  }
 
   @override
   void dispose() {
