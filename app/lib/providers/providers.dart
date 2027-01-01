@@ -38,6 +38,10 @@ final dupattaRepo = Provider((_) => DupattaRepo());
 /// Live dupatta stock (the Dupatta section inventory).
 final dupattaStockProvider = StreamProvider<List<DupattaStock>>(
     (ref) => ref.read(dupattaRepo).watchStock());
+final dupattaDyingProvider = StreamProvider<List<DupattaDying>>(
+    (ref) => ref.read(dupattaRepo).watchDying());
+final dupattaAttachProvider = StreamProvider<List<DupattaAttach>>(
+    (ref) => ref.read(dupattaRepo).watchAttach());
 
 /// All handwork / outside-job challans (live) — the standalone Handwork module.
 final handworkProvider = StreamProvider<List<OutsideWork>>(
