@@ -18,6 +18,7 @@ export const shopGroups: NavGroup[] = [
     items: [
       { href: '/shop/inward', labelKey: 'Stock inward', icon: IconDownload },
       { href: '/shop/challan', labelKey: 'Challans', icon: IconScissors },
+      { href: '/shop/dupatta', labelKey: 'Dupatta', icon: IconLots },
       { href: '/shop/history', labelKey: 'Factory lots', icon: IconHistory },
     ],
   },
@@ -41,6 +42,7 @@ export const shopPrimary: NavItem[] = [
 
 /** Secondary items shown in the phone "More" sheet. */
 export const shopSecondary: NavItem[] = [
+  { href: '/shop/dupatta', labelKey: 'Dupatta', icon: IconLots },
   { href: '/shop/fabrics', labelKey: 'Fabric types', icon: IconShirt },
   { href: '/shop/jobbers', labelKey: 'Cutting masters', icon: IconTeam },
   { href: '/shop/settings', labelKey: 'Shop settings', icon: IconSettings },
