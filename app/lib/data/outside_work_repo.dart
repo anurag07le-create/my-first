@@ -34,9 +34,10 @@ class OutsideWorkRepo {
     return (rows as List).map((e) => OutsideWork.fromMap(e)).toList();
   }
 
-  /// Create a handwork challan with its first jobber leg.
+  /// Create a handwork / add-on challan with its first jobber leg.
   Future<void> create({
     String? lotId,
+    String? challanId,
     String designNo = '',
     required String jobber,
     String workType = '',
@@ -58,6 +59,7 @@ class OutsideWorkRepo {
     await sb.from('outside_work').insert({
       'workshop_id': await _ws(),
       'lot_id': lotId,
+      'challan_id': challanId,
       'design_no': designNo,
       'party': jobber, // mirror leg 1 for back-compat
       'work_type': workType,

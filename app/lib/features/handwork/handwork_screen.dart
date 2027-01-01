@@ -36,7 +36,7 @@ class HandworkScreen extends ConsumerWidget {
     final canSwitch = ref.watch(profileProvider).valueOrNull?.hasBothSides ?? false;
     return Scaffold(
       appBar: AppBar(
-        title: Text(tr(context, 'Handwork')),
+        title: Text(tr(context, 'Add-on work')),
         actions: [
           if (canSwitch)
             IconButton(
@@ -575,6 +575,31 @@ class _ReceiveDialogState extends State<_ReceiveDialog> {
         ),
       ],
     );
+  }
+}
+
+/// Open the "add jobber / outside work" dialog for a shop challan (an add-on).
+/// Creates an outside_work row linked to that challan and its design number.
+Future<void> addChallanAddon(BuildContext context, WidgetRef ref,
+    {required String challanId, required String designNo}) async {
+  final res = await showDialog<_LegResult>(
+    context: context,
+    builder: (_) => const _LegDialog(askDesign: false, title: 'Add jobber / outside work'),
+  );
+  if (res == null) return;
+  try {
+    await ref.read(outsideWorkRepo).create(
+          challanId: challanId,
+          designNo: designNo,
+          jobber: res.jobber,
+          workType: res.workType,
+          given: res.given,
+          rate: res.rate,
+          dateOut: res.date,
+        );
+    if (context.mounted) showSnack(context, tr(context, 'Add-on work added'));
+  } catch (e) {
+    if (context.mounted) showSnack(context, '${tr(context, 'Could not save')}: $e', error: true);
   }
 }
 

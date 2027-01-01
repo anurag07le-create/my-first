@@ -11,6 +11,7 @@ import '../../providers/providers.dart';
 import '../common/photo_field.dart';
 import '../common/supa_image.dart';
 import '../common/widgets.dart';
+import '../handwork/handwork_screen.dart' show addChallanAddon;
 import 'challan_pdf.dart';
 import 'cut_plan.dart';
 import 'shop_search_screen.dart';
@@ -65,6 +66,9 @@ class _ChallanCard extends ConsumerWidget {
     final jobber = ch.isFactory ? tr(context, 'Factory') : (ch.jobber?.name ?? '—');
     final isAdmin = ref.watch(profileProvider).valueOrNull?.isAdmin ?? false;
     final canDelete = ref.watch(profileProvider).valueOrNull?.canDeleteShop ?? false;
+    // A "pending" challan has no assignment yet (not a factory lot, not a legacy
+    // outside-jobber challan). It belongs in the Add-on task queue.
+    final isPending = !ch.isFactory && ch.jobType != 'outside' && ch.lotId == null;
     return Padding(
       padding: const EdgeInsets.only(bottom: Gap.md),
       child: AppCard(
@@ -148,16 +152,28 @@ class _ChallanCard extends ConsumerWidget {
                         color: ch.closed ? AppColors.success : AppColors.danger,
                         fontWeight: FontWeight.w600,
                         fontSize: 13)),
+              )
+            else if (isPending)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text(tr(context, 'Not assigned yet · in Add-on task'),
+                    style: const TextStyle(color: AppColors.warning, fontWeight: FontWeight.w600, fontSize: 13)),
               ),
             Wrap(spacing: Gap.sm, children: [
               TextButton.icon(onPressed: () => sharePdf(context, ref, ch), icon: const Icon(Icons.picture_as_pdf_outlined, size: 18), label: Text(tr(context, 'Challan PDF'))),
-              if (!ch.isFactory)
+              if (isAdmin && (isPending || ch.isFactory))
+                TextButton.icon(
+                  onPressed: () => addChallanAddon(context, ref, challanId: ch.id, designNo: ch.designNo ?? ''),
+                  icon: const Icon(Icons.back_hand_outlined, size: 18),
+                  label: Text(tr(context, 'Add outside / jobber work')),
+                ),
+              if (ch.jobType == 'outside')
                 TextButton.icon(
                   onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ReceiveGoodsScreen(challan: ch))),
                   icon: const Icon(Icons.inventory_2_outlined, size: 18),
                   label: Text(ch.received ? tr(context, 'Edit receipt') : tr(context, 'Receive goods')),
                 ),
-              if (isAdmin && ch.isFactory && ch.lotId == null && !ch.closed)
+              if (isAdmin && isPending)
                 TextButton.icon(
                   onPressed: () => _sendToFactory(context, ref),
                   icon: const Icon(Icons.send_outlined, size: 18),
@@ -169,7 +185,7 @@ class _ChallanCard extends ConsumerWidget {
                   icon: const Icon(Icons.edit_outlined, size: 18),
                   label: Text(tr(context, 'Edit')),
                 ),
-              if (canDelete && ch.jobType == 'outside')
+              if (canDelete && (ch.jobType == 'outside' || isPending))
                 TextButton.icon(
                   onPressed: () => confirmDeleteChallan(context, ref, ch),
                   icon: const Icon(Icons.delete_outline, size: 18, color: AppColors.danger),
@@ -646,13 +662,11 @@ class ChallanFormScreen extends ConsumerStatefulWidget {
 }
 
 class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
-  String _jobType = 'outside';
   DateTime _date = DateTime.now();
   DateTime? _returnDate = DateTime.now().add(const Duration(days: 21));
   final _design = TextEditingController();
   final _astar = TextEditingController();
   final _length = TextEditingController();
-  String? _jobberId;
   // Selected inwards per side. Each one is its own material block (a widget that
   // owns its Cut + "metres to use" controllers); the parent only reads them at
   // submit and never rebuilds on keystrokes.
@@ -660,7 +674,6 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
   final List<String> _bottomInwardIds = [];
   final Map<String, GlobalKey<_MaterialBlockState>> _blockKeys = {};
   Uint8List? _challanPhoto; // optional; shown on the card/PDF (Factory: also the lot)
-  bool _sampleRequired = false; // Factory: hold the lot in cutting until sample approved
   bool _busy = false;
 
   @override
@@ -718,11 +731,6 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
   }
 
   Future<void> _save(List<RawLineDraft> lines, num? topPer, num? bottomPer) async {
-    final isFactory = _jobType == 'factory';
-    if (!isFactory && _jobberId == null) {
-      showSnack(context, tr(context, "Pick the jobber's name first."), error: true);
-      return;
-    }
     if (lines.isEmpty) {
       showSnack(context, tr(context, 'Pick a lot with enough cloth for at least one piece.'), error: true);
       return;
@@ -734,21 +742,21 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
             designNo: _design.text,
             date: _date,
             returnDate: _returnDate,
-            jobType: _jobType,
-            cuttingType: isFactory ? 'Shop cutting' : null,
-            jobberId: isFactory ? null : _jobberId, // outside = jobber; factory has none
+            jobType: 'pending', // neutral — assigned later via an add-on
+            cuttingType: null,
+            jobberId: null,
             topCut: topPer,
             bottomCut: bottomPer,
             astar: _astar.text,
             lengthInch: _length.text,
             challanPhoto: _challanPhoto,
-            sampleRequired: isFactory && _sampleRequired,
+            sampleRequired: false,
             lines: lines,
           );
       if (!mounted) return;
       refreshShop(ref);
       Navigator.of(context).pop();
-      showSnack(context, isFactory ? tr(context, 'Factory challan saved — not sent to factory yet') : tr(context, 'Stock challan saved'));
+      showSnack(context, tr(context, 'Challan saved — assign it under Add-on task'));
     } catch (e) {
       if (mounted) showSnack(context, '$e', error: true);
     } finally {
@@ -760,7 +768,6 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
   Widget build(BuildContext context) {
     final lots = ref.watch(shopLotsProvider).valueOrNull ?? const [];
     final bal = ref.watch(shopBalancesProvider);
-    final jobbers = ref.watch(jobbersProvider).valueOrNull ?? const [];
     final topGroups = _groups(lots, bal, 'top', _topInwardIds);
     final bottomGroups = _groups(lots, bal, 'bottom', _bottomInwardIds);
 
@@ -769,15 +776,6 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
       body: ListView(
         padding: const EdgeInsets.all(Gap.lg),
         children: [
-          SegmentedButton<String>(
-            segments: [
-              ButtonSegment(value: 'outside', label: Text(tr(context, 'Outside Job'))),
-              ButtonSegment(value: 'factory', label: Text(tr(context, 'Factory'))),
-            ],
-            selected: {_jobType},
-            onSelectionChanged: (s) => setState(() => _jobType = s.first),
-          ),
-          const VGap(Gap.md),
           _dateField(context, tr(context, 'Date'), _date, (d) => setState(() => _date = d)),
           Padding(
             padding: const EdgeInsets.only(bottom: Gap.sm),
@@ -786,40 +784,11 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
           ),
           _text(_design, tr(context, 'Design number')),
           _dateField(context, tr(context, 'Return date'), _returnDate, (d) => setState(() => _returnDate = d), optional: true),
-          if (_jobType == 'factory') ...[
-            Padding(
-              padding: const EdgeInsets.only(top: Gap.xs, bottom: Gap.sm),
-              child: Text(tr(context, 'Cutting: Shop cutting'),
-                  style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontWeight: FontWeight.w600)),
-            ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              value: _sampleRequired,
-              onChanged: (v) => setState(() => _sampleRequired = v),
-              title: Text(tr(context, 'Sample approval required')),
-              subtitle: Text(tr(context, 'Hold the lot in cutting until a sample is approved before stitching.'),
-                  style: const TextStyle(fontSize: 12)),
-            ),
-          ],
-          const VGap(Gap.xs),
-          if (_jobType != 'factory') ...[
-            Text(tr(context, "Jobber's name"), style: _lblStyle(context)),
-            const VGap(Gap.xs),
-            DropdownButtonFormField<String>(
-              value: _jobberId,
-              isExpanded: true,
-              decoration: const InputDecoration(border: OutlineInputBorder()),
-              hint: Text(tr(context, 'Select name')),
-              items: [for (final j in jobbers) DropdownMenuItem(value: j.id, child: Text(j.name))],
-              onChanged: (v) => setState(() => _jobberId = v),
-            ),
-            TextButton.icon(onPressed: _addJobber, icon: const Icon(Icons.add, size: 18), label: Text(tr(context, 'Add name'))),
-            Padding(
-              padding: const EdgeInsets.only(top: Gap.xs),
-              child: Text(tr(context, 'A handwork challan with the same design number links automatically.'),
-                  style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12)),
-            ),
-          ],
+          Padding(
+            padding: const EdgeInsets.only(top: Gap.xs, bottom: Gap.xs),
+            child: Text(tr(context, 'After saving, assign this challan to Factory or a jobber under Add-on task.'),
+                style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12)),
+          ),
           const VGap(Gap.sm),
           PhotoField(label: tr(context, 'Challan photo (optional)'), required: false, onChanged: (b) => _challanPhoto = b),
           const VGap(Gap.sm),
@@ -928,30 +897,6 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
     return '$f · $cols · Bill $bill · ${metres(tot)} m';
   }
 
-  Future<void> _addJobber() async {
-    final name = TextEditingController();
-    final gst = TextEditingController();
-    final mob = TextEditingController();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (dctx) => AlertDialog(
-        title: Text(tr(dctx, 'Add jobber')),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: name, autofocus: true, decoration: InputDecoration(labelText: tr(dctx, 'Name'))),
-          TextField(controller: gst, decoration: InputDecoration(labelText: tr(dctx, 'GST number (optional)'))),
-          TextField(controller: mob, decoration: InputDecoration(labelText: tr(dctx, 'Mobile (optional)'))),
-        ]),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dctx, false), child: Text(tr(dctx, 'Cancel'))),
-          FilledButton(onPressed: () => Navigator.pop(dctx, true), child: Text(tr(dctx, 'Add'))),
-        ],
-      ),
-    );
-    if (ok == true && name.text.trim().isNotEmpty) {
-      final j = await ref.read(shopRepo).addJobber(name.text.trim(), gst: gst.text, mobile: mob.text);
-      if (mounted) setState(() => _jobberId = j.id);
-    }
-  }
 
   TextStyle _lblStyle(BuildContext c) => TextStyle(color: Theme.of(c).colorScheme.onSurfaceVariant, fontSize: 13, fontWeight: FontWeight.w600);
 

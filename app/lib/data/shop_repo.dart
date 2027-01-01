@@ -290,7 +290,8 @@ class ShopRepo {
         .select('job_type, lot_id, design_no, challan_no, photo_url, sample_required')
         .eq('id', challanId)
         .single();
-    if (ch['job_type'] != 'factory') throw Exception('Only a Factory challan can be sent to the factory.');
+    // Any unassigned challan may be sent to the factory (an add-on assignment).
+    if (ch['job_type'] == 'outside') throw Exception('This is an outside-work challan.');
     if (ch['lot_id'] != null) throw Exception('This challan has already been sent to the factory.');
 
     final rows = await sb
@@ -328,7 +329,7 @@ class ShopRepo {
         patternTop: patternTop,
         patternPant: patternPant);
     if (lotId == null) throw Exception('Could not create the factory lot. Please try again.');
-    await sb.from('raw_challan').update({'lot_id': lotId}).eq('id', challanId);
+    await sb.from('raw_challan').update({'lot_id': lotId, 'job_type': 'factory'}).eq('id', challanId);
   }
 
   /// Soft-delete a stock-inward receipt and its colour lots (restorable for

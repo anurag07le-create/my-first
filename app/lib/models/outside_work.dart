@@ -69,6 +69,7 @@ class HandworkLeg {
 class OutsideWork {
   final String id;
   final String? lotId; // optional legacy link to a factory lot
+  final String? challanId; // the shop challan this add-on belongs to
   final String designNo;
   final String party; // legacy single-jobber name
   final String workType; // legacy
@@ -85,6 +86,7 @@ class OutsideWork {
   const OutsideWork({
     required this.id,
     this.lotId,
+    this.challanId,
     this.designNo = '',
     this.party = '',
     this.workType = '',
@@ -136,6 +138,7 @@ class OutsideWork {
   factory OutsideWork.fromMap(Map<String, dynamic> m) => OutsideWork(
         id: m['id'] as String,
         lotId: m['lot_id'] as String?,
+        challanId: m['challan_id'] as String?,
         designNo: (m['design_no'] as String?) ?? '',
         party: (m['party'] as String?) ?? '',
         workType: (m['work_type'] as String?) ?? '',

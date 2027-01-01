@@ -48,8 +48,8 @@ class SideChooserScreen extends ConsumerWidget {
                     if (prof?.canHandwork ?? false) ...[
                       const VGap(Gap.lg),
                       _SideCard(
-                        title: tr(context, 'Handwork'),
-                        subtitle: tr(context, 'Outside / handwork job challans'),
+                        title: tr(context, 'Add-on work'),
+                        subtitle: tr(context, 'Outside / jobber work on challans'),
                         icon: Icons.back_hand_outlined,
                         gradient: AppColors.brand,
                         onTap: () => ref.read(sideProvider.notifier).state = 'handwork',
