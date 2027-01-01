@@ -8,7 +8,7 @@ import { Select } from '@/components/ui/Select';
 import { PhotoField } from '@/components/PhotoField';
 import { useToast } from '@/components/ui/Toast';
 import { useFabricTypes, useRawInward, useRawLots, useUsedByLot } from '@/lib/hooks/data';
-import { createChallan, type ChallanLineDraft } from '@/lib/db/shop';
+import { createChallan, listCutPatterns, type ChallanLineDraft } from '@/lib/db/shop';
 import { useT } from '@/lib/i18n/context';
 import { todayStr, numStr } from '@/lib/format';
 import {
@@ -16,6 +16,7 @@ import {
   DEFAULT_PER_PIECE,
   SIZE_LABELS,
   round2,
+  type CutPattern,
   type FabricCat,
   type RawLot,
 } from '@/lib/shopTypes';
@@ -46,6 +47,10 @@ export function NewChallanDialog({ open, onClose, onSaved }: { open: boolean; on
   const [useM, setUseM] = useState<Record<string, string>>({}); // rawLotId -> "metres to use"
   const [challanPhoto, setChallanPhoto] = useState<Blob | null>(null);
   const [challanPhotoPreview, setChallanPhotoPreview] = useState<string | null>(null);
+  const [patterns, setPatterns] = useState<CutPattern[]>([]);
+  const [patternId, setPatternId] = useState('');
+  const [patTop, setPatTop] = useState<number | null>(null);
+  const [patBottom, setPatBottom] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -62,12 +67,23 @@ export function NewChallanDialog({ open, onClose, onSaved }: { open: boolean; on
     setUseM({});
     setChallanPhoto(null);
     setChallanPhotoPreview(null);
+    setPatternId('');
+    setPatTop(null);
+    setPatBottom(null);
+    listCutPatterns().then(setPatterns).catch(() => setPatterns([]));
     setBusy(false);
     setErr(null);
   }, [open]);
 
+  const pickPattern = (id: string) => {
+    setPatternId(id);
+    const p = patterns.find((x) => x.id === id) ?? null;
+    setPatTop(p?.topCut ?? null);
+    setPatBottom(p?.bottomCut ?? null);
+    setPers({}); // let the pattern default apply to the blocks
+  };
+
   const fabMap = useMemo(() => Object.fromEntries(fabrics.map((f) => [f.id, f])), [fabrics]);
-  const inwardById = useMemo(() => Object.fromEntries(inwards.map((i) => [i.id, i])), [inwards]);
   const lotsByInward = useMemo(() => {
     const m: Record<string, RawLot[]> = {};
     for (const l of lots) (m[l.inwardId] ??= []).push(l);
@@ -130,13 +146,12 @@ export function NewChallanDialog({ open, onClose, onSaved }: { open: boolean; on
     return out;
   };
 
-  // The cut auto-fills from the material's average cut ("cut pattern") when set.
-  const defaultPerFor = (cat: FabricCat, id: string): string => {
-    const inw = inwardById[id];
-    const fab = inw?.fabricTypeId ? fabMap[inw.fabricTypeId] : null;
-    return fab?.avgCut != null && fab.avgCut > 0 ? String(fab.avgCut) : String(DEFAULT_PER_PIECE[cat]);
+  // A picked cut pattern sets the default top/bottom cut (overridable per block).
+  const defaultPerFor = (cat: FabricCat): string => {
+    const v = cat === 'top' ? patTop : patBottom;
+    return v != null ? String(v) : String(DEFAULT_PER_PIECE[cat]);
   };
-  const perOf = (cat: FabricCat, id: string): string => pers[`${cat}:${id}`] ?? defaultPerFor(cat, id);
+  const perOf = (cat: FabricCat, id: string): string => pers[`${cat}:${id}`] ?? defaultPerFor(cat);
   const setPerOf = (cat: FabricCat, id: string) => (raw: string) => {
     if (/^\d*\.?\d{0,2}$/.test(raw)) setPers((s) => ({ ...s, [`${cat}:${id}`]: raw }));
   };
@@ -319,6 +334,19 @@ export function NewChallanDialog({ open, onClose, onSaved }: { open: boolean; on
           label={t('Challan photo (optional)')}
           previewUrl={challanPhotoPreview}
           onPicked={(blob, preview) => { setChallanPhoto(blob); setChallanPhotoPreview(preview); }}
+        />
+
+        <Select
+          label={t('Cut pattern (optional)')}
+          value={patternId}
+          onChange={(e) => pickPattern(e.target.value)}
+          options={[
+            { value: '', label: t('None') },
+            ...patterns.map((p) => ({
+              value: p.id,
+              label: `${p.name} (${p.topCut ?? '-'} / ${p.bottomCut ?? '-'})`,
+            })),
+          ]}
         />
 
         {renderSide('top', t('Top material'), t('Add top material'), topOptions, topIds, setTopIds)}

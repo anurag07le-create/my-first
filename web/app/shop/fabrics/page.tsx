@@ -14,7 +14,7 @@ import { IconPlus, IconShirt, IconTrash } from '@/components/icons';
 import { useFabricTypes } from '@/lib/hooks/data';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { isAdmin } from '@/lib/types';
-import { addFabricType, removeFabricType, setFabricAvgCut } from '@/lib/db/shop';
+import { addFabricType, removeFabricType } from '@/lib/db/shop';
 import { useT } from '@/lib/i18n/context';
 import { FABRIC_CATS, fabricCatLabel, type FabricCat, type FabricType } from '@/lib/shopTypes';
 
@@ -26,7 +26,6 @@ export default function FabricsPage() {
   const { data, loading, error, reload } = useFabricTypes();
   const [name, setName] = useState('');
   const [cat, setCat] = useState<FabricCat>('top');
-  const [cut, setCut] = useState('');
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState<FabricType | null>(null);
 
@@ -35,29 +34,13 @@ export default function FabricsPage() {
     if (!n) return toast.show(t('Enter a fabric name'), { error: true });
     setBusy(true);
     try {
-      await addFabricType(n, cat, cut.trim() ? Number(cut) : null);
+      await addFabricType(n, cat);
       setName('');
-      setCut('');
       toast.show(t('Fabric added'));
     } catch (e: any) {
       toast.show(e?.message ?? `${e}`, { error: true });
     } finally {
       setBusy(false);
-    }
-  };
-
-  const editCut = async (f: FabricType) => {
-    if (typeof window === 'undefined') return;
-    const v = window.prompt(`${t('Average cut, m/pc')} — ${f.name}`, f.avgCut == null ? '' : String(f.avgCut));
-    if (v === null) return;
-    const n = v.trim() ? Number(v) : null;
-    if (n != null && Number.isNaN(n)) return toast.show(t('Enter a valid number'), { error: true });
-    try {
-      await setFabricAvgCut(f.id, n);
-      toast.show(t('Saved'));
-      reload();
-    } catch (e: any) {
-      toast.show(e?.message ?? `${e}`, { error: true });
     }
   };
 
@@ -100,15 +83,6 @@ export default function FabricsPage() {
               options={FABRIC_CATS.map((c) => ({ value: c, label: t(fabricCatLabel[c]) }))}
             />
           </div>
-          <div className="w-28">
-            <Input
-              label={t('Avg cut m/pc')}
-              inputMode="decimal"
-              placeholder="1.40"
-              value={cut}
-              onChange={(e) => setCut(e.target.value.replace(/[^\d.]/g, ''))}
-            />
-          </div>
           <Button type="submit" busy={busy} icon={<IconPlus size={18} />} className="sm:h-11">
             {t('Add')}
           </Button>
@@ -136,17 +110,6 @@ export default function FabricsPage() {
                   {list.map((f) => (
                     <span key={f.id} className="inline-flex items-center gap-2 rounded-pill border border-line bg-surface-2 py-1.5 pl-3.5 pr-2 text-sm font-semibold text-ink">
                       {f.name}
-                      {admin ? (
-                        <button
-                          onClick={() => editCut(f)}
-                          title={t('Average cut, m/pc')}
-                          className="rounded-full bg-primary-soft px-2 py-0.5 text-xs font-bold text-primary"
-                        >
-                          {f.avgCut != null ? `${f.avgCut}m` : t('set cut')}
-                        </button>
-                      ) : (
-                        f.avgCut != null && <span className="text-xs text-muted">{f.avgCut}m</span>
-                      )}
                       {admin && (
                         <button
                           onClick={() => setDeleting(f)}

@@ -4,11 +4,13 @@ import { workshopId } from '@/lib/db/workshop';
 import { uploadFile, newUuid, BUCKETS } from '@/lib/db/storage';
 import { asRates } from '@/lib/types';
 import {
+  parseCutPattern,
   parseRawChallan,
   parseRawChallanLine,
   parseRawInward,
   parseRawLot,
   parseShopSettings,
+  type CutPattern,
   type FabricCat,
   type JobType,
   type RawChallan,
@@ -44,6 +46,23 @@ export async function setFabricAvgCut(id: string, avgCut: number | null): Promis
 }
 export async function removeFabricType(id: string): Promise<void> {
   const { error } = await sb.from('fabric_types').delete().eq('id', id);
+  if (error) throw error;
+}
+
+// ----- cut patterns -----
+export async function listCutPatterns(): Promise<CutPattern[]> {
+  const { data, error } = await sb.from('cut_patterns').select('*').order('name');
+  if (error) throw error;
+  return (data ?? []).map(parseCutPattern);
+}
+export async function addCutPattern(name: string, topCut: number | null, bottomCut: number | null): Promise<void> {
+  const { error } = await sb
+    .from('cut_patterns')
+    .insert({ workshop_id: await workshopId(), name: name.trim(), top_cut: topCut, bottom_cut: bottomCut });
+  if (error) throw error;
+}
+export async function deleteCutPattern(id: string): Promise<void> {
+  const { error } = await sb.from('cut_patterns').delete().eq('id', id);
   if (error) throw error;
 }
 

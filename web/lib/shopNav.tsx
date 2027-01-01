@@ -26,6 +26,7 @@ export const shopGroups: NavGroup[] = [
     labelKey: 'Setup',
     items: [
       { href: '/shop/fabrics', labelKey: 'Fabric types', icon: IconShirt },
+      { href: '/shop/cut-patterns', labelKey: 'Cut patterns', icon: IconScissors },
       { href: '/shop/jobbers', labelKey: 'Cutting masters', icon: IconTeam },
       { href: '/shop/settings', labelKey: 'Shop settings', icon: IconSettings },
     ],
@@ -44,6 +45,7 @@ export const shopPrimary: NavItem[] = [
 export const shopSecondary: NavItem[] = [
   { href: '/shop/dupatta', labelKey: 'Dupatta', icon: IconLots },
   { href: '/shop/fabrics', labelKey: 'Fabric types', icon: IconShirt },
+  { href: '/shop/cut-patterns', labelKey: 'Cut patterns', icon: IconScissors },
   { href: '/shop/jobbers', labelKey: 'Cutting masters', icon: IconTeam },
   { href: '/shop/settings', labelKey: 'Shop settings', icon: IconSettings },
 ];
