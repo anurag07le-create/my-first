@@ -34,6 +34,13 @@ class ShopMoreScreen extends ConsumerWidget {
             onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FabricTypesScreen())),
           ),
           ListTile(
+            leading: const Icon(Icons.straighten_outlined),
+            title: Text(tr(context, 'Cut patterns')),
+            subtitle: Text(tr(context, 'Cutting styles (top + bottom cut) for challans')),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CutPatternsScreen())),
+          ),
+          ListTile(
             leading: const Icon(Icons.content_cut),
             title: Text(tr(context, 'Cutting masters / jobbers')),
             trailing: const Icon(Icons.chevron_right),
@@ -101,29 +108,13 @@ class FabricTypesScreen extends ConsumerWidget {
         child: Text(tr(c, 'None yet.'), style: TextStyle(color: Theme.of(c).colorScheme.onSurfaceVariant)),
       );
 
-  Widget _row(BuildContext context, WidgetRef ref, FabricType f) {
-    final isAdmin = ref.watch(profileProvider).valueOrNull?.isAdmin ?? false;
-    final hasCut = f.avgCut != null && f.avgCut! > 0;
-    return Card(
-      margin: const EdgeInsets.symmetric(vertical: 4),
-      child: ListTile(
-        title: Text(f.name),
-        subtitle: Text(
-          hasCut ? '${tr(context, 'Avg cut')}: ${f.avgCut} ${tr(context, 'm/pc')}' : tr(context, 'No average cut set'),
-          style: TextStyle(
-              color: hasCut ? AppColors.primary : Theme.of(context).colorScheme.onSurfaceVariant,
-              fontSize: 12.5),
-        ),
-        onTap: isAdmin ? () => _editAvgCut(context, ref, f) : null,
-        trailing: !isAdmin
-            ? null
-            : Row(mainAxisSize: MainAxisSize.min, children: [
-                IconButton(
-                  tooltip: tr(context, 'Average cut'),
-                  icon: const Icon(Icons.straighten_outlined),
-                  onPressed: () => _editAvgCut(context, ref, f),
-                ),
-                IconButton(
+  Widget _row(BuildContext context, WidgetRef ref, FabricType f) => Card(
+        margin: const EdgeInsets.symmetric(vertical: 4),
+        child: ListTile(
+          title: Text(f.name),
+          trailing: !(ref.watch(profileProvider).valueOrNull?.isAdmin ?? false)
+              ? null
+              : IconButton(
                   icon: const Icon(Icons.delete_outline, color: AppColors.danger),
                   onPressed: () async {
                     final ok = await showDialog<bool>(
@@ -140,38 +131,11 @@ class FabricTypesScreen extends ConsumerWidget {
                     if (ok == true) await ref.read(shopRepo).deleteFabricType(f.id);
                   },
                 ),
-              ]),
-      ),
-    );
-  }
-
-  Future<void> _editAvgCut(BuildContext context, WidgetRef ref, FabricType f) async {
-    final cut = TextEditingController(text: f.avgCut == null ? '' : '${f.avgCut}');
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (d) => AlertDialog(
-        title: Text('${tr(d, 'Average cut')} — ${f.name}'),
-        content: TextField(
-          controller: cut,
-          autofocus: true,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}'))],
-          decoration: InputDecoration(labelText: tr(d, 'Average cut, metres per piece'), hintText: '1.40'),
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(d, false), child: Text(tr(d, 'Cancel'))),
-          FilledButton(onPressed: () => Navigator.pop(d, true), child: Text(tr(d, 'Save'))),
-        ],
-      ),
-    );
-    if (ok == true) {
-      await ref.read(shopRepo).setFabricAvgCut(f.id, num.tryParse(cut.text.trim()));
-    }
-  }
+      );
 
   Future<void> _add(BuildContext context, WidgetRef ref) async {
     final name = TextEditingController();
-    final cut = TextEditingController();
     String cat = 'top';
     final ok = await showDialog<bool>(
       context: context,
@@ -189,14 +153,6 @@ class FabricTypesScreen extends ConsumerWidget {
               selected: {cat},
               onSelectionChanged: (s) => setS(() => cat = s.first),
             ),
-            const VGap(Gap.md),
-            TextField(
-              controller: cut,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}'))],
-              decoration: InputDecoration(
-                  labelText: tr(d, 'Average cut, m/pc (optional)'), hintText: '1.40'),
-            ),
           ]),
           actions: [
             TextButton(onPressed: () => Navigator.pop(d, false), child: Text(tr(d, 'Cancel'))),
@@ -206,7 +162,100 @@ class FabricTypesScreen extends ConsumerWidget {
       ),
     );
     if (ok == true && name.text.trim().isNotEmpty) {
-      await ref.read(shopRepo).addFabricType(name.text.trim(), cat, avgCut: num.tryParse(cut.text.trim()));
+      await ref.read(shopRepo).addFabricType(name.text.trim(), cat);
+    }
+  }
+}
+
+// --------------------------------------------------------------------------
+// --------------------------------------------------------------------------
+/// Reusable cutting styles (name + top cut + bottom cut), applied to any fabric
+/// on a challan.
+class CutPatternsScreen extends ConsumerWidget {
+  const CutPatternsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final patterns = ref.watch(cutPatternsProvider).valueOrNull ?? const [];
+    final isAdmin = ref.watch(profileProvider).valueOrNull?.isAdmin ?? false;
+    return Scaffold(
+      appBar: AppBar(title: Text(tr(context, 'Cut patterns'))),
+      floatingActionButton: isAdmin
+          ? FloatingActionButton.extended(
+              onPressed: () => _add(context, ref),
+              icon: const Icon(Icons.add),
+              label: Text(tr(context, 'Add pattern')),
+            )
+          : null,
+      body: patterns.isEmpty
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(Gap.xl),
+                child: Text(tr(context, 'No cut patterns yet. Tap “Add pattern”.'),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+              ),
+            )
+          : ListView(
+              padding: const EdgeInsets.all(Gap.lg),
+              children: [
+                for (final p in patterns)
+                  Card(
+                    margin: const EdgeInsets.only(bottom: Gap.sm),
+                    child: ListTile(
+                      title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                      subtitle: Text(
+                          '${tr(context, 'Top')}: ${p.topCut ?? '-'}  ·  ${tr(context, 'Bottom')}: ${p.bottomCut ?? '-'}  ${tr(context, 'm/pc')}'),
+                      trailing: !isAdmin
+                          ? null
+                          : IconButton(
+                              icon: const Icon(Icons.delete_outline, color: AppColors.danger),
+                              onPressed: () => ref.read(shopRepo).deleteCutPattern(p.id),
+                            ),
+                    ),
+                  ),
+              ],
+            ),
+    );
+  }
+
+  Future<void> _add(BuildContext context, WidgetRef ref) async {
+    final name = TextEditingController();
+    final top = TextEditingController();
+    final bottom = TextEditingController();
+    final fmt = [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}'))];
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text(tr(d, 'Add cut pattern')),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(
+              controller: name,
+              autofocus: true,
+              textCapitalization: TextCapitalization.words,
+              decoration: InputDecoration(labelText: tr(d, 'Style / pattern name'))),
+          const VGap(Gap.sm),
+          TextField(
+              controller: top,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              inputFormatters: fmt,
+              decoration: InputDecoration(labelText: tr(d, 'Top cut (m/pc)'), hintText: '1.40')),
+          const VGap(Gap.sm),
+          TextField(
+              controller: bottom,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              inputFormatters: fmt,
+              decoration: InputDecoration(labelText: tr(d, 'Bottom cut (m/pc)'), hintText: '1.45')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: Text(tr(d, 'Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(d, true), child: Text(tr(d, 'Add'))),
+        ],
+      ),
+    );
+    if (ok == true && name.text.trim().isNotEmpty) {
+      await ref.read(shopRepo).addCutPattern(name.text.trim(),
+          topCut: num.tryParse(top.text.trim()), bottomCut: num.tryParse(bottom.text.trim()));
     }
   }
 }

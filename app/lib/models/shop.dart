@@ -1,5 +1,22 @@
 import 'enums.dart';
 
+/// A reusable cutting style (applied to any fabric on a challan): a name with a
+/// Top cut and a Bottom cut, in metres per piece.
+class CutPattern {
+  final String id;
+  final String name;
+  final num? topCut;
+  final num? bottomCut;
+  const CutPattern({required this.id, this.name = '', this.topCut, this.bottomCut});
+
+  factory CutPattern.fromMap(Map<String, dynamic> m) => CutPattern(
+        id: m['id'] as String,
+        name: (m['name'] as String?) ?? '',
+        topCut: m['top_cut'] == null ? null : asNum(m['top_cut']),
+        bottomCut: m['bottom_cut'] == null ? null : asNum(m['bottom_cut']),
+      );
+}
+
 /// Material / fabric type, grouped Top vs Bottom.
 class FabricType {
   final String id;

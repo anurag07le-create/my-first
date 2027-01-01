@@ -75,6 +75,25 @@ class ShopRepo {
   Future<void> deleteFabricType(String id) =>
       sb.from('fabric_types').delete().eq('id', id);
 
+  // ---------------------------- cut patterns ------------------------------
+  Stream<List<CutPattern>> cutPatterns() => sb
+      .from('cut_patterns')
+      .stream(primaryKey: ['id'])
+      .order('name')
+      .map((r) => r.map((e) => CutPattern.fromMap(e)).toList());
+
+  Future<void> addCutPattern(String name, {num? topCut, num? bottomCut}) async {
+    await sb.from('cut_patterns').insert({
+      'workshop_id': await workshopId(),
+      'name': name.trim(),
+      'top_cut': topCut,
+      'bottom_cut': bottomCut,
+    });
+  }
+
+  Future<void> deleteCutPattern(String id) =>
+      sb.from('cut_patterns').delete().eq('id', id);
+
   // ------------------------------- jobbers --------------------------------
   Stream<List<RawJobber>> jobbers() => sb
       .from('raw_jobbers')

@@ -125,6 +125,8 @@ String workerName(Ref ref, String? id) =>
 // --------------------------- shop (raw material) ---------------------------
 final fabricTypesProvider =
     StreamProvider<List<FabricType>>((ref) => ref.read(shopRepo).fabricTypes());
+final cutPatternsProvider =
+    StreamProvider<List<CutPattern>>((ref) => ref.read(shopRepo).cutPatterns());
 final jobbersProvider =
     StreamProvider<List<RawJobber>>((ref) => ref.read(shopRepo).jobbers());
 

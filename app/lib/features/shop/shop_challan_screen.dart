@@ -674,7 +674,31 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
   final List<String> _bottomInwardIds = [];
   final Map<String, GlobalKey<_MaterialBlockState>> _blockKeys = {};
   Uint8List? _challanPhoto; // optional; shown on the card/PDF (Factory: also the lot)
+  // Cut pattern: the picked style sets the default top/bottom cut, which the
+  // material blocks start from (admin can still override per block).
+  String? _patternId;
+  String _topDefault = '1.40';
+  String _bottomDefault = '1.45';
   bool _busy = false;
+
+  String _fmtCut(num? n) {
+    if (n == null) return '';
+    final s = n.toStringAsFixed(2);
+    return s.contains('.') ? s.replaceFirst(RegExp(r'\.?0+$'), '') : s;
+  }
+
+  void _applyPattern(CutPattern? p) {
+    setState(() {
+      _patternId = p?.id;
+      _topDefault = p?.topCut != null ? _fmtCut(p!.topCut) : '1.40';
+      _bottomDefault = p?.bottomCut != null ? _fmtCut(p!.bottomCut) : '1.45';
+    });
+    for (final e in _blockKeys.entries) {
+      final st = e.value.currentState;
+      if (st == null) continue;
+      st.setPer(e.key.startsWith('top:') ? _topDefault : _bottomDefault);
+    }
+  }
 
   @override
   void dispose() {
@@ -794,6 +818,30 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
           const VGap(Gap.sm),
           _text(_length, tr(context, 'Length in inches (optional)')),
           _text(_astar, tr(context, 'Astar (optional)')),
+          const VGap(Gap.sm),
+          Builder(builder: (context) {
+            final patterns = ref.watch(cutPatternsProvider).valueOrNull ?? const [];
+            return DropdownButtonFormField<String?>(
+              value: _patternId,
+              isExpanded: true,
+              decoration: InputDecoration(
+                  labelText: tr(context, 'Cut pattern (optional)'), border: const OutlineInputBorder()),
+              hint: Text(tr(context, 'None')),
+              items: [
+                DropdownMenuItem<String?>(value: null, child: Text(tr(context, 'None'))),
+                for (final p in patterns)
+                  DropdownMenuItem<String?>(
+                    value: p.id,
+                    child: Text('${p.name}  (${p.topCut ?? '-'} / ${p.bottomCut ?? '-'})',
+                        overflow: TextOverflow.ellipsis),
+                  ),
+              ],
+              onChanged: (v) {
+                final m = patterns.where((x) => x.id == v);
+                _applyPattern(m.isEmpty ? null : m.first);
+              },
+            );
+          }),
           const Divider(height: Gap.xl),
           Text(tr(context, 'Pick the cloth to hand out. Add Top, Bottom, or both.'),
               style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13)),
@@ -804,7 +852,7 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
             title: tr(context, 'Top material'),
             addLabel: tr(context, 'Add top material'),
             perLabel: tr(context, 'Top cut (metres per piece)'),
-            defaultPer: '1.40',
+            defaultPer: _topDefault,
             ids: _topInwardIds,
             groups: topGroups,
             bal: bal,
@@ -816,7 +864,7 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
             title: tr(context, 'Bottom material'),
             addLabel: tr(context, 'Add bottom material'),
             perLabel: tr(context, 'Bottom cut (metres per piece)'),
-            defaultPer: '1.45',
+            defaultPer: _bottomDefault,
             ids: _bottomInwardIds,
             groups: bottomGroups,
             bal: bal,
@@ -947,18 +995,13 @@ class _MaterialBlock extends StatefulWidget {
 }
 
 class _MaterialBlockState extends State<_MaterialBlock> {
-  // The cut auto-fills from the material's average cut ("cut pattern") when set,
-  // else the old default. The admin can still override it per challan.
-  late final TextEditingController _perCtrl = TextEditingController(text: _initialPer());
+  late final TextEditingController _perCtrl = TextEditingController(text: widget.defaultPer);
   final Map<String, TextEditingController> _useM = {};
 
-  String _initialPer() {
-    final avg = widget.group.isNotEmpty ? widget.group.first.fabric?.avgCut : null;
-    if (avg != null && avg > 0) {
-      final s = avg.toStringAsFixed(2);
-      return s.contains('.') ? s.replaceFirst(RegExp(r'\.?0+$'), '') : s;
-    }
-    return widget.defaultPer;
+  /// Set the cut (called when a cut pattern is picked on the form).
+  void setPer(String v) {
+    _perCtrl.text = v;
+    setState(() {});
   }
 
   @override
