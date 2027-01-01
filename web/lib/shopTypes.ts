@@ -33,9 +33,16 @@ export interface FabricType {
   workshopId: string;
   name: string;
   cat: FabricCat;
+  avgCut: number | null; // average cut, m/pc (the "cut pattern")
 }
 export function parseFabricType(m: Record<string, any>): FabricType {
-  return { id: m.id, workshopId: m.workshop_id, name: m.name ?? '', cat: fabricCatFromDb(m.cat) };
+  return {
+    id: m.id,
+    workshopId: m.workshop_id,
+    name: m.name ?? '',
+    cat: fabricCatFromDb(m.cat),
+    avgCut: m.avg_cut == null ? null : Number(m.avg_cut),
+  };
 }
 
 // -------------------------------- RawJobber ---------------------------------

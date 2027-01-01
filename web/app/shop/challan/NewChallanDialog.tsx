@@ -80,6 +80,7 @@ export function NewChallanDialog({ open, onClose, onSaved }: { open: boolean; on
   }, [open]);
 
   const fabMap = useMemo(() => Object.fromEntries(fabrics.map((f) => [f.id, f])), [fabrics]);
+  const inwardById = useMemo(() => Object.fromEntries(inwards.map((i) => [i.id, i])), [inwards]);
   const lotsByInward = useMemo(() => {
     const m: Record<string, RawLot[]> = {};
     for (const l of lots) (m[l.inwardId] ??= []).push(l);
@@ -142,7 +143,13 @@ export function NewChallanDialog({ open, onClose, onSaved }: { open: boolean; on
     return out;
   };
 
-  const perOf = (cat: FabricCat, id: string): string => pers[`${cat}:${id}`] ?? String(DEFAULT_PER_PIECE[cat]);
+  // The cut auto-fills from the material's average cut ("cut pattern") when set.
+  const defaultPerFor = (cat: FabricCat, id: string): string => {
+    const inw = inwardById[id];
+    const fab = inw?.fabricTypeId ? fabMap[inw.fabricTypeId] : null;
+    return fab?.avgCut != null && fab.avgCut > 0 ? String(fab.avgCut) : String(DEFAULT_PER_PIECE[cat]);
+  };
+  const perOf = (cat: FabricCat, id: string): string => pers[`${cat}:${id}`] ?? defaultPerFor(cat, id);
   const setPerOf = (cat: FabricCat, id: string) => (raw: string) => {
     if (/^\d*\.?\d{0,2}$/.test(raw)) setPers((s) => ({ ...s, [`${cat}:${id}`]: raw }));
   };

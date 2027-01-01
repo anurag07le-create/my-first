@@ -32,10 +32,14 @@ export function parseLumps(raw: string): number[] {
 export const sumLumps = (raw: string) => parseLumps(raw).reduce((a, b) => a + b, 0);
 
 // ------------------------------- fabric types -------------------------------
-export async function addFabricType(name: string, cat: FabricCat): Promise<void> {
+export async function addFabricType(name: string, cat: FabricCat, avgCut?: number | null): Promise<void> {
   const { error } = await sb
     .from('fabric_types')
-    .insert({ workshop_id: await workshopId(), name: name.trim(), cat });
+    .insert({ workshop_id: await workshopId(), name: name.trim(), cat, avg_cut: avgCut ?? null });
+  if (error) throw error;
+}
+export async function setFabricAvgCut(id: string, avgCut: number | null): Promise<void> {
+  const { error } = await sb.from('fabric_types').update({ avg_cut: avgCut }).eq('id', id);
   if (error) throw error;
 }
 export async function removeFabricType(id: string): Promise<void> {
