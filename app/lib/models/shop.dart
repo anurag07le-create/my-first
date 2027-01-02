@@ -1,11 +1,29 @@
 import 'enums.dart';
 
+/// A reusable cutting style (applied to any fabric on a challan): a name with a
+/// Top cut and a Bottom cut, in metres per piece.
+class CutPattern {
+  final String id;
+  final String name;
+  final num? topCut;
+  final num? bottomCut;
+  const CutPattern({required this.id, this.name = '', this.topCut, this.bottomCut});
+
+  factory CutPattern.fromMap(Map<String, dynamic> m) => CutPattern(
+        id: m['id'] as String,
+        name: (m['name'] as String?) ?? '',
+        topCut: m['top_cut'] == null ? null : asNum(m['top_cut']),
+        bottomCut: m['bottom_cut'] == null ? null : asNum(m['bottom_cut']),
+      );
+}
+
 /// Material / fabric type, grouped Top vs Bottom.
 class FabricType {
   final String id;
   final String name;
   final String cat; // 'top' | 'bottom'
-  const FabricType({required this.id, required this.name, required this.cat});
+  final num? avgCut; // average cut, metres per piece (the "cut pattern")
+  const FabricType({required this.id, required this.name, required this.cat, this.avgCut});
 
   bool get isTop => cat == 'top';
   String get catLabel => isTop ? 'Top' : 'Bottom';
@@ -14,6 +32,7 @@ class FabricType {
         id: m['id'] as String,
         name: (m['name'] as String?) ?? '',
         cat: (m['cat'] as String?) ?? 'top',
+        avgCut: m['avg_cut'] == null ? null : asNum(m['avg_cut']),
       );
 }
 
@@ -125,6 +144,7 @@ class RawChallan {
   final String? recvNote;
   final bool closed;
   final String? lotId; // Factory lot created from this challan
+  final String? handworkId; // optional link to a standalone handwork challan
   final String? photoUrl; // challan photo (lot-photos bucket)
   final List<RawChallanLine> lines;
   final RawJobber? jobber; // joined
@@ -147,6 +167,7 @@ class RawChallan {
     this.recvNote,
     this.closed = false,
     this.lotId,
+    this.handworkId,
     this.photoUrl,
     this.lines = const [],
     this.jobber,
@@ -176,6 +197,7 @@ class RawChallan {
         recvNote: m['recv_note'] as String?,
         closed: (m['closed'] as bool?) ?? false,
         lotId: m['lot_id'] as String?,
+        handworkId: m['handwork_id'] as String?,
         photoUrl: m['photo_url'] as String?,
         jobber: m['jobber'] is Map
             ? RawJobber.fromMap(Map<String, dynamic>.from(m['jobber']))

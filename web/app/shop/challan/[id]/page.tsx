@@ -85,8 +85,10 @@ export default function ChallanDetailPage() {
 
   const totalPcs = lines.reduce((a, l) => a + l.pieces, 0);
   const received = challan.recvDate != null;
-  // A Factory challan has no lot until an admin sends it to the factory.
-  const notSent = challan.jobType === 'factory' && !challan.lotId && !challan.closed;
+  // A "pending" challan has no assignment yet (not a factory lot, not a legacy
+  // outside-jobber challan) — it can be sent to the factory.
+  const isPending = challan.jobType !== 'factory' && challan.jobType !== 'outside' && !challan.lotId;
+  const notSent = isPending && !challan.closed;
 
   const doPrint = () =>
     printChallan({ settings, challan, jobber, lines, firstInward, fabricName, lotsById });
@@ -236,8 +238,8 @@ export default function ChallanDetailPage() {
       />
 
       <div className="mb-5 flex flex-wrap items-center gap-2">
-        <Badge tone={challan.jobType === 'factory' ? 'info' : 'accent'}>
-          {challan.jobType === 'factory' ? t('Factory') : t('Outside job')}
+        <Badge tone={challan.jobType === 'factory' ? 'info' : isPending ? 'warning' : 'accent'}>
+          {challan.jobType === 'factory' ? t('Factory') : isPending ? t('Add-on task') : t('Outside job')}
         </Badge>
         {challan.factoryLotNo != null && <Badge tone="neutral">FL-{challan.factoryLotNo}</Badge>}
         {notSent && <Badge tone="warning">{t('Not sent to factory yet')}</Badge>}
@@ -254,7 +256,7 @@ export default function ChallanDetailPage() {
             {challan.closed ? '' : ` · ${t('partial')}`}
           </Badge>
         )}
-        {!challan.closed && !received && challan.jobType !== 'factory' && <Badge tone="neutral">{t('Open')}</Badge>}
+        {!challan.closed && !received && challan.jobType === 'outside' && <Badge tone="neutral">{t('Open')}</Badge>}
         {jobber && <span className="text-sm text-muted">{jobber.name}</span>}
       </div>
 
@@ -319,7 +321,7 @@ export default function ChallanDetailPage() {
         </div>
       )}
 
-      {canDelete && challan.jobType === 'outside' && (
+      {canDelete && (challan.jobType === 'outside' || isPending) && (
         <div className="mt-6">
           <Button variant="ghost" size="sm" icon={<IconTrash size={16} />} className="text-danger" onClick={() => setDeleting(true)}>
             {t('Delete challan')}

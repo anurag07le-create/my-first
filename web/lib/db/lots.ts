@@ -324,6 +324,49 @@ export async function rejectPending(x: LotLine, label: string): Promise<void> {
 }
 
 /**
+ * Admin only: undo the last receipt — send a line back one stage, clearing the
+ * pieces/reason recorded on the way in and any pending submission. Used when a
+ * stage was received/completed by mistake. Applies to every stage.
+ */
+export async function undoStage(x: LotLine, label: string): Promise<void> {
+  const cur = x.stage;
+  if (cur <= 1) throw new Error('Nothing to undo — this job is still at the first stage.');
+  const ts = { ...x.ts };
+  const upd: Record<string, any> = { stage: cur - 1 };
+  let ev: string;
+  if (cur === 2) {
+    Object.assign(upd, { recv_stitch: null, reason_stitch: null });
+    ev = 'Stitching undone';
+  } else if (cur === 3) {
+    ev = 'QC undone';
+  } else if (cur === 4) {
+    Object.assign(upd, { recv_trim: null, reason_trim: null });
+    ev = 'Trimming undone';
+  } else {
+    Object.assign(upd, { recv_iron: null, reason_iron: null });
+    ev = 'Packing undone';
+  }
+  delete ts[`${cur}`];
+  upd.ts = ts;
+  Object.assign(upd, {
+    pending_qty: null,
+    pending_reason: null,
+    pending_photo: null,
+    pending_by: null,
+    pending_at: null,
+  });
+  const { data, error } = await sb
+    .from('lot_lines')
+    .update(upd)
+    .eq('id', x.id)
+    .eq('stage', cur)
+    .select('id');
+  if (error) throw error;
+  if (!data || data.length === 0) throw new Error('This job already moved on — refresh.');
+  await logEvent(x.lotId, `${ev}: ${label}`);
+}
+
+/**
  * QC passes a line (stage 2 → 3) directly. When a QC team member does it from
  * the team UI, pass their payable workerId to stamp qc_by (Pay attribution).
  */

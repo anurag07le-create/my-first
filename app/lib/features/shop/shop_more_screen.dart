@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:my_first/core/i18n.dart';
 import '../../core/tokens.dart';
 import '../../models/shop.dart';
 import '../../providers/providers.dart';
 import '../common/widgets.dart';
+import '../handwork/handwork_screen.dart';
+import 'shop_dupatta_screen.dart';
 
 class ShopMoreScreen extends ConsumerWidget {
   const ShopMoreScreen({super.key});
@@ -17,10 +20,34 @@ class ShopMoreScreen extends ConsumerWidget {
       body: ListView(
         children: [
           ListTile(
+            leading: Icon(Icons.back_hand_outlined, color: Theme.of(context).colorScheme.primary),
+            title: Text(tr(context, 'Add-on work'),
+                style: const TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: Text(tr(context, 'Unassigned challans + outside / jobber work')),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const HandworkScreen())),
+          ),
+          ListTile(
+            leading: Icon(Icons.dry_cleaning_outlined, color: Theme.of(context).colorScheme.primary),
+            title: Text(tr(context, 'Dupatta'),
+                style: const TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: Text(tr(context, 'Dupatta stock, dying & attaching to challans')),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ShopDupattaScreen())),
+          ),
+          const Divider(),
+          ListTile(
             leading: const Icon(Icons.category_outlined),
             title: Text(tr(context, 'Fabric types')),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FabricTypesScreen())),
+          ),
+          ListTile(
+            leading: const Icon(Icons.straighten_outlined),
+            title: Text(tr(context, 'Cut patterns')),
+            subtitle: Text(tr(context, 'Cutting styles (top + bottom cut) for challans')),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CutPatternsScreen())),
           ),
           ListTile(
             leading: const Icon(Icons.content_cut),
@@ -97,22 +124,22 @@ class FabricTypesScreen extends ConsumerWidget {
           trailing: !(ref.watch(profileProvider).valueOrNull?.isAdmin ?? false)
               ? null
               : IconButton(
-            icon: const Icon(Icons.delete_outline, color: AppColors.danger),
-            onPressed: () async {
-              final ok = await showDialog<bool>(
-                context: context,
-                builder: (d) => AlertDialog(
-                  title: Text(tr(d, 'Delete fabric?')),
-                  content: Text(f.name),
-                  actions: [
-                    TextButton(onPressed: () => Navigator.pop(d, false), child: Text(tr(d, 'Cancel'))),
-                    FilledButton(onPressed: () => Navigator.pop(d, true), child: Text(tr(d, 'Delete'))),
-                  ],
+                  icon: const Icon(Icons.delete_outline, color: AppColors.danger),
+                  onPressed: () async {
+                    final ok = await showDialog<bool>(
+                      context: context,
+                      builder: (d) => AlertDialog(
+                        title: Text(tr(d, 'Delete fabric?')),
+                        content: Text(f.name),
+                        actions: [
+                          TextButton(onPressed: () => Navigator.pop(d, false), child: Text(tr(d, 'Cancel'))),
+                          FilledButton(onPressed: () => Navigator.pop(d, true), child: Text(tr(d, 'Delete'))),
+                        ],
+                      ),
+                    );
+                    if (ok == true) await ref.read(shopRepo).deleteFabricType(f.id);
+                  },
                 ),
-              );
-              if (ok == true) await ref.read(shopRepo).deleteFabricType(f.id);
-            },
-          ),
         ),
       );
 
@@ -145,6 +172,99 @@ class FabricTypesScreen extends ConsumerWidget {
     );
     if (ok == true && name.text.trim().isNotEmpty) {
       await ref.read(shopRepo).addFabricType(name.text.trim(), cat);
+    }
+  }
+}
+
+// --------------------------------------------------------------------------
+// --------------------------------------------------------------------------
+/// Reusable cutting styles (name + top cut + bottom cut), applied to any fabric
+/// on a challan.
+class CutPatternsScreen extends ConsumerWidget {
+  const CutPatternsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final patterns = ref.watch(cutPatternsProvider).valueOrNull ?? const [];
+    final isAdmin = ref.watch(profileProvider).valueOrNull?.isAdmin ?? false;
+    return Scaffold(
+      appBar: AppBar(title: Text(tr(context, 'Cut patterns'))),
+      floatingActionButton: isAdmin
+          ? FloatingActionButton.extended(
+              onPressed: () => _add(context, ref),
+              icon: const Icon(Icons.add),
+              label: Text(tr(context, 'Add pattern')),
+            )
+          : null,
+      body: patterns.isEmpty
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(Gap.xl),
+                child: Text(tr(context, 'No cut patterns yet. Tap “Add pattern”.'),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+              ),
+            )
+          : ListView(
+              padding: const EdgeInsets.all(Gap.lg),
+              children: [
+                for (final p in patterns)
+                  Card(
+                    margin: const EdgeInsets.only(bottom: Gap.sm),
+                    child: ListTile(
+                      title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                      subtitle: Text(
+                          '${tr(context, 'Top')}: ${p.topCut ?? '-'}  ·  ${tr(context, 'Bottom')}: ${p.bottomCut ?? '-'}  ${tr(context, 'm/pc')}'),
+                      trailing: !isAdmin
+                          ? null
+                          : IconButton(
+                              icon: const Icon(Icons.delete_outline, color: AppColors.danger),
+                              onPressed: () => ref.read(shopRepo).deleteCutPattern(p.id),
+                            ),
+                    ),
+                  ),
+              ],
+            ),
+    );
+  }
+
+  Future<void> _add(BuildContext context, WidgetRef ref) async {
+    final name = TextEditingController();
+    final top = TextEditingController();
+    final bottom = TextEditingController();
+    final fmt = [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}'))];
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text(tr(d, 'Add cut pattern')),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(
+              controller: name,
+              autofocus: true,
+              textCapitalization: TextCapitalization.words,
+              decoration: InputDecoration(labelText: tr(d, 'Style / pattern name'))),
+          const VGap(Gap.sm),
+          TextField(
+              controller: top,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              inputFormatters: fmt,
+              decoration: InputDecoration(labelText: tr(d, 'Top cut (m/pc)'), hintText: '1.40')),
+          const VGap(Gap.sm),
+          TextField(
+              controller: bottom,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              inputFormatters: fmt,
+              decoration: InputDecoration(labelText: tr(d, 'Bottom cut (m/pc)'), hintText: '1.45')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: Text(tr(d, 'Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(d, true), child: Text(tr(d, 'Add'))),
+        ],
+      ),
+    );
+    if (ok == true && name.text.trim().isNotEmpty) {
+      await ref.read(shopRepo).addCutPattern(name.text.trim(),
+          topCut: num.tryParse(top.text.trim()), bottomCut: num.tryParse(bottom.text.trim()));
     }
   }
 }

@@ -59,16 +59,40 @@ class ShopRepo {
       .order('name')
       .map((r) => r.map((e) => FabricType.fromMap(e)).toList());
 
-  Future<void> addFabricType(String name, String cat) async {
+  Future<void> addFabricType(String name, String cat, {num? avgCut}) async {
     await sb.from('fabric_types').insert({
       'workshop_id': await workshopId(),
       'name': name.trim(),
       'cat': cat,
+      'avg_cut': avgCut,
     });
   }
 
+  /// Set the average cut (m/pc) for an existing fabric type.
+  Future<void> setFabricAvgCut(String id, num? avgCut) =>
+      sb.from('fabric_types').update({'avg_cut': avgCut}).eq('id', id);
+
   Future<void> deleteFabricType(String id) =>
       sb.from('fabric_types').delete().eq('id', id);
+
+  // ---------------------------- cut patterns ------------------------------
+  Stream<List<CutPattern>> cutPatterns() => sb
+      .from('cut_patterns')
+      .stream(primaryKey: ['id'])
+      .order('name')
+      .map((r) => r.map((e) => CutPattern.fromMap(e)).toList());
+
+  Future<void> addCutPattern(String name, {num? topCut, num? bottomCut}) async {
+    await sb.from('cut_patterns').insert({
+      'workshop_id': await workshopId(),
+      'name': name.trim(),
+      'top_cut': topCut,
+      'bottom_cut': bottomCut,
+    });
+  }
+
+  Future<void> deleteCutPattern(String id) =>
+      sb.from('cut_patterns').delete().eq('id', id);
 
   // ------------------------------- jobbers --------------------------------
   Stream<List<RawJobber>> jobbers() => sb
@@ -214,6 +238,7 @@ class ShopRepo {
     String? lengthInch,
     Uint8List? challanPhoto, // optional; shown on the challan/PDF, and (Factory) on the lot once sent
     bool sampleRequired = false, // Factory: hold the lot in cutting until sample approved
+    String? handworkId, // optional link to a standalone handwork challan
     required List<RawLineDraft> lines,
   }) async {
     final ws = await workshopId();
@@ -245,6 +270,7 @@ class ShopRepo {
       if (lengthInch != null && lengthInch.isNotEmpty) 'length_inch': lengthInch,
       if (factoryLot != null) 'factory_lot_no': factoryLot,
       if (isFactory) 'sample_required': sampleRequired,
+      if (handworkId != null) 'handwork_id': handworkId,
       'created_by': uid,
     }).select('id').single();
     final chId = ch['id'] as String;
@@ -283,7 +309,8 @@ class ShopRepo {
         .select('job_type, lot_id, design_no, challan_no, photo_url, sample_required')
         .eq('id', challanId)
         .single();
-    if (ch['job_type'] != 'factory') throw Exception('Only a Factory challan can be sent to the factory.');
+    // Any unassigned challan may be sent to the factory (an add-on assignment).
+    if (ch['job_type'] == 'outside') throw Exception('This is an outside-work challan.');
     if (ch['lot_id'] != null) throw Exception('This challan has already been sent to the factory.');
 
     final rows = await sb
@@ -321,7 +348,7 @@ class ShopRepo {
         patternTop: patternTop,
         patternPant: patternPant);
     if (lotId == null) throw Exception('Could not create the factory lot. Please try again.');
-    await sb.from('raw_challan').update({'lot_id': lotId}).eq('id', challanId);
+    await sb.from('raw_challan').update({'lot_id': lotId, 'job_type': 'factory'}).eq('id', challanId);
   }
 
   /// Soft-delete a stock-inward receipt and its colour lots (restorable for

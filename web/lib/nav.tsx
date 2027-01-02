@@ -36,6 +36,7 @@ export const adminGroups: NavGroup[] = [
     labelKey: 'Production',
     items: [
       { href: '/admin/lots', labelKey: 'Lots', icon: IconLots },
+      { href: '/admin/handwork', labelKey: 'Add-on work', icon: IconLots },
       { href: '/admin/approvals', labelKey: 'Approvals', icon: IconApprovals, badge: 'approvals' },
       { href: '/admin/analytics', labelKey: 'Analytics', icon: IconAnalytics },
     ],
@@ -70,6 +71,7 @@ export const adminGroups: NavGroup[] = [
 export const adminPrimary: NavItem[] = [
   { href: '/admin', labelKey: 'Home', icon: IconHome },
   { href: '/admin/lots', labelKey: 'Lots', icon: IconLots },
+  { href: '/admin/handwork', labelKey: 'Add-on work', icon: IconLots },
   { href: '/admin/team', labelKey: 'Team', icon: IconTeam },
   { href: '/admin/pay', labelKey: 'Pay', icon: IconPay },
 ];

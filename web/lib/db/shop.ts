@@ -4,11 +4,13 @@ import { workshopId } from '@/lib/db/workshop';
 import { uploadFile, newUuid, BUCKETS } from '@/lib/db/storage';
 import { asRates } from '@/lib/types';
 import {
+  parseCutPattern,
   parseRawChallan,
   parseRawChallanLine,
   parseRawInward,
   parseRawLot,
   parseShopSettings,
+  type CutPattern,
   type FabricCat,
   type JobType,
   type RawChallan,
@@ -32,14 +34,35 @@ export function parseLumps(raw: string): number[] {
 export const sumLumps = (raw: string) => parseLumps(raw).reduce((a, b) => a + b, 0);
 
 // ------------------------------- fabric types -------------------------------
-export async function addFabricType(name: string, cat: FabricCat): Promise<void> {
+export async function addFabricType(name: string, cat: FabricCat, avgCut?: number | null): Promise<void> {
   const { error } = await sb
     .from('fabric_types')
-    .insert({ workshop_id: await workshopId(), name: name.trim(), cat });
+    .insert({ workshop_id: await workshopId(), name: name.trim(), cat, avg_cut: avgCut ?? null });
+  if (error) throw error;
+}
+export async function setFabricAvgCut(id: string, avgCut: number | null): Promise<void> {
+  const { error } = await sb.from('fabric_types').update({ avg_cut: avgCut }).eq('id', id);
   if (error) throw error;
 }
 export async function removeFabricType(id: string): Promise<void> {
   const { error } = await sb.from('fabric_types').delete().eq('id', id);
+  if (error) throw error;
+}
+
+// ----- cut patterns -----
+export async function listCutPatterns(): Promise<CutPattern[]> {
+  const { data, error } = await sb.from('cut_patterns').select('*').order('name');
+  if (error) throw error;
+  return (data ?? []).map(parseCutPattern);
+}
+export async function addCutPattern(name: string, topCut: number | null, bottomCut: number | null): Promise<void> {
+  const { error } = await sb
+    .from('cut_patterns')
+    .insert({ workshop_id: await workshopId(), name: name.trim(), top_cut: topCut, bottom_cut: bottomCut });
+  if (error) throw error;
+}
+export async function deleteCutPattern(id: string): Promise<void> {
+  const { error } = await sb.from('cut_patterns').delete().eq('id', id);
   if (error) throw error;
 }
 
@@ -211,6 +234,7 @@ export interface ChallanDraft {
   bottomCut: number | null; // per-piece metres used for bottom (default 1.45)
   challanPhoto?: Blob | null; // optional; stored on the challan (Factory: also the lot's photo once sent)
   sampleRequired?: boolean; // Factory: hold the lot in cutting until sample approved
+  handworkId?: string | null; // optional link to a standalone handwork challan
   lines: ChallanLineDraft[];
 }
 
@@ -380,6 +404,7 @@ export async function createChallan(d: ChallanDraft): Promise<string> {
       factory_lot_no: factoryLotNo,
       photo_url: photoPath || null,
       sample_required: isFactory ? !!d.sampleRequired : false,
+      handwork_id: isFactory ? null : d.handworkId ?? null,
       created_by: await currentUid(),
     })
     .select('id')
@@ -425,7 +450,8 @@ export async function sendToFactory(
     .is('deleted_at', null)
     .single();
   if (cErr) throw cErr;
-  if (ch.job_type !== 'factory') throw new Error('Only a Factory challan can be sent to the factory.');
+  // Any unassigned challan may be sent to the factory (an add-on assignment).
+  if (ch.job_type === 'outside') throw new Error('This is an outside-work challan.');
   if (ch.lot_id) throw new Error('This challan has already been sent to the factory.');
 
   const { data: rows, error: lErr } = await sb
@@ -464,7 +490,10 @@ export async function sendToFactory(
     patternPant,
   );
   if (!lotId) throw new Error('Could not create the factory lot. Please try again.');
-  const { error: uErr } = await sb.from('raw_challan').update({ lot_id: lotId }).eq('id', challanId);
+  const { error: uErr } = await sb
+    .from('raw_challan')
+    .update({ lot_id: lotId, job_type: 'factory' })
+    .eq('id', challanId);
   if (uErr) throw uErr;
 }
 

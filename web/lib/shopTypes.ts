@@ -27,15 +27,38 @@ export function sizes4(v: unknown): number[] {
   return [a[0] ?? 0, a[1] ?? 0, a[2] ?? 0, a[3] ?? 0];
 }
 
+// -------------------------------- CutPattern --------------------------------
+export interface CutPattern {
+  id: string;
+  name: string;
+  topCut: number | null;
+  bottomCut: number | null;
+}
+export function parseCutPattern(m: Record<string, any>): CutPattern {
+  return {
+    id: m.id,
+    name: m.name ?? '',
+    topCut: m.top_cut == null ? null : Number(m.top_cut),
+    bottomCut: m.bottom_cut == null ? null : Number(m.bottom_cut),
+  };
+}
+
 // -------------------------------- FabricType --------------------------------
 export interface FabricType {
   id: string;
   workshopId: string;
   name: string;
   cat: FabricCat;
+  avgCut: number | null; // average cut, m/pc (the "cut pattern")
 }
 export function parseFabricType(m: Record<string, any>): FabricType {
-  return { id: m.id, workshopId: m.workshop_id, name: m.name ?? '', cat: fabricCatFromDb(m.cat) };
+  return {
+    id: m.id,
+    workshopId: m.workshop_id,
+    name: m.name ?? '',
+    cat: fabricCatFromDb(m.cat),
+    avgCut: m.avg_cut == null ? null : Number(m.avg_cut),
+  };
 }
 
 // -------------------------------- RawJobber ---------------------------------
@@ -105,7 +128,7 @@ export function parseRawLot(m: Record<string, any>): RawLot {
 }
 
 // -------------------------------- RawChallan --------------------------------
-export type JobType = 'outside' | 'factory';
+export type JobType = 'outside' | 'factory' | 'pending';
 export interface RawChallan {
   id: string;
   workshopId: string;

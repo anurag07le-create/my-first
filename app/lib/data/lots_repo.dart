@@ -324,6 +324,47 @@ class LotsRepo {
     await logEvent(x.lotId, '$ev: $label, $qty$short');
   }
 
+  /// Admin only: undo the last receipt — send the line back one stage, clearing
+  /// the pieces/reason recorded on the way in and any pending submission. Used
+  /// when a stage was received/completed by mistake. Applies to every stage.
+  Future<void> undoStage(LotLine x, String label) async {
+    final cur = x.stage;
+    if (cur <= 1) {
+      throw Exception('Nothing to undo — this job is still at the first stage.');
+    }
+    final ts = {...x.ts};
+    final upd = <String, dynamic>{'stage': cur - 1};
+    String ev;
+    if (cur == 2) {
+      upd.addAll({'recv_stitch': null, 'reason_stitch': null});
+      ev = 'Stitching undone';
+    } else if (cur == 3) {
+      ev = 'QC undone';
+    } else if (cur == 4) {
+      upd.addAll({'recv_trim': null, 'reason_trim': null});
+      ev = 'Trimming undone';
+    } else {
+      upd.addAll({'recv_iron': null, 'reason_iron': null});
+      ev = 'Packing undone';
+    }
+    ts.remove('$cur');
+    upd['ts'] = ts;
+    // Clear any pending submission sitting on the line too.
+    upd.addAll({
+      'pending_qty': null,
+      'pending_reason': null,
+      'pending_photo': null,
+      'pending_by': null,
+      'pending_at': null,
+    });
+    final res =
+        await sb.from('lot_lines').update(upd).eq('id', x.id).eq('stage', cur).select('id');
+    if ((res as List).isEmpty) {
+      throw Exception('This job already moved on — pull down to refresh.');
+    }
+    await logEvent(x.lotId, '$ev: $label');
+  }
+
   Future<void> qcApprove(LotLine x, String label, {String? workerId}) async {
     final ts = {...x.ts, '3': _now()};
     final upd = <String, dynamic>{'stage': 3, 'ts': ts};
