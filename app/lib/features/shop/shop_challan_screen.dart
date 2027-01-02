@@ -216,6 +216,16 @@ class _ChallanCard extends ConsumerWidget {
 }
 
 /// Confirm, then soft-delete an outside challan (shared with the History screen).
+/// Open the "send to factory" dialog for a challan (used from the Add-on list).
+Future<void> openSendToFactory(BuildContext context, WidgetRef ref, RawChallan ch) async {
+  final sent = await showDialog<bool>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => _SendToFactoryDialog(challan: ch),
+  );
+  if (sent == true) refreshShop(ref);
+}
+
 Future<void> confirmDeleteChallan(BuildContext context, WidgetRef ref, RawChallan ch) async {
   final ok = await showDialog<bool>(
     context: context,
@@ -717,6 +727,13 @@ class _ChallanFormScreenState extends ConsumerState<ChallanFormScreen> {
       if (remaining <= 0.001 && !keepIds.contains(lot.inwardId)) continue;
       g.putIfAbsent(lot.inwardId, () => []).add(lot);
     }
+    // Don't offer a stock inward with less than 4 m left (too little to cut a
+    // full size set) — unless it's already selected on this challan.
+    g.removeWhere((inwardId, ls) {
+      if (keepIds.contains(inwardId)) return false;
+      final total = ls.fold<num>(0, (a, l) => a + (bal[l.id] ?? 0));
+      return total < 4;
+    });
     return g;
   }
 

@@ -321,7 +321,7 @@ export default function ChallanDetailPage() {
         </div>
       )}
 
-      {canDelete && challan.jobType === 'outside' && (
+      {canDelete && (challan.jobType === 'outside' || isPending) && (
         <div className="mt-6">
           <Button variant="ghost" size="sm" icon={<IconTrash size={16} />} className="text-danger" onClick={() => setDeleting(true)}>
             {t('Delete challan')}

@@ -11,6 +11,7 @@ import '../../models/outside_work.dart';
 import '../../models/shop.dart';
 import '../../providers/providers.dart';
 import '../common/widgets.dart';
+import '../shop/shop_challan_screen.dart' show openSendToFactory;
 
 String _dmy(DateTime? d) => d == null
     ? ''
@@ -33,41 +34,51 @@ class HandworkScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(handworkProvider);
-    final canSwitch = ref.watch(profileProvider).valueOrNull?.hasBothSides ?? false;
+    final challans = ref.watch(shopChallansProvider).valueOrNull ?? const [];
+    final addons = async.valueOrNull ?? const [];
+    final assigned = {for (final a in addons) if (a.challanId != null) a.challanId};
+    // Challans not yet assigned to factory or any jobber.
+    final unassigned = challans
+        .where((c) =>
+            c.lotId == null &&
+            c.jobType != 'factory' &&
+            c.jobType != 'outside' &&
+            !assigned.contains(c.id))
+        .toList();
     return Scaffold(
-      appBar: AppBar(
-        title: Text(tr(context, 'Add-on work')),
-        actions: [
-          if (canSwitch)
-            IconButton(
-              tooltip: tr(context, 'Switch section'),
-              icon: const Icon(Icons.swap_horiz),
-              onPressed: () => ref.read(sideProvider.notifier).state = null,
-            ),
-        ],
-      ),
+      appBar: AppBar(title: Text(tr(context, 'Add-on work'))),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _create(context, ref),
         icon: const Icon(Icons.add),
-        label: Text(tr(context, 'New challan')),
+        label: Text(tr(context, 'New (no challan)')),
       ),
       body: async.when(
         loading: () => const LoadingView(),
         error: (e, _) => ErrorView(message: '$e', onRetry: () => ref.invalidate(handworkProvider)),
-        data: (list) => list.isEmpty
-            ? Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(Gap.xl),
-                  child: Text(tr(context, 'No handwork challans yet. Tap “New challan”.'),
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
-                ),
+        data: (list) => ListView(
+          padding: const EdgeInsets.fromLTRB(Gap.lg, Gap.lg, Gap.lg, 90),
+          children: [
+            SectionTitle(tr(context, 'Challans to assign')),
+            if (unassigned.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: Gap.sm),
+                child: Text(tr(context, 'No unassigned challans.'),
+                    style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
               )
-            : ListView.builder(
-                padding: const EdgeInsets.all(Gap.lg),
-                itemCount: list.length,
-                itemBuilder: (_, i) => _HandworkTile(list[i]),
-              ),
+            else
+              for (final c in unassigned) _UnassignedCard(c),
+            const VGap(Gap.lg),
+            SectionTitle(tr(context, 'Outside / jobber work')),
+            if (list.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: Gap.sm),
+                child: Text(tr(context, 'No add-on work yet.'),
+                    style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+              )
+            else
+              for (final w in list) _HandworkTile(w),
+          ],
+        ),
       ),
     );
   }
@@ -91,6 +102,47 @@ class HandworkScreen extends ConsumerWidget {
     } catch (e) {
       if (context.mounted) showSnack(context, '${tr(context, 'Could not save')}: $e', error: true);
     }
+  }
+}
+
+/// An unassigned shop challan in the Add-on list: assign it to the factory or
+/// send it out to a jobber / outside.
+class _UnassignedCard extends ConsumerWidget {
+  final RawChallan c;
+  const _UnassignedCard(this.c);
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isAdmin = ref.watch(profileProvider).valueOrNull?.isAdmin ?? false;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: Gap.sm),
+      child: AppCard(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(
+            '${tr(context, 'Ch')}. ${c.challanNo ?? '-'}  ·  ${tr(context, 'Design')} ${c.designNo?.isNotEmpty == true ? c.designNo : '-'}',
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+          const VGap(2),
+          Text('${c.piecesSent} ${tr(context, 'pcs')}',
+              style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12)),
+          if (isAdmin) ...[
+            const VGap(Gap.sm),
+            Wrap(spacing: Gap.sm, runSpacing: Gap.sm, children: [
+              FilledButton.icon(
+                onPressed: () => openSendToFactory(context, ref, c),
+                icon: const Icon(Icons.send_outlined, size: 18),
+                label: Text(tr(context, 'Send to factory')),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => addChallanAddon(context, ref, challanId: c.id, designNo: c.designNo ?? ''),
+                icon: const Icon(Icons.back_hand_outlined, size: 18),
+                label: Text(tr(context, 'Add jobber / outside')),
+              ),
+            ]),
+          ],
+        ]),
+      ),
+    );
   }
 }
 

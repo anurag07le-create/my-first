@@ -109,7 +109,8 @@ export function NewChallanDialog({ open, onClose, onSaved }: { open: boolean; on
         const rem = round2(inwLots.reduce((a, l) => a + balance(l), 0));
         return { inw: i, inwLots, rem };
       })
-      .filter((o) => o.inwLots.length > 0)
+      // Hide stock inwards with less than 4 m left (too little for a full size set).
+      .filter((o) => o.inwLots.length > 0 && o.rem >= 4)
       .map((o) => {
         const fab = o.inw.fabricTypeId ? fabMap[o.inw.fabricTypeId] : null;
         return {
